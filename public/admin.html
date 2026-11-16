@@ -109,6 +109,15 @@
     .tedit .mini { display:flex; gap:4px; flex-wrap:wrap; align-items:center; }
     .tedit .mini button { font-size:11px; padding:3px 7px; }
     .pickbtn { font-size:11px; color:#2563eb; cursor:pointer; user-select:none; }
+    /* 小组件实例编辑 */
+    .widget-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; margin-top: 8px; }
+    .wedit { background:#f4f9ff; border:1px solid #dbe7f5; border-radius:10px; padding:10px 12px; }
+    .wedit .whd { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:8px; }
+    .wedit .wtype { font-size:13px; font-weight:700; color:#243b5e; }
+    .wedit .wtype .badge { display:inline-block; font-size:10px; font-weight:600; padding:2px 7px; border-radius:999px; background:#dbeafe; color:#1f4d8f; margin-left:6px; }
+    .wedit input, .wedit select { padding:6px 8px; font-size:13px; }
+    .wedit .wlabel { font-size:11px; color:#5b6b82; margin:6px 0 3px; display:block; }
+    .wedit .wactions { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
     /* 预设图标选择弹层 */
     .iconpick { display:none; position:fixed; inset:0; background:rgba(15,36,64,0.5); z-index:200; align-items:center; justify-content:center; }
     .iconpick.show { display:flex; }
@@ -350,7 +359,19 @@
     <!-- ============ 小组件 ============ -->
     <section class="page hidden" data-page="widgets">
       <div class="card">
-        <h2><span class="dot"></span>天气组件</h2>
+        <h2><span class="dot"></span>小组件实例（可重复添加 / 调整大小）</h2>
+        <div class="desc">同一类型可添加多个；每个组件可单独设置占用列数（对齐图标网格，1–16 列）。保存后首页生效。首页登录状态下也能直接拖动改大小。</div>
+        <div id="widgetList" class="widget-list"></div>
+        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn ghost sm" type="button" data-addwidget="weather">+ 天气组件</button>
+          <button class="btn ghost sm" type="button" data-addwidget="calendar">+ 日历组件</button>
+          <button class="btn ghost sm" type="button" data-addwidget="image">+ 图片组件</button>
+        </div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">图片组件：设置图片地址与点击跳转 URL（均可上传/外链）；每个实例互不影响。</div>
+      </div>
+
+      <div class="card">
+        <h2><span class="dot"></span>天气组件设置</h2>
         <div class="desc">天气与日历是首页的两个小组件，可在首页直接拖动，与标签混排。</div>
         <div class="row">
           <div>
@@ -365,10 +386,10 @@
             <input type="text" id="weatherCity" />
           </div>
         </div>
-        <label>天气数据源</label>
+        <label>天气数据源（默认中国天气网，配合服务端缓存首屏秒开）</label>
         <select id="weatherProvider">
+          <option value="chinaweather">中国天气网（国内源，免登录免密钥，默认推荐）</option>
           <option value="openmeteo">Open-Meteo（国际源，免密钥）</option>
-          <option value="chinaweather">中国天气网（国内源，免登录免密钥，推荐）</option>
           <option value="qweather">和风天气（国内源，仅支持新版 JWT）</option>
         </select>
         <div class="steps" id="providerNoteOpenmeteo">
@@ -414,7 +435,7 @@
 
       <div class="card">
         <h2><span class="dot"></span>布局与排序</h2>
-        <div class="desc">首页的天气、日历与所有标签在同一个面板里，可直接拖动混排：鼠标按住拖动，手机长按后拖动。排序会保存到服务端，所有设备同步。</div>
+        <div class="desc">首页的小组件与所有标签在同一个面板里，可直接拖动混排：鼠标按住拖动，手机长按后拖动。<b>v0.3 起排序需先登录</b>：未登录访客无法拖动，登录后即可调整并保存到服务端，所有设备同步。</div>
         <button class="btn ghost" type="button" id="resetLayoutBtn">恢复默认顺序（小组件在前）</button>
         <span class="status" id="layoutStatus" style="margin-left:10px;"></span>
       </div>

@@ -1,0 +1,14 @@
+services:
+  onlytab:
+    # 云端轻量服务器用已发布的镜像（v0.3），无需在服务器构建源码
+    image: fromeverywhere/onlytab:0.3
+    container_name: onlytab
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      # 默认管理员 admin / OnlyTab，首次登录后请在管理页「登录账号」中修改
+    volumes:
+      # 按需求使用绝对路径映射：/docker/OnlyTab/data:/app/data
+      - /docker/OnlyTab/data:/app/data
+    restart: unless-stopped

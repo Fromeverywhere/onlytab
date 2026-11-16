@@ -125,13 +125,38 @@ a { color: inherit; text-decoration: none; }
 .board-item {
   min-width: 0;
   position: relative;
-  cursor: grab;
+  cursor: default;
   user-select: none;
   -webkit-user-select: none;
   touch-action: pan-y;
 }
+/* 仅登录后可拖动时才显示抓手光标（v0.3：排序需登录） */
+body.can-edit .board-item { cursor: grab; }
+.wimg-link, .wimg-link * { cursor: pointer !important; }
+/* 小组件占位列数由 home.js 按实例 span 写入 inline grid-column（对齐图标网格）；此处仅作兜底 */
 .board-item.widget { grid-column: span var(--widget-span, 4); }
 .board-item .panel { width: 100%; min-width: 0; padding: 18px 20px; }
+
+/* v0.3 小组件大小调整控件：登录后显示，悬停时更明显 */
+.widget-resize {
+  position: absolute; right: 8px; bottom: 6px; display: flex; align-items: center; gap: 2px;
+  background: rgba(15,36,64,0.5); border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 999px; padding: 1px 3px; font-size: 12px; line-height: 1;
+  opacity: 0; transition: opacity .18s; z-index: 5;
+}
+.board-item.widget:hover .widget-resize { opacity: 1; }
+.widget-resize span { display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%; cursor: pointer; color: #fff; user-select: none; }
+.widget-resize span:hover { background: rgba(255,255,255,0.22); }
+.widget-resize .rz-grip { cursor: ew-resize; letter-spacing: -2px; font-size: 10px; }
+
+/* v0.3 图片小组件 */
+.image-widget .panel { padding: 8px; overflow: hidden; }
+.wimg-link { display: block; width: 100%; border-radius: calc(var(--radius) - 6px); overflow: hidden; cursor: pointer; }
+.wimg { display: block; width: 100%; height: auto; max-height: 420px; object-fit: cover; border-radius: calc(var(--radius) - 6px); }
+.wimg-ph { width: 100%; min-height: 120px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; text-align: center; color: var(--text-dim); font-size: 14px; line-height: 1.7; }
+.wimg-ph small { font-size: 11px; opacity: .75; }
 
 /* 拖动反馈：只在拖动过程中出现，平时标签周围没有任何框 */
 .board-item.dragging { opacity: 0.35; }
@@ -250,7 +275,7 @@ body.dragging-active * { cursor: grabbing !important; }
     grid-template-columns: repeat(var(--mcols, 4), minmax(0, 1fr));
     gap: 12px 6px;
   }
-  .board-item.widget { grid-column: 1 / -1; } /* 手机上小组件整行 */
+  /* 小组件列宽由 home.js 按实例 span 写入 inline（手机端钳制到手机列数），与图标网格对齐 */
   .board-item .panel { padding: 14px 16px; }
   .weather-temp { font-size: 34px; }
   .weather-city, .calendar-title { font-size: 14px; }

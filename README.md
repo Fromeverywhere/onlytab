@@ -15,9 +15,10 @@
 ### 首页
 - **时钟**：时分秒 + 日期 + 星期（取浏览器本地时间）；字号、粗细、颜色同时作用于时钟与日期两行。
 - **搜索框**：默认百度，可下拉切换引擎（管理页可增删与自定义）。
-- **天气组件**：三选一数据源 —— `Open-Meteo`（国际源，免密钥）、`中国天气网`（国内源，免登录免密钥，推荐）、`和风天气`（国内源，仅支持新版 **JWT / Ed25519**）；展示当前温度、天气、最高/最低及未来 5 天预报。IP 定位不可用时自动用配置城市或默认城市兜底，天气不会空白。
+- **小组件（v0.3 可重复添加 / 调整大小）**：天气、日历、**图片**三类组件都能添加**多个实例**，每个实例可单独设置占用列数（1–16，对齐图标网格）与内容；图片组件可为每张图单独设置图片地址与点击跳转 URL。登录后可直接在首页拖动组件右下角的 `− / ⋮⋮ / ＋` 改大小，或长按 grip 拖动，结果自动存服务端。
+- **天气组件**：默认 `中国天气网`（国内源，免登录免密钥），另可选 `Open-Meteo`（国际源）、`和风天气`（仅新版 **JWT / Ed25519**）；展示当前温度、天气、最高/最低及未来 5 天预报。**服务端缓存 6 小时并落盘、浏览器也缓存**，进入首页先显示缓存再后台刷新，首屏秒开不白屏。
 - **日历组件**：当月日历 + 今日高亮 + 农历。
-- **混排面板（v0.2）**：天气、日历与所有标签统一排在同一个网格里，**可直接拖动混排排序**（鼠标拖动 / 手机长按 220ms 后拖动），顺序自动保存到服务端；小组件与标签可任意穿插。
+- **混排面板（v0.2）**：天气、日历、图片小组件与所有标签统一排在同一个网格里，**登录后可直接拖动混排排序**（鼠标拖动 / 手机长按 220ms 后拖动）；顺序自动保存到服务端，小组件与标签可任意穿插。**v0.3 起排序必须先登录**，未登录访客不能调整。
 - **标签**：每行个数可设，显示图标（URL / 本地上传 / 本地预设图标）与名称；**只有图标和名称两处可点**，容器没有背景、边框和焦点框，选中不会出现透明长方形框。
 - **底部**：版权、ICP 备案号、网安备案号（均可自定义，备案号自动链接到官方查询页）。
 - **背景**：内置默认渐变；管理页「背景」子页面提供 **5 套预设渐变**、**两个十六进制色自定义渐变**、以及 3 张公开图床背景图，也可上传 / 填 URL；图片模式下可用**滑条 + 数值框**调节毛玻璃模糊强度。
@@ -77,18 +78,18 @@ environment:
 
 ---
 
-## 管理页说明（v0.2 子页面）
+## 管理页说明（v0.3 子页面）
 
-进入 `/admin`（需登录，默认 `admin` / `OnlyTab`）。管理页已拆成 6 个子页面，顶部导航一键切换，不再挤在一页：
+进入 `/admin`（需登录，默认 `admin` / `OnlyTab`）。管理页拆成 6 个子页面，顶部导航一键切换，不再挤在一页：
 
 1. **站点与样式**：站点标题、版权、ICP / 网安备案号；桌面端每行标签个数、图标大小、标签名称粗细、是否显示读秒、时钟/日期字号与粗细与颜色（六位十六进制）、标签名称颜色（带实时预览）；独立的「📱 手机端适配」区（每行个数、图标大小、时钟字号、标签名称字号、最多显示标签数）。
-2. **背景**：四种背景模式卡片（默认渐变 / 预设渐变 / 自定义颜色 / 背景图片）。**选定一种模式后，其余模式的详细设置自动置灰且不可编辑**。预设 5 套渐变色板、两个十六进制色自定义、3 张公开图床图；图片模式可点击或拖拽上传（重做的上传区），并有毛玻璃滑条 + 数值输入框。
+2. **背景**：四种背景模式卡片（默认渐变 / 预设渐变 / 自定义颜色 / 背景图片）。**选定一种模式后，其余模式的详细设置自动置灰且不可编辑**。预设 5 套渐变色板、两个十六进制色自定义、3 张公开图床图；图片模式可点击或拖拽上传，并有毛玻璃滑条 + 数值输入框。
 3. **搜索引擎**：设置默认引擎；搜索链接用 `{q}` 作为关键词占位符，例如 `https://www.baidu.com/s?wd={q}`。
-4. **小组件**：天气数据源、定位方式与城市、和风 JWT 凭据与操作步骤；首页混排排序说明与「重置排序」。
-5. **标签**：紧凑多列编辑（一行显示多个），增 / 删 / 上移 / 下移；图标可填 URL、上传，或点「预设图标」选取 20 个**本地内置**图标；并提供「同步首页排序」。
+4. **小组件**：顶部是**小组件实例列表**（天气 / 日历 / 图片可重复添加，每个单独设类型、占用列数；图片组件另设图片地址与点击跳转 URL，支持上传）；下方是天气数据源、定位方式与城市、和风 JWT 凭据与操作步骤；以及首页排序说明与「恢复默认顺序」。
+5. **标签**：紧凑多列编辑（一行显示多个），增 / 删 / 上移 / 下移；图标可填 URL、上传，或点「预设图标」选取 **63 个本地内置**图标；并提供「同步首页排序」。
 6. **登录账号**：修改管理员用户名 / 密码（密码留空则仅改用户名，填写需至少 6 位）；修改成功后所有会话失效，需重新登录。
 
-点击「保存」即时生效（写入 `data/config.json`）。首页的拖动排序默认无需登录即可保存（如需关闭，把 `layout.publicReorder` 设为 `false`）。
+点击「保存」即时生效（写入 `data/config.json`）。**v0.3 起首页拖动排序必须先登录**：未登录访客无法拖动（会提示登录），登录后即可调整并保存到服务端，`layout.publicReorder` 固定为 `false`。
 
 ---
 
@@ -124,7 +125,7 @@ environment:
 4. 复制该凭据的 **凭据 ID（kid）** 与 **项目 ID（sub）**，填回管理页并保存。
 5. OnlyTab 用 `EdDSA` 签名生成 JWT，请求带 `Authorization: Bearer <JWT>`。若凭据未填完整，自动回退到中国天气网，天气不会空白。
 
-> 服务端内置 30 分钟天气缓存与 1 小时定位缓存。和风私钥仅存于服务端配置，`/api/config` 会剔除账号、私钥与内部字段。
+> **v0.3 缓存强化**：默认数据源改为 `中国天气网`（国内公开源，免登录免密钥）；服务端天气缓存 **6 小时**并**落盘到 `data/runtime-cache.json`**（定位缓存 1 小时同样落盘），容器重启后首屏仍直接用缓存；浏览器端 `localStorage` 也缓存天气，进入首页**先显示缓存再后台刷新**，避免每次进入都加载半天或白屏。国内源临时不可用时，自动按城市经纬度兜底表回退到 Open-Meteo。和风私钥仅存于服务端配置，`/api/config` 会剔除账号、私钥与内部字段。
 
 ### 定位失败兜底（v0.2）
 
@@ -145,14 +146,30 @@ environment:
 
 v0.2 修复了「时间字体太细」：`.date` 不再写死 `font-weight: 400` 和固定字号，而是与时钟一起跟随 `--time-weight` / `--time-size`；默认粗细由 `200` 一次性迁移到 `400`（旧配置自动升级）。首页的时钟/搜索、混排面板统一使用 `--content-w` 保持左右对齐。
 
-## 首页混排与拖动排序（v0.2）
+## 首页混排、拖动排序与小组件大小（v0.2 / v0.3）
 
-天气、日历与所有标签现在统一放在 `.board` 网格中，服务端用 `layout.order` 保存顺序（`w:weather` / `w:calendar` / `t:<标签id>`）：
+天气、日历、图片小组件与所有标签统一放在 `.board` 网格中，服务端用 `layout.order` 保存顺序（`w:<组件id>` / `t:<标签id>`），`layout.widgets` 保存各实例的类型与大小：
 
-- **桌面**：鼠标按住任意元素移动 7px 即进入拖动，会显示插入位置标记；松手后顺序写入 `POST /api/order`。
+- **排序需登录（v0.3）**：未登录访客的拖动被拒绝（服务端 `POST /api/order`、`/api/widgets` 均要求管理员会话）；前端仅在检测到有效登录态后才启用拖动与大小控件（显示抓手光标），未登录点击会提示先登录。
+- **桌面**：登录后鼠标按住任意元素移动 7px 即进入拖动，显示插入位置标记；松手后顺序写入服务端。
 - **手机**：长按 220ms 后才进入拖动，避免与页面滚动、点击标签冲突。
+- **调整大小（v0.3）**：登录后每个小组件右下角出现 `− / ⋮⋮ / ＋` 控件，点 `±` 按列增减，或拖住 `⋮⋮` 按列宽吸附拖动；大小以整数列计（1–16，对齐图标网格，手机端自动钳制到手机列数），写入 `POST /api/widgets`。
 - 拖动结束后会抑制一次点击，避免误打开标签；若服务端暂时不可达，顺序先存 `localStorage`，下次成功再同步。
 - 标签容器本身没有背景、边框和焦点框，**只有图标与名称两个 `<a>` 可点击**，解决了选中时出现透明长方形框的问题。
+
+### 小组件实例（v0.3）
+
+`config.widgets` 是一个数组，每项 `{ id, type, span, image, link }`：
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | 实例唯一 ID（用于排序） |
+| `type` | `weather` / `calendar` / `image` |
+| `span` | 占用列数 1–16（对齐图标网格；手机端钳制到手机列数） |
+| `image` | 仅图片组件：图片地址（外链或 `/uploads/` 上传） |
+| `link` | 仅图片组件：点击跳转 URL（留空不可点） |
+
+同一类型可添加多个（如两个不同城市的天气、多张图片），管理页「小组件」增改后点保存即可，首页实时生效。
 
 ## 手机端适配
 
@@ -166,7 +183,7 @@ v0.2 修复了「时间字体太细」：`.date` 不再写死 `font-weight: 400`
 | 手机端标签名称字号 | `12px` | 与图标大小配合 |
 | 手机端最多显示标签数量 | `0`（全部） | 标签很多时可只显示前 N 个，按添加顺序截取；横竖屏切换会自动重算 |
 
-v0.2 起，手机端天气与日历小组件在混排网格中自动占满整行（`grid-column: 1 / -1`），标签仍按 `--mcols` 分列；拖动排序在触屏上同样可用。其它细节：统一左右边距保持齐平；搜索框输入字号固定 16px 以避免 iOS 聚焦时自动放大；背景随页面滚动（规避 iOS 上 `fixed` 背景抖动）；标签悬浮效果只在真有鼠标的设备启用。管理页自身也做了窄屏适配，可直接在手机上改配置。
+v0.3 起，小组件占位列数由各自 `span` 决定（手机端自动钳制到 `--mcols`，默认整行），与图标网格对齐；登录后触屏长按同样可拖动排序与调整大小。其它细节：统一左右边距保持齐平；搜索框输入字号固定 16px 以避免 iOS 聚焦时自动放大；背景随页面滚动（规避 iOS 上 `fixed` 背景抖动）；标签悬浮效果只在真有鼠标的设备启用。管理页自身也做了窄屏适配，可直接在手机上改配置。
 
 ## 背景设置（v0.2 独立子页面）
 
@@ -179,46 +196,70 @@ v0.2 起，手机端天气与日历小组件在混排网格中自动占满整行
 
 图片模式下可用**滑条 + 数值输入框**双向调节毛玻璃强度（`site.bgBlur`，0–40px），作用于时钟搜索框、天气与日历面板的 `backdrop-filter: blur()`。
 
-## 预设图标（v0.2 本地化）
+## 预设图标（v0.3 共 63 个，本地化）
 
-20 个常用图标已**保存到仓库本地** `public/icons/`（百度、Google、GitHub、B 站、YouTube、ChatGPT、DeepSeek、Claude、Gemini、Notion、Telegram、豆瓣、百度地图、CloudFlare、Docker、HomeAssistant、Vaultwarden、天气、immich、Netflix），管理页直接用 `/icons/xxx.png` 访问。
+63 个常用图标已**保存到仓库本地** `public/icons/`，管理页直接用 `/icons/xxx.png` 访问。除原有 20 个外，v0.3 新增 43 个：Cursor、Kimi、通义千问、豆包、Grok、Manus、Perplexity、NVIDIA、HuggingFace、魔搭、Ollama、VS Code、AWS、阿里云、腾讯云、华为云、1Panel、AList、AdGuard、Emby、Jellyfin、Gitea、Grafana、Nextcloud、Node.js、Python、PostgreSQL、MySQL、青龙、Uptime Kuma、Tailscale、RustDesk、WordPress、qBittorrent、飞牛 NAS、绿联 NAS、群晖、OpenWrt、Ubuntu、115网盘、PayPal、FlowUs、哪吒监控。
 
 不再依赖局域网图床 `xg-icons-hub`，也不再走 `/api/icon` 代理，离线 / 异地部署同样可用；Docker 构建通过 `COPY public ./public` 自动把图标打进镜像。图片来源仍是 xg-icons-hub，已随项目一并保存。
 
 ---
 
-## 已发布镜像（v0.2）
+## 已发布镜像（v0.3）
 
-本项目已接入 GitHub Actions：打 `v*` 标签或发布 Release 即自动构建并推送镜像，无需本地 Docker。`v0.2` 标签会产出 `0.2` 与 `latest` 两个 tag。
+本项目已接入 GitHub Actions：打 `v*` 标签或发布 Release 即自动构建并推送镜像，无需本地 Docker。`v0.3` 标签会产出 `0.3` 与 `latest` 两个 tag。
 
-- **GitHub Container Registry**：`ghcr.io/fromeverywhere/onlytab:0.2`（同时打 `:latest`）
-- **Docker Hub**：`fromeverywhere/onlytab:0.2`（同时打 `:latest`）
-- 旧版 `v0.1` 镜像仍保留，可按需回退。
+- **GitHub Container Registry**：`ghcr.io/fromeverywhere/onlytab:0.3`（同时打 `:latest`）
+- **Docker Hub**：`fromeverywhere/onlytab:0.3`（同时打 `:latest`）
+- 旧版 `v0.1` / `v0.2` 镜像仍保留，可按需回退。
 
 拉取运行（**务必挂载数据卷**，否则重建容器会丢配置）：
 
 ```bash
-docker pull fromeverywhere/onlytab:0.2
+docker pull fromeverywhere/onlytab:0.3
 docker run -d --name onlytab -p 3000:3000 --restart unless-stopped \
-  -v /your/path/data:/app/data fromeverywhere/onlytab:0.2
+  -v /your/path/data:/app/data fromeverywhere/onlytab:0.3
 ```
 
 > CI 通过 GitHub Secrets（`DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`）推送 Docker Hub，凭据不入库、不明文。
 
 ### 绿联（UGREEN）NAS 构建示例
 
-源码已构建运行于绿联 NAS，端口映射 `19321`：
+源码构建运行于绿联 NAS，端口映射 `19321`：
 
 ```bash
 cd /volume3/docker/build/onlytab
-docker build -t onlytab:0.2 -t onlytab:latest .
+docker build -t onlytab:0.3 -t onlytab:latest .
 docker run -d --name onlytab -p 19321:3000 --restart unless-stopped \
-  -v /volume3/docker/build/onlytab/data:/app/data onlytab:0.2
+  -v /volume3/docker/build/onlytab/data:/app/data onlytab:0.3
 # 浏览器访问 http://<绿联IP>:19321/
 ```
 
 > NAS 上若原本的容器没有挂载数据卷，重建前先 `docker cp onlytab:/app/data ./data` 备份，再用上面的 `-v` 重建，配置就不会丢。
 > 该 NAS 的 SFTP 子系统不可用、逐文件 SSH 命令容易触发连接重置，部署时建议把源码打成一个 tar.gz 经 SSH stdin 流式写入后解包。
+
+### 轻量云 · 宝塔面板 Compose 部署
+
+仓库提供 `compose/OnlyTab/docker-compose.yml`，用已发布镜像、绝对路径数据卷映射：
+
+```yaml
+services:
+  onlytab:
+    image: fromeverywhere/onlytab:0.3
+    container_name: onlytab
+    ports: ["3000:3000"]
+    environment: [PORT=3000]
+    volumes: [/docker/OnlyTab/data:/app/data]   # 绝对路径映射
+    restart: unless-stopped
+```
+
+在宝塔面板的操作：
+
+1. 把 `compose/OnlyTab/docker-compose.yml` 放到 `/www/server/panel/data/compose/OnlyTab/docker-compose.yml`（面板「容器编排 → Compose 项目」的标准目录，目录名即项目名）。
+2. 确保宿主机 `/docker/OnlyTab/data` 存在（首次会自动创建），该目录持久化 `config.json`、`uploads/` 与天气缓存。
+3. 在面板 Compose 项目里「启动/构建」，或 SSH 执行 `cd /www/server/panel/data/compose/OnlyTab && docker compose up -d`。
+4. 在云厂商安全组放行 TCP 3000（面板系统防火墙未启用时尤其要注意），然后访问 `http://<服务器IP>:3000/`。
+
+> 云端容器升级镜像：`cd /www/server/panel/data/compose/OnlyTab && docker compose pull && docker compose up -d`。
 
 ---
 
@@ -227,18 +268,21 @@ docker run -d --name onlytab -p 19321:3000 --restart unless-stopped \
 ```
 OnlyTab/
 ├── Dockerfile
-├── docker-compose.yml
+├── docker-compose.yml   # 本地/通用（build .）
+├── compose/
+│   └── OnlyTab/
+│       └── docker-compose.yml  # 宝塔云端（镜像 + 绝对路径数据卷）
 ├── package.json
-├── server.js            # 纯 Node 零依赖后端（配置/鉴权/天气代理/排序）
+├── server.js            # 纯 Node 零依赖后端（配置/鉴权/天气代理+落盘缓存/排序/组件）
 ├── public/
 │   ├── index.html       # 首页（混排 board）
-│   ├── home.js          # 首页逻辑（时钟/搜索/天气/日历/混排拖动）
+│   ├── home.js          # 首页逻辑（时钟/搜索/天气缓存/日历/混排拖动/组件缩放）
 │   ├── admin.html       # 管理页（6 个子页面）
-│   ├── admin.js         # 管理页逻辑
+│   ├── admin.js         # 管理页逻辑（含小组件实例编辑）
 │   ├── lunar.js         # 农历计算（纯计算）
-│   ├── style.css        # 样式（含拖动反馈 / 毛玻璃 / 手机端）
-│   └── icons/           # 20 个本地预设图标 PNG
-└── data/                # 运行时生成（配置 + 上传），建议卷挂载
+│   ├── style.css        # 样式（含拖动反馈 / 组件缩放控件 / 毛玻璃 / 手机端）
+│   └── icons/           # 63 个本地预设图标 PNG
+└── data/                # 运行时生成（配置 + 上传 + 天气缓存），建议卷挂载
 ```
 
 ## 资源占用

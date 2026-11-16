@@ -48,7 +48,8 @@ const DEFAULT_CONFIG = {
     mode: 'auto',        // auto | custom
     city: '',            // mode=custom 时使用的城市名
     // openmeteo(国际,免密钥) | chinaweather(中国天气网,国内免登录免密钥) | qweather(和风天气,仅 JWT)
-    provider: 'openmeteo',
+    // v0.3 起默认国内公开源（免登录、免密钥），配合服务端持久化缓存，首屏秒开
+    provider: 'chinaweather',
     // 和风天气新版 JWT（Ed25519 签名）：私钥仅服务端保存，公钥上传到和风控制台。旧版 ?key= 已移除。
     qweatherPrivateKey: '', // Ed25519 私钥 PEM（由 /api/qweather-keygen 生成或自行填写）
     qweatherKid: '',       // 凭据 ID（控制台-项目管理-凭据 中查看）
@@ -70,11 +71,18 @@ const DEFAULT_CONFIG = {
     mobileTabFontSize: 12,  // 手机端标签名称字号 px
     mobileMaxTabs: 0        // 手机端最多显示标签数量，0 = 全部显示
   },
-  // 首页混排顺序：'w:weather' / 'w:calendar' / 't:<标签id>'，可在首页拖动排序
+  // 首页混排顺序：'w:<widget.id>' / 't:<标签id>'，仅管理员登录后可在首页拖动排序（v0.3 起强制登录）
   layout: {
     order: [],
-    publicReorder: true // 允许未登录的首页访客保存排序（仅能调整顺序，不影响其它配置）
+    publicReorder: false // v0.3 起固定 false：排序必须先登录（服务端 /api/order 强制鉴权）
   },
+  // v0.3 小组件实例：可重复添加、各自独立大小与内容
+  // type: weather | calendar | image；span: 占用列数（1~cols，对齐图标网格）
+  // image/link 仅 image 类型使用：图片地址 / 点击跳转地址
+  widgets: [
+    { id: 'weather', type: 'weather', span: 4, image: '', link: '' },
+    { id: 'calendar', type: 'calendar', span: 4, image: '', link: '' }
+  ],
   // 图标托管（xg-icons-hub）地址，仅用于自定义外链图标代理；内置预设图标已本地化到 public/icons
   iconHub: 'http://192.168.9.126:28080',
   account: null, // 登录账号（运行时由 initAccount 填充：{user, salt, hash}）
@@ -147,21 +155,43 @@ function migrateConfig(cfg) {
     seen.add(t.id);
   });
 
-  const widgets = ['w:weather', 'w:calendar'];
-  const valid = widgets.concat(cfg.tabs.map((t) => 't:' + t.id));
+  // v0.3：小组件实例迁移。旧版只有固定的 w:weather / w:calendar，升级为 widgets 数组
+  const DEFAULT_WIDGETS = [
+    { id: 'weather', type: 'weather', span: 4, image: '', link: '' },
+    { id: 'calendar', type: 'calendar', span: 4, image: '', link: '' }
+  ];
+  if (!Array.isArray(cfg.widgets) || !cfg.widgets.length) cfg.widgets = JSON.parse(JSON.stringify(DEFAULT_WIDGETS));
+  const wids = new Set();
+  cfg.widgets = cfg.widgets.filter(Boolean).map((w, i) => {
+    let id = String(w.id || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
+    if (wids.has(id)) id = id + '_' + (i + 1);
+    wids.add(id);
+    const type = (['weather', 'calendar', 'image'].indexOf(w.type) > -1) ? w.type : 'calendar';
+    let span = parseInt(w.span, 10); if (!span || span < 1) span = 4; if (span > 16) span = 16;
+    return { id: id, type: type, span: span, image: String(w.image || ''), link: String(w.link || '') };
+  });
+
+  const widgetIds = cfg.widgets.map((w) => 'w:' + w.id);
+  const valid = widgetIds.concat(cfg.tabs.map((t) => 't:' + t.id));
   const posted = (cfg.layout && Array.isArray(cfg.layout.order)) ? cfg.layout.order : [];
-  const order = posted.filter((x) => typeof x === 'string' && valid.indexOf(x) > -1);
+  // 旧顺序里若引用了已不存在的固定组件 id，先做映射：默认两个组件 id 仍为 weather/calendar，天然兼容；
+  // 新增组件实例按 widgets 顺序补到末尾。
+  let order = posted.filter((x) => typeof x === 'string' && valid.indexOf(x) > -1);
+  // 去重
+  order = order.filter((x, i) => order.indexOf(x) === i);
   valid.forEach((x) => { if (order.indexOf(x) < 0) order.push(x); });
-  cfg.layout = {
-    order: order,
-    publicReorder: !(cfg.layout && cfg.layout.publicReorder === false)
-  };
+  cfg.layout = { order: order, publicReorder: false }; // v0.3：无论旧配置如何，排序都需登录
 
   // 一次性升级字体粗细（内部标记不暴露给公开接口）
   if (!cfg._v02 && cfg.style && cfg.style.timeFontWeight === 200) {
     cfg.style.timeFontWeight = 400;
   }
   cfg._v02 = true;
+  // v0.3：老配置若仍停留在 openmeteo 且从未手动改过，切到国内公开源
+  if (!cfg._v03) {
+    if (cfg.weather && cfg.weather.provider === 'openmeteo') cfg.weather.provider = 'chinaweather';
+    cfg._v03 = true;
+  }
   return cfg;
 }
 config = migrateConfig(config);
@@ -327,16 +357,44 @@ function fetchBuffer(url, timeoutMs, extraHeaders) {
   });
 }
 
-// 简单内存缓存：loc 缓存 1h，wx 缓存 30min
+// 缓存：loc / wx 均落盘持久化（v0.3），重启后首屏直接用缓存秒开；icon 仅内存 1h
 const _cache = { loc: {}, wx: {}, icon: {} };
-function cacheGet(type, key, fn) {
+const CACHE_FILE = path.join(DATA_DIR, 'runtime-cache.json');
+
+function loadPersistentCache() {
+  try {
+    const o = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf8'));
+    if (o && typeof o === 'object') {
+      if (o.loc && typeof o.loc === 'object') Object.assign(_cache.loc, o.loc);
+      if (o.wx && typeof o.wx === 'object') Object.assign(_cache.wx, o.wx);
+    }
+  } catch (e) {}
+}
+function savePersistentCache() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = CACHE_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ loc: _cache.loc, wx: _cache.wx }));
+    fs.renameSync(tmp, CACHE_FILE);
+  } catch (e) {}
+}
+// 启动时载入持久化缓存
+loadPersistentCache();
+// 定期把内存缓存刷盘（定位/天气成功时也会即时刷）；unref 避免阻止进程退出
+try { setInterval(savePersistentCache, 10 * 60000).unref(); } catch (e) { setInterval(savePersistentCache, 10 * 60000); }
+
+function cacheGet(type, key, fn, opts) {
   const c = _cache[type];
   const hit = c[key];
   const now = Date.now();
-  const ttl = type === 'wx' ? 30 * 60000 : 60 * 60000;
+  const persistent = (type === 'wx' || type === 'loc');
+  const ttl = (opts && opts.ttl) || (type === 'wx' ? 6 * 60 * 60000 : 60 * 60000);
   if (hit && now - hit.t < ttl) return Promise.resolve(hit.v);
-  return fn().then((v) => { c[key] = { t: now, v }; return v; })
-    .catch((e) => { if (hit) return hit.v; throw e; });
+  return fn().then((v) => {
+    c[key] = { t: now, v };
+    if (persistent) savePersistentCache();
+    return v;
+  }).catch((e) => { if (hit) return hit.v; throw e; });
 }
 
 // 国内 IP 定位（依次尝试国内源，最后回退 ipapi.co）
@@ -562,26 +620,45 @@ async function chinaWeather(city) {
   };
 }
 
+// 城市名 -> 大致经纬度（仅在国内源失败且无经纬度时兜底 Open-Meteo 用）
+const FALLBACK_COORDS = {
+  '北京': [39.90, 116.41], '上海': [31.23, 121.47], '广州': [23.13, 113.26],
+  '深圳': [22.54, 114.06], '杭州': [30.27, 120.15], '成都': [30.57, 104.07],
+  '重庆': [29.56, 106.55], '武汉': [30.59, 114.30], '西安': [34.34, 108.94],
+  '南京': [32.06, 118.80], '天津': [39.08, 117.20], '苏州': [31.30, 120.58]
+};
+function fallbackCoords(city) {
+  const name = String(city || '').replace(/^.*·/, '').replace(/(市|地区)$/, '');
+  return FALLBACK_COORDS[name] || null;
+}
+
 async function getWeather(cfg, lat, lon, city) {
-  const provider = (cfg.weather && cfg.weather.provider) || 'openmeteo';
+  const provider = (cfg.weather && cfg.weather.provider) || 'chinaweather';
+  const theCity = city || (cfg.weather && cfg.weather.city) || '北京';
   async function fallback() {
-    // 主源失败时依次尝试国内免登录源、国际免密钥源
-    try { return await chinaWeather(city || (cfg.weather && cfg.weather.city) || '北京'); }
-    catch (e) { /* 继续尝试下一源 */ }
-    if (lat && lon) return await openMeteo(lat, lon);
+    // 主源失败：再试一次国内源（用兜底城市），随后 Open-Meteo（经纬度或城市兜底表）
+    try { return await chinaWeather(theCity); } catch (e) { /* 下一源 */ }
+    let la = +lat || 0, lo = +lon || 0;
+    if (!la || !lo) {
+      const fb = fallbackCoords(theCity);
+      if (fb) { la = fb[0]; lo = fb[1]; }
+    }
+    if (la && lo) {
+      try { return await openMeteo(la, lo); } catch (e) { /* 全失败 */ }
+    }
     throw new Error('所有天气源均不可用');
   }
   try {
-    if (provider === 'chinaweather') return await chinaWeather(city || '北京');
+    if (provider === 'chinaweather') return await chinaWeather(theCity);
     if (provider === 'qweather') {
       if (qweatherReady(cfg) && lat && lon) return await qweather(lat, lon, cfg);
-      return await chinaWeather(city || '北京'); // JWT 未配置完整时给可用的国内源
+      return await chinaWeather(theCity); // JWT 未配置完整时给可用的国内源
     }
     // 定位退化（lat/lon 为 0）时不要拿 (0,0) 去查赤道天气，直接走国内源
     if (!lat || !lon) return await fallback();
     return await openMeteo(lat, lon);
   } catch (e) {
-    return await fallback(e);
+    return await fallback();
   }
 }
 
@@ -635,6 +712,7 @@ const server = http.createServer(async (req, res) => {
       const prevAccount = config.account;
       const oldPriv = (config.weather && config.weather.qweatherPrivateKey) || '';
       const wasMigrated = config._v02;
+      const wasV03 = config._v03;
       config = deepMerge(DEFAULT_CONFIG, posted);
       // 账号只允许通过 /api/account 修改，普通保存不覆盖
       config.account = posted.account || prevAccount;
@@ -645,24 +723,22 @@ const server = http.createServer(async (req, res) => {
       // 旧版 ?key= 字段即使被老客户端带上来也丢弃
       delete config.weather.qweatherKey;
       config._v02 = wasMigrated || true;
-      config = migrateConfig(config); // 新增标签补 id、补齐混排顺序
+      config._v03 = wasV03 || true; // 保留迁移标记，避免覆盖用户已选定的天气源
+      config = migrateConfig(config); // 新增标签补 id、补齐混排顺序、同步 widgets
       saveConfig(config);
       sendJSON(res, 200, { ok: true });
       return;
     }
 
-    // 首页混排排序保存（默认公开，仅允许调整顺序；可设 layout.publicReorder=false 关闭）
+    // 首页混排排序保存：v0.3 起必须登录（管理员会话）才能调整
     if (pathname === '/api/order' && req.method === 'POST') {
-      const authed = authOK(req);
-      if (!authed && config.layout.publicReorder === false) {
-        sendJSON(res, 401, { error: 'unauthorized' }); return;
-      }
+      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req, 64 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const order = posted && posted.order;
-      const valid = ['w:weather', 'w:calendar'].concat(config.tabs.map((t) => 't:' + t.id));
+      const valid = config.widgets.map((w) => 'w:' + w.id).concat(config.tabs.map((t) => 't:' + t.id));
       if (!Array.isArray(order) || order.length > 200 || order.length !== valid.length ||
           !order.every((x) => typeof x === 'string' && valid.indexOf(x) > -1) ||
           !valid.every((x) => order.indexOf(x) > -1)) {
@@ -670,7 +746,37 @@ const server = http.createServer(async (req, res) => {
       }
       config.layout.order = order;
       saveConfig(config);
-      sendJSON(res, 200, { ok: true, scope: authed ? 'admin' : 'public' });
+      sendJSON(res, 200, { ok: true, scope: 'admin' });
+      return;
+    }
+
+    // 小组件增删改/调整大小（需登录）：接收完整 widgets 数组，服务端校验并同步排序
+    if (pathname === '/api/widgets' && req.method === 'POST') {
+      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const buf = await readBody(req, 256 * 1024);
+      let posted;
+      try { posted = JSON.parse(buf.toString('utf8')); }
+      catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const list = posted && posted.widgets;
+      if (!Array.isArray(list) || list.length > 60) { sendJSON(res, 400, { error: 'invalid widgets' }); return; }
+      const wids = new Set();
+      const widgets = list.map((w, i) => {
+        let id = String((w && w.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
+        if (wids.has(id)) id = id + '_' + (i + 1);
+        wids.add(id);
+        const type = (w && ['weather', 'calendar', 'image'].indexOf(w.type) > -1) ? w.type : 'calendar';
+        let span = parseInt(w && w.span, 10); if (!span || span < 1) span = 4; if (span > 16) span = 16;
+        return { id, type, span, image: String((w && w.image) || ''), link: String((w && w.link) || '') };
+      });
+      config.widgets = widgets;
+      // 同步 order：保留仍存在的，移除已删除的，新增的补末尾（标签位置不动）
+      const valid = widgets.map((w) => 'w:' + w.id).concat(config.tabs.map((t) => 't:' + t.id));
+      let order = (config.layout.order || []).filter((x) => valid.indexOf(x) > -1);
+      order = order.filter((x, i) => order.indexOf(x) === i);
+      valid.forEach((x) => { if (order.indexOf(x) < 0) order.push(x); });
+      config.layout.order = order;
+      saveConfig(config);
+      sendJSON(res, 200, { ok: true, widgets: widgets, order: order });
       return;
     }
 
