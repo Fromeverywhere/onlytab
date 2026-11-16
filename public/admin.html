@@ -176,6 +176,7 @@
       <button type="button" data-page="search">搜索引擎</button>
       <button type="button" data-page="widgets">小组件</button>
       <button type="button" data-page="tabs">标签</button>
+      <button type="button" data-page="backup">备份与恢复</button>
       <button type="button" data-page="account">登录账号</button>
     </nav>
 
@@ -186,7 +187,7 @@
         <label>站点标题（浏览器标签名）</label>
         <input type="text" id="siteTitle" />
         <label>版权信息</label>
-        <input type="text" id="siteCopyright" placeholder="© 2026 OnlyTab" />
+        <input type="text" id="siteCopyright" placeholder="Fromeverywhere © 2026 OnlyTab" />
         <div class="row">
           <div>
             <label>ICP 备案号（底部展示，自动链接到 beian.miit.gov.cn）</label>
@@ -195,6 +196,9 @@
           <div>
             <label>网安备案号（底部展示，自动链接到 beian.gov.cn）</label>
             <input type="text" id="sitePolice" placeholder="京公网安备 XXXXXXXXXXXXXX号" />
+            <label style="margin-top:6px;display:inline-flex;align-items:center;gap:6px;font-size:12px;">
+              <input type="checkbox" id="sitePoliceIcon" checked style="width:auto;" /> 备案号前显示公安小图标
+            </label>
           </div>
         </div>
       </div>
@@ -202,8 +206,18 @@
       <div class="card">
         <h2><span class="dot"></span>样式设置（桌面端）</h2>
         <div class="row">
-          <div><label>每行标签个数（横排）</label><input type="number" id="styleColumns" min="1" max="16" step="1" /></div>
+          <div><label>每行标签个数（横排，默认 12）</label><input type="number" id="styleColumns" min="1" max="16" step="1" /></div>
           <div><label>图标大小 (px)</label><input type="number" id="styleIconSize" min="24" max="128" step="2" /></div>
+        </div>
+        <div class="row">
+          <div style="flex:1 1 100%;">
+            <label>图标分散程度（1 最紧凑 ~ 6 最分散，控制整页图标占比）</label>
+            <select id="styleIconSpread">
+              <option value="1">1 · 很紧凑</option><option value="2">2 · 紧凑</option>
+              <option value="3" selected>3 · 适中（默认）</option><option value="4">4 · 舒展</option>
+              <option value="5">5 · 较散</option><option value="6">6 · 最分散</option>
+            </select>
+          </div>
         </div>
         <div class="row">
           <div>
@@ -331,15 +345,28 @@
             <button type="button" class="btn ghost sm" id="siteBgUp">选择图片</button>
             <input type="file" id="siteBgFile" accept="image/*" class="hidden" />
           </div>
-          <div style="margin-top:14px; border-top:1px dashed #cdd9e8; padding-top:10px;">
-            <label style="font-weight:600; color:#243b5e;">毛玻璃效果（作用于时钟搜索框、天气与日历面板）</label>
-            <div class="blur-row">
-              <label>模糊 (px)</label>
-              <input type="range" id="bgBlurRange" min="0" max="40" step="1" />
-              <input type="number" id="bgBlurNum" min="0" max="40" step="1" />
+        </div>
+
+        <!-- v0.4：背景整图特效（与小组件毛玻璃独立），仍在「模式详细设置」卡片内 -->
+        <div style="margin-top:16px; border-top:1px dashed #cdd9e8; padding-top:14px;">
+          <h2><span class="dot"></span>背景整图特效（v0.4）</h2>
+          <div class="desc">作用于整张背景图，不影响小组件面板。毛玻璃=整体虚化背景；雨天水玻璃=背景虚化 + 雨痕水膜。拖动条设置强度。</div>
+          <div class="row">
+            <div style="flex:1 1 100%;">
+              <label>特效模式</label>
+              <select id="bgFxMode">
+                <option value="none">无特效</option>
+                <option value="blur">整图毛玻璃（背景虚化）</option>
+                <option value="rain">雨天水玻璃（雨痕 + 虚化）</option>
+              </select>
             </div>
-            <div class="hint" style="font-size:12px; margin-top:6px;">0 = 完全透明清晰，数值越大背景越朦胧。</div>
           </div>
+          <div class="blur-row">
+            <label>强度 (0~20)</label>
+            <input type="range" id="bgFxRange" min="0" max="20" step="1" />
+            <input type="number" id="bgFxNum" min="0" max="20" step="1" />
+          </div>
+          <div class="hint" style="font-size:12px; margin-top:6px;">数值越大越明显；0 = 无效果。选择模式后保存，再到首页查看实际效果。</div>
         </div>
       </div>
     </section>
@@ -360,14 +387,25 @@
     <section class="page hidden" data-page="widgets">
       <div class="card">
         <h2><span class="dot"></span>小组件实例（可重复添加 / 调整大小）</h2>
-        <div class="desc">同一类型可添加多个；每个组件可单独设置占用列数（对齐图标网格，1–16 列）。保存后首页生效。首页登录状态下也能直接拖动改大小。</div>
+        <div class="desc">同一类型可添加多个；每个组件可单独设置占用列数（1–16）与行数（1–8），均对齐图标网格。保存后首页生效。首页登录状态下也能直接拖动改宽高。</div>
         <div id="widgetList" class="widget-list"></div>
         <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn ghost sm" type="button" data-addwidget="weather">+ 天气组件</button>
           <button class="btn ghost sm" type="button" data-addwidget="calendar">+ 日历组件</button>
           <button class="btn ghost sm" type="button" data-addwidget="image">+ 图片组件</button>
         </div>
-        <div class="hint" style="font-size:12px; margin-top:8px;">图片组件：设置图片地址与点击跳转 URL（均可上传/外链）；每个实例互不影响。</div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">图片组件：可添加多张图片，每张配独立跳转 URL；开启「滚动轮播」后自动轮播。单图模式字段用于兼容旧版。</div>
+      </div>
+
+      <div class="card">
+        <h2><span class="dot"></span>小组件毛玻璃（v0.4，从「背景」页移入）</h2>
+        <div class="desc">这里的毛玻璃实际作用于小组件/时钟搜索面板的玻璃质感，与「背景」页的整图特效互相独立。</div>
+        <div class="blur-row">
+          <label>模糊 (px)</label>
+          <input type="range" id="wBlurRange" min="0" max="40" step="1" />
+          <input type="number" id="wBlurNum" min="0" max="40" step="1" />
+        </div>
+        <div class="hint" style="font-size:12px; margin-top:6px;">0 = 完全清晰，数值越大面板越朦胧。</div>
       </div>
 
       <div class="card">
@@ -445,13 +483,44 @@
     <section class="page hidden" data-page="tabs">
       <div class="card">
         <h2><span class="dot"></span>导航标签</h2>
-        <div class="desc">紧凑多列编辑。点击图标框或「预设图标」可从 20 个本地内置图标里选择（已保存到 public/icons，不再依赖图床）。</div>
+        <div class="desc">紧凑多列编辑。点击图标框或「预设图标」可从 63 个本地内置高清图标里选择（已保存到 public/icons，不再依赖图床）。</div>
         <div id="tabs" class="tabs-grid"></div>
         <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn ghost sm" id="addTab">+ 添加标签</button>
           <button class="btn ghost sm" type="button" id="syncOrderBtn">同步本机排序到服务器</button>
         </div>
         <div class="hint" style="font-size:12px; margin-top:8px;">标签顺序以首页拖动结果为准；此处 ↑/↓ 仍可调整列表顺序。</div>
+      </div>
+    </section>
+
+    <!-- ============ 备份与恢复 ============ -->
+    <section class="page hidden" data-page="backup">
+      <div class="card">
+        <h2><span class="dot"></span>配置导出 / 导入（备份与恢复）</h2>
+        <div class="desc">导出为 JSON 文件备份；导入时用备份覆盖当前设置。账号密码与天气私钥不会写进导出文件，也不会被导入覆盖。</div>
+        <div class="row" style="margin-top:8px;">
+          <div style="flex:1 1 200px;">
+            <label>全局设置（站点/样式/布局/小组件/搜索等）</label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn ghost sm" type="button" id="exportGlobalBtn">⬇ 导出全局设置</button>
+              <button class="btn ghost sm" type="button" id="importGlobalBtn">⬆ 导入全局设置</button>
+            </div>
+          </div>
+          <div style="flex:1 1 200px;">
+            <label>标签设置（tabs 数组）</label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn ghost sm" type="button" id="exportTabsBtn">⬇ 导出标签</button>
+              <button class="btn ghost sm" type="button" id="importTabsBtn">⬆ 导入标签</button>
+            </div>
+          </div>
+        </div>
+        <input type="file" id="importFile" accept="application/json,.json" class="hidden" />
+      </div>
+
+      <div class="card">
+        <h2><span class="dot"></span>全局默认</h2>
+        <div class="desc">把当前的样式、标签、顺序保存为「全局默认」。之后点击底部「恢复默认」以及新设备初始化时，都会以此为准（而不是内置出厂设置）。</div>
+        <button class="btn ghost" type="button" id="setDefaultBtn">⭐ 把当前设置设为全局默认</button>
       </div>
     </section>
 

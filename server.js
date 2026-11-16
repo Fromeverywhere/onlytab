@@ -17,22 +17,28 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
+const DEFAULT_FILE = path.join(DATA_DIR, 'global-default.json'); // v0.4：管理员保存的「全局默认」覆盖
 const ADMIN_USER = process.env.ADMIN_USER || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 
 const DEFAULT_CONFIG = {
   site: {
     title: 'OnlyTab',
-    copyright: '© 2026 OnlyTab',
+    copyright: 'Fromeverywhere © 2026 OnlyTab', // v0.4：默认带 Fromeverywhere 前缀
     icp: '',
     police: '',
+    policeIcon: true,  // v0.4：填写网安备案号时是否在前面显示小图标
     background: '', // 旧版：直接填图片 URL；留空则由下方 bgMode 控制
     bgMode: 'default', // default(默认渐变) | preset(预设渐变) | custom(自定义色) | image(图片)
     bgValue: '',      // preset/custom 时为 CSS 渐变/纯色；image 时为图片 URL
     bgColor1: '#1e3c72', // 自定义渐变 色1（六位十六进制）
     bgColor2: '#6dd5ed', // 自定义渐变 色2（六位十六进制）
     bgImage: '',       // 背景图片 URL（image 模式使用）
-    bgBlur: 14         // 毛玻璃模糊半径 px（图片背景时可调，作用于所有 glass 面板）
+    bgBlur: 14,        // 小组件毛玻璃模糊半径 px（v0.4 起归到「小组件」设置页，作用于 glass 面板）
+    // v0.4：整张背景的特效（与小组件毛玻璃 bgBlur 完全独立）
+    // bgFxMode: none | blur(毛玻璃) | rain(雨天水玻璃)
+    bgFxMode: 'none',
+    bgFxIntensity: 8   // 特效强度：blur 的 px / rain 的水珠密度与模糊强度，拖动条 0~20
   },
   search: {
     defaultEngine: 'baidu',
@@ -56,7 +62,7 @@ const DEFAULT_CONFIG = {
     qweatherProjectId: ''  // 项目 ID（控制台-项目管理 中查看，作为 JWT 的 sub）
   },
   style: {
-    columns: 8,          // 每行标签个数（桌面端横排）
+    columns: 12,         // v0.4：每行标签个数（默认 12，开局铺满两行 = 24 个图标）
     iconSize: 46,        // 图标大小 px
     fontWeight: 400,     // 标签字体粗细
     showSeconds: true,   // 是否显示秒
@@ -64,6 +70,8 @@ const DEFAULT_CONFIG = {
     timeFontSize: 76,    // 时钟 字号(px)，日期按比例缩放
     timeColor: '#ffffff',// 时钟/日期 字体颜色（六位十六进制）
     tabColor: '#ffffff', // 标签下方名称 字体颜色（六位十六进制）
+    // v0.4：图标分散程度 1~6，越大格子间距越大、整页占比越松（整数）
+    iconSpread: 3,
     // ---- 手机端适配（屏宽 <= 760px 生效，与桌面端互不干扰）----
     mobileColumns: 4,       // 手机端每行标签个数
     mobileIconSize: 38,     // 手机端图标大小 px
@@ -72,29 +80,54 @@ const DEFAULT_CONFIG = {
     mobileMaxTabs: 0        // 手机端最多显示标签数量，0 = 全部显示
   },
   // 首页混排顺序：'w:<widget.id>' / 't:<标签id>'，仅管理员登录后可在首页拖动排序（v0.3 起强制登录）
+  // v0.4：开局默认两行 24 个图标在前，三个小组件（各 4 列宽）在下
   layout: {
-    order: [],
+    order: [
+      't:t1','t:t2','t:t3','t:t4','t:t5','t:t6','t:t7','t:t8','t:t9','t:t10','t:t11','t:t12',
+      't:t13','t:t14','t:t15','t:t16','t:t17','t:t18','t:t19','t:t20','t:t21','t:t22','t:t23','t:t24',
+      'w:weather','w:calendar','w:image'
+    ],
     publicReorder: false // v0.3 起固定 false：排序必须先登录（服务端 /api/order 强制鉴权）
   },
-  // v0.3 小组件实例：可重复添加、各自独立大小与内容
-  // type: weather | calendar | image；span: 占用列数（1~cols，对齐图标网格）
-  // image/link 仅 image 类型使用：图片地址 / 点击跳转地址
+  // v0.4 小组件实例：可重复添加、各自独立大小与内容
+  // type: weather | calendar | image；span: 占用列数（1~cols）；rowSpan: 占用行数（默认 2，对齐图标网格）
+  // image/link: 单图兼容字段；images:[{url,link}] + scroll/scrollInterval: image 类型的多图滚动模式
   widgets: [
-    { id: 'weather', type: 'weather', span: 4, image: '', link: '' },
-    { id: 'calendar', type: 'calendar', span: 4, image: '', link: '' }
+    { id: 'weather', type: 'weather', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 },
+    { id: 'calendar', type: 'calendar', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 },
+    { id: 'image', type: 'image', span: 4, rowSpan: 2,
+      image: 'https://picsum.photos/seed/onlytab-widget/800/420', link: '',
+      images: [], scroll: false, scrollInterval: 4 }
   ],
   // 图标托管（xg-icons-hub）地址，仅用于自定义外链图标代理；内置预设图标已本地化到 public/icons
   iconHub: 'http://192.168.9.126:28080',
   account: null, // 登录账号（运行时由 initAccount 填充：{user, salt, hash}）
+  // v0.4：24 个开局默认标签，全部使用 icons+ 项目里的本地高清图标（512×512），适配各自主页网址
   tabs: [
     { id: 't1', name: '百度', url: 'https://www.baidu.com', icon: '/icons/baidu.png' },
-    { id: 't2', name: '必应', url: 'https://www.bing.com', icon: 'https://www.bing.com/favicon.ico' },
+    { id: 't2', name: 'Google', url: 'https://www.google.com', icon: '/icons/google.png' },
     { id: 't3', name: 'GitHub', url: 'https://github.com', icon: '/icons/github.png' },
-    { id: 't4', name: '知乎', url: 'https://www.zhihu.com', icon: 'https://www.zhihu.com/favicon.ico' },
-    { id: 't5', name: '哔哩哔哩', url: 'https://www.bilibili.com', icon: '/icons/bilibili.png' },
-    { id: 't6', name: '高德地图', url: 'https://www.amap.com', icon: 'https://www.amap.com/favicon.ico' },
-    { id: 't7', name: '网易云音乐', url: 'https://music.163.com', icon: 'https://music.163.com/favicon.ico' },
-    { id: 't8', name: 'CSDN', url: 'https://www.csdn.net', icon: 'https://www.csdn.net/favicon.ico' }
+    { id: 't4', name: '哔哩哔哩', url: 'https://www.bilibili.com', icon: '/icons/bilibili.png' },
+    { id: 't5', name: 'YouTube', url: 'https://www.youtube.com', icon: '/icons/youtube.png' },
+    { id: 't6', name: 'ChatGPT', url: 'https://chatgpt.com', icon: '/icons/chatgpt.png' },
+    { id: 't7', name: 'DeepSeek', url: 'https://www.deepseek.com', icon: '/icons/deepseek.png' },
+    { id: 't8', name: 'Claude', url: 'https://claude.ai', icon: '/icons/claude.png' },
+    { id: 't9', name: 'Gemini', url: 'https://gemini.google.com', icon: '/icons/gemini.png' },
+    { id: 't10', name: 'Grok', url: 'https://grok.com', icon: '/icons/grok.png' },
+    { id: 't11', name: '通义千问', url: 'https://tongyi.aliyun.com', icon: '/icons/qwen.png' },
+    { id: 't12', name: '豆包', url: 'https://www.doubao.com', icon: '/icons/doubao.png' },
+    { id: 't13', name: 'Kimi', url: 'https://www.kimi.com', icon: '/icons/kimi.png' },
+    { id: 't14', name: 'Notion', url: 'https://www.notion.so', icon: '/icons/notion.png' },
+    { id: 't15', name: 'Telegram', url: 'https://web.telegram.org', icon: '/icons/telegram.png' },
+    { id: 't16', name: '豆瓣', url: 'https://www.douban.com', icon: '/icons/douban.png' },
+    { id: 't17', name: '百度地图', url: 'https://map.baidu.com', icon: '/icons/baidumap.png' },
+    { id: 't18', name: 'Cloudflare', url: 'https://dash.cloudflare.com', icon: '/icons/cloudflare.png' },
+    { id: 't19', name: 'Docker', url: 'https://hub.docker.com', icon: '/icons/docker.png' },
+    { id: 't20', name: 'GitHub Copilot', url: 'https://github.com/features/copilot', icon: '/icons/cursor.png' },
+    { id: 't21', name: 'VS Code', url: 'https://code.visualstudio.com', icon: '/icons/vscode.png' },
+    { id: 't22', name: 'Gitee', url: 'https://gitee.com', icon: '/icons/gitea.png' },
+    { id: 't23', name: '飞牛 NAS', url: 'https://www.fnnas.com', icon: '/icons/fnos.png' },
+    { id: 't24', name: '绿联 NAS', url: 'https://www.ugnas.com', icon: '/icons/ugos.png' }
   ]
 };
 
@@ -117,15 +150,28 @@ function deepMerge(base, override) {
   return override === undefined ? base : override;
 }
 
-function loadConfig() {
+// v0.4：管理员可把「当前样式 / 标签 / 顺序」保存为全局默认，写入 DEFAULT_FILE。
+// 之后「恢复默认」与新设备都以此为准；未保存过则回退到内置 DEFAULT_CONFIG。
+function effectiveDefault() {
   try {
-    const raw = fs.readFileSync(CONFIG_FILE, 'utf8');
+    const raw = fs.readFileSync(DEFAULT_FILE, 'utf8');
     const parsed = JSON.parse(raw);
     return deepMerge(DEFAULT_CONFIG, parsed);
   } catch (e) {
-    // 文件不存在或损坏，写入默认配置
-    saveConfig(DEFAULT_CONFIG);
     return JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+  }
+}
+
+function loadConfig() {
+  const base = effectiveDefault();
+  try {
+    const raw = fs.readFileSync(CONFIG_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return deepMerge(base, parsed);
+  } catch (e) {
+    // 文件不存在或损坏，写入默认配置
+    saveConfig(base);
+    return base;
   }
 }
 
@@ -155,12 +201,9 @@ function migrateConfig(cfg) {
     seen.add(t.id);
   });
 
-  // v0.3：小组件实例迁移。旧版只有固定的 w:weather / w:calendar，升级为 widgets 数组
-  const DEFAULT_WIDGETS = [
-    { id: 'weather', type: 'weather', span: 4, image: '', link: '' },
-    { id: 'calendar', type: 'calendar', span: 4, image: '', link: '' }
-  ];
-  if (!Array.isArray(cfg.widgets) || !cfg.widgets.length) cfg.widgets = JSON.parse(JSON.stringify(DEFAULT_WIDGETS));
+  // 小组件实例迁移：v0.3 引入 widgets 数组；v0.4 增加 rowSpan / images / scroll
+  const DEFAULT_WIDGETS = JSON.parse(JSON.stringify(DEFAULT_CONFIG.widgets));
+  if (!Array.isArray(cfg.widgets) || !cfg.widgets.length) cfg.widgets = DEFAULT_WIDGETS;
   const wids = new Set();
   cfg.widgets = cfg.widgets.filter(Boolean).map((w, i) => {
     let id = String(w.id || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
@@ -168,7 +211,19 @@ function migrateConfig(cfg) {
     wids.add(id);
     const type = (['weather', 'calendar', 'image'].indexOf(w.type) > -1) ? w.type : 'calendar';
     let span = parseInt(w.span, 10); if (!span || span < 1) span = 4; if (span > 16) span = 16;
-    return { id: id, type: type, span: span, image: String(w.image || ''), link: String(w.link || '') };
+    let rowSpan = parseInt(w.rowSpan, 10); if (!rowSpan || rowSpan < 1) rowSpan = 2; if (rowSpan > 8) rowSpan = 8;
+    // 多图：兼容旧的单图 image/link；images 里每项为 {url, link}
+    let images = [];
+    if (Array.isArray(w.images)) {
+      images = w.images.slice(0, 30).filter(Boolean).map(function (im) {
+        return { url: String((im && im.url) || ''), link: String((im && im.link) || '') };
+      });
+    }
+    const scroll = !!(w && w.scroll);
+    let scrollInterval = parseInt(w.scrollInterval, 10); if (!scrollInterval || scrollInterval < 1) scrollInterval = 4; if (scrollInterval > 60) scrollInterval = 60;
+    return { id: id, type: type, span: span, rowSpan: rowSpan,
+      image: String(w.image || ''), link: String(w.link || ''),
+      images: images, scroll: scroll, scrollInterval: scrollInterval };
   });
 
   const widgetIds = cfg.widgets.map((w) => 'w:' + w.id);
@@ -191,6 +246,22 @@ function migrateConfig(cfg) {
   if (!cfg._v03) {
     if (cfg.weather && cfg.weather.provider === 'openmeteo') cfg.weather.provider = 'chinaweather';
     cfg._v03 = true;
+  }
+  // v0.4：版权默认文案升级（仅在仍是旧默认值、用户未自定义时替换）
+  if (!cfg._v04) {
+    if (cfg.site && cfg.site.copyright === '© 2026 OnlyTab') cfg.site.copyright = 'Fromeverywhere © 2026 OnlyTab';
+    cfg._v04 = true;
+  }
+  // 归一化 v0.4 新增字段（deepMerge 已补默认，这里做范围钳制）
+  if (cfg.style) {
+    let sp = parseInt(cfg.style.iconSpread, 10); if (!sp || sp < 1) sp = 3; if (sp > 6) sp = 6;
+    cfg.style.iconSpread = sp;
+  }
+  if (cfg.site) {
+    if (['none', 'blur', 'rain'].indexOf(cfg.site.bgFxMode) < 0) cfg.site.bgFxMode = 'none';
+    let fx = parseInt(cfg.site.bgFxIntensity, 10); if (isNaN(fx) || fx < 0) fx = 8; if (fx > 20) fx = 20;
+    cfg.site.bgFxIntensity = fx;
+    if (cfg.site.policeIcon === undefined) cfg.site.policeIcon = true;
   }
   return cfg;
 }
@@ -730,6 +801,33 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // v0.4：读取「全局默认」（恢复默认 / 设为全局默认用），需登录
+    if (pathname === '/api/default' && req.method === 'GET') {
+      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      sendJSON(res, 200, publicConfig(effectiveDefault()));
+      return;
+    }
+    // v0.4：把当前配置存为「全局默认」（需登录）。只存公开字段，剔除账号/私钥/内部字段。
+    if (pathname === '/api/default' && req.method === 'POST') {
+      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const buf = await readBody(req);
+      let posted;
+      try { posted = JSON.parse(buf.toString('utf8')); }
+      catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const safe = publicConfig(deepMerge(DEFAULT_CONFIG, posted || {}));
+      // 只保留与「样式 / 标签 / 顺序」相关的部分作为全局默认
+      const pick = {};
+      ['site', 'style', 'layout', 'widgets', 'tabs', 'search'].forEach(function (k) {
+        if (safe[k] !== undefined) pick[k] = safe[k];
+      });
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      const tmp = DEFAULT_FILE + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(pick, null, 2));
+      fs.renameSync(tmp, DEFAULT_FILE);
+      sendJSON(res, 200, { ok: true });
+      return;
+    }
+
     // 首页混排排序保存：v0.3 起必须登录（管理员会话）才能调整
     if (pathname === '/api/order' && req.method === 'POST') {
       if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
@@ -766,7 +864,20 @@ const server = http.createServer(async (req, res) => {
         wids.add(id);
         const type = (w && ['weather', 'calendar', 'image'].indexOf(w.type) > -1) ? w.type : 'calendar';
         let span = parseInt(w && w.span, 10); if (!span || span < 1) span = 4; if (span > 16) span = 16;
-        return { id, type, span, image: String((w && w.image) || ''), link: String((w && w.link) || '') };
+        let rowSpan = parseInt(w && w.rowSpan, 10); if (!rowSpan || rowSpan < 1) rowSpan = 2; if (rowSpan > 8) rowSpan = 8;
+        let images = [];
+        if (w && Array.isArray(w.images)) {
+          images = w.images.slice(0, 30).filter(Boolean).map(function (im) {
+            return { url: String((im && im.url) || ''), link: String((im && im.link) || '') };
+          });
+        }
+        const scroll = !!(w && w.scroll);
+        let scrollInterval = parseInt(w && w.scrollInterval, 10);
+        if (!scrollInterval || scrollInterval < 1) scrollInterval = 4;
+        if (scrollInterval > 60) scrollInterval = 60;
+        return { id, type, span, rowSpan,
+          image: String((w && w.image) || ''), link: String((w && w.link) || ''),
+          images, scroll, scrollInterval };
       });
       config.widgets = widgets;
       // 同步 order：保留仍存在的，移除已删除的，新增的补末尾（标签位置不动）

@@ -205,24 +205,51 @@ function applyStyle(cfg) {
   root.setProperty('--mtab-font', (s.mobileTabFontSize || 12) + 'px');
   var blur = parseInt((cfg.site && cfg.site.bgBlur), 10);
   root.setProperty('--glass-blur', (isNaN(blur) ? 14 : blur) + 'px');
+  // v0.4 图标分散程度 1~6：写入 --spread（影响格子间距）
+  var spread = parseInt(s.iconSpread, 10); if (!spread || spread < 1) spread = 3; if (spread > 6) spread = 6;
+  root.setProperty('--spread', spread);
+  // 一个图标格高度：图标 + 名称 + 留白，随图标大小与分散度微调；小组件跨行据此对齐
+  var iconH = parseInt(s.iconSize, 10) || 46;
+  root.setProperty('--cell-h', Math.round(iconH + 34 + spread * 2) + 'px');
+  var miconH = parseInt(s.mobileIconSize, 10) || 38;
+  root.setProperty('--cell-h-m', Math.round(miconH + 30 + spread * 2) + 'px');
+  // v0.4 背景整图特效
+  var site = cfg.site || {};
+  var fx = site.bgFxMode || 'none';
+  var intensity = parseInt(site.bgFxIntensity, 10); if (isNaN(intensity)) intensity = 8;
+  intensity = Math.max(0, Math.min(20, intensity));
+  var bgFx = document.getElementById('bgFx');
+  var rainFx = document.getElementById('rainFx');
+  if (bgFx) { bgFx.classList.toggle('on', fx === 'blur'); }
+  if (rainFx) { rainFx.classList.toggle('on', fx === 'rain'); }
+  root.setProperty('--bg-fx-blur', (fx === 'blur' ? intensity : 0) + 'px');
+  root.setProperty('--bg-fx-rain', (fx === 'rain' ? intensity : 0));
   MOBILE_MAX_TABS = Math.max(0, parseInt(s.mobileMaxTabs, 10) || 0);
   SHOW_SECONDS = s.showSeconds !== false;
   applyWidgetSpans();
 }
 
-// v0.3：每个小组件按自身 span 占用列数（对齐图标网格）；手机端按手机列数钳制
+// 每个小组件按自身 span/rowSpan 占用行列数（对齐图标网格）；手机端按手机列数钳制
 function currentCols() {
   var isMobile = window.matchMedia('(max-width: 760px)').matches;
   return isMobile ? (CONFIG.style.mobileColumns || 4) : (CONFIG.style.columns || 8);
+}
+function currentRowMax() {
+  // 手机端最多跨 6 行，桌面端最多 8 行
+  return window.matchMedia('(max-width: 760px)').matches ? 6 : 8;
 }
 function applyWidgetSpans() {
   var board = document.getElementById('board');
   if (!board || !CONFIG) return;
   var cols = currentCols();
+  var rowMax = currentRowMax();
   Array.prototype.forEach.call(board.querySelectorAll('.board-item.widget'), function (el) {
     var span = parseInt(el.dataset.span, 10) || 4;
     if (span < 1) span = 1; if (span > cols) span = cols;
+    var rowSpan = parseInt(el.dataset.rowspan, 10) || 2;
+    if (rowSpan < 1) rowSpan = 1; if (rowSpan > rowMax) rowSpan = rowMax;
     el.style.gridColumn = 'span ' + span;
+    el.style.gridRow = 'span ' + rowSpan;
   });
 }
 
@@ -258,6 +285,29 @@ function renderCalendar() {
   });
 }
 
+// ---------- 图片轮播（v0.4） ----------
+var _carousels = [];
+function initCarousels() {
+  _carousels.forEach(function (t) { clearInterval(t); });
+  _carousels = [];
+  Array.prototype.forEach.call(document.querySelectorAll('.wimg-carousel'), function (box) {
+    var track = box.querySelector('.wimg-track');
+    var dots = Array.prototype.slice.call(box.querySelectorAll('.wimg-dots i'));
+    var count = parseInt(box.dataset.count, 10) || (track ? track.children.length : 0);
+    var interval = Math.max(1, parseInt(box.dataset.interval, 10) || 4) * 1000;
+    if (!track || count < 2) return;
+    var idx = 0;
+    function go(i) {
+      idx = (i + count) % count;
+      track.style.transform = 'translateX(-' + (idx * 100) + '%)';
+      dots.forEach(function (d, j) { d.classList.toggle('active', j === idx); });
+    }
+    dots.forEach(function (d) { d.onclick = function () { go(parseInt(d.dataset.i, 10) || 0); }; });
+    var timer = setInterval(function () { go(idx + 1); }, interval);
+    _carousels.push(timer);
+  });
+}
+
 // ---------- 混排面板 ----------
 function iconHTML(icon, name) {
   var letter = esc((name || '?').trim().charAt(0));
@@ -270,18 +320,23 @@ function iconHTML(icon, name) {
 
 function resizeControls(w) {
   if (!CAN_EDIT) return '';
-  return '<div class="widget-resize" title="拖动调整大小（对齐网格）">' +
-    '<span class="rz-minus" title="缩小一列">−</span>' +
-    '<span class="rz-grip" title="拖动调整">⋮⋮</span>' +
-    '<span class="rz-plus" title="放大一列">＋</span></div>';
+  return '<div class="widget-resize" title="拖动调整大小（宽高均对齐网格）">' +
+    '<span class="rz-wminus" title="缩小一列">−</span>' +
+    '<span class="rz-grip" title="左右拖动调宽度">⋮⋮</span>' +
+    '<span class="rz-wplus" title="放大一列">＋</span>' +
+    '<span class="rz-sep"></span>' +
+    '<span class="rz-hminus" title="缩小一行">−</span>' +
+    '<span class="rz-grip-v" title="上下拖动调高度">≣</span>' +
+    '<span class="rz-hplus" title="放大一行">＋</span></div>';
 }
 
 function widgetHTML(w) {
   var id = 'w:' + w.id;
   var span = parseInt(w.span, 10) || 4;
+  var rowSpan = parseInt(w.rowSpan, 10) || 2;
   var ctrl = resizeControls(w);
   if (w.type === 'weather') {
-    return '<div class="board-item widget" data-id="' + esc(id) + '" data-type="weather" data-span="' + span + '">' +
+    return '<div class="board-item widget" data-id="' + esc(id) + '" data-type="weather" data-span="' + span + '" data-rowspan="' + rowSpan + '">' +
       '<div class="panel glass"><div class="weather-head">' +
         '<span class="weather-city">天气</span>' +
         '<span class="hint weather-status"></span></div>' +
@@ -291,19 +346,41 @@ function widgetHTML(w) {
       '<div class="forecast"></div></div>' + ctrl + '</div>';
   }
   if (w.type === 'image') {
-    var img = String(w.image || '').trim();
-    var link = String(w.link || '').trim();
-    var inner = img
-      ? '<img class="wimg" src="' + esc(img) + '" alt="" draggable="false" onerror="this.style.display=\'none\'">'
-      : '<div class="wimg-ph">图片组件<br><small>在管理页设置图片</small></div>';
-    var body = link
-      ? '<a class="wimg-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer" draggable="false">' + inner + '</a>'
-      : '<div class="wimg-link">' + inner + '</div>';
-    return '<div class="board-item widget image-widget" data-id="' + esc(id) + '" data-type="image" data-span="' + span + '">' +
+    var imgs = (Array.isArray(w.images) ? w.images : []).filter(function (im) { return im && String(im.url || '').trim(); });
+    var scroll = !!w.scroll;
+    var interval = Math.max(1, Math.min(60, parseInt(w.scrollInterval, 10) || 4));
+    var singleImg = String(w.image || '').trim();
+    var singleLink = String(w.link || '').trim();
+    var body = '';
+    if (!imgs.length && !singleImg) {
+      body = '<div class="wimg-link"><div class="wimg-ph">图片组件<br><small>在管理页设置图片</small></div></div>';
+    } else if (scroll && imgs.length > 1) {
+      // 多图滚动轮播：每张图独立跳转
+      var slides = imgs.map(function (im) {
+        var u = String(im.url).trim(), l = String(im.link || '').trim();
+        var imTag = '<img src="' + esc(u) + '" alt="" draggable="false" onerror="this.style.opacity=0">';
+        var inner = l
+          ? '<a href="' + esc(l) + '" target="_blank" rel="noopener noreferrer" draggable="false">' + imTag + '</a>'
+          : imTag;
+        return '<div class="wimg-slide">' + inner + '</div>';
+      }).join('');
+      var dots = imgs.map(function (_, i) { return '<i data-i="' + i + '"' + (i === 0 ? ' class="active"' : '') + '></i>'; }).join('');
+      body = '<div class="wimg-carousel" data-interval="' + interval + '" data-count="' + imgs.length + '">' +
+        '<div class="wimg-track">' + slides + '</div><div class="wimg-dots">' + dots + '</div></div>';
+    } else {
+      // 单图（兼容旧字段，或使用多图里的第一张）
+      var u = imgs.length ? String(imgs[0].url).trim() : singleImg;
+      var l = imgs.length ? String(imgs[0].link || '').trim() : singleLink;
+      var imTag2 = '<img class="wimg" src="' + esc(u) + '" alt="" draggable="false" onerror="this.style.display=\'none\'">';
+      body = l
+        ? '<a class="wimg-link" href="' + esc(l) + '" target="_blank" rel="noopener noreferrer" draggable="false">' + imTag2 + '</a>'
+        : '<div class="wimg-link">' + imTag2 + '</div>';
+    }
+    return '<div class="board-item widget image-widget" data-id="' + esc(id) + '" data-type="image" data-span="' + span + '" data-rowspan="' + rowSpan + '">' +
       '<div class="panel glass">' + body + '</div>' + ctrl + '</div>';
   }
   // calendar（默认）
-  return '<div class="board-item widget" data-id="' + esc(id) + '" data-type="calendar" data-span="' + span + '">' +
+  return '<div class="board-item widget" data-id="' + esc(id) + '" data-type="calendar" data-span="' + span + '" data-rowspan="' + rowSpan + '">' +
     '<div class="panel glass"><div class="calendar-head">' +
       '<span class="calendar-title"></span>' +
       '<span class="hint calendar-lunar"></span></div>' +
@@ -426,21 +503,28 @@ function saveWidgets(widgets) {
   }).then(function (r) { return r.json(); });
 }
 
-function setWidgetSpan(widgetId, span) {
+function setWidgetSize(widgetId, span, rowSpan) {
   var cols = currentCols();
+  var rowMax = currentRowMax();
   span = Math.max(1, Math.min(cols, parseInt(span, 10) || 4));
+  rowSpan = Math.max(1, Math.min(rowMax, parseInt(rowSpan, 10) || 2));
   var list = (CONFIG.widgets || []).map(function (w) {
     var o = {}; Object.keys(w).forEach(function (k) { o[k] = w[k]; });
-    if (o.id === widgetId) o.span = span;
+    if (o.id === widgetId) { o.span = span; o.rowSpan = rowSpan; }
     return o;
   });
   var el = document.querySelector('.board-item.widget[data-id="w:' + widgetId + '"]');
-  if (el) { el.dataset.span = span; el.style.gridColumn = 'span ' + span; }
+  if (el) { el.dataset.span = span; el.dataset.rowspan = rowSpan; el.style.gridColumn = 'span ' + span; el.style.gridRow = 'span ' + rowSpan; }
   CONFIG.widgets = list;
   saveWidgets(list).then(function (j) {
     if (j && j.ok) { CONFIG.layout.order = j.order || CONFIG.layout.order; toast('大小已保存'); }
     else toast('大小未保存（请重新登录）');
   }).catch(function () { toast('大小未保存（网络错误）'); });
+}
+// 兼容旧调用
+function setWidgetSpan(widgetId, span) {
+  var el = document.querySelector('.board-item.widget[data-id="w:' + widgetId + '"]');
+  setWidgetSize(widgetId, span, el ? (parseInt(el.dataset.rowspan, 10) || 2) : 2);
 }
 
 function initBoardInteractions() {
@@ -524,57 +608,79 @@ function initBoardInteractions() {
     if (_suppressClick) { e.preventDefault(); e.stopPropagation(); _suppressClick = false; }
   }, true);
 
-  // 大小调整：− / ＋ 按钮 + grip 拖动（按列宽吸附）
+  // 大小调整：宽/高 − ＋ 按钮 + grip 拖动（按格子吸附）
   board.addEventListener('click', function (e) {
-    var minus = e.target.closest('.rz-minus');
-    var plus = e.target.closest('.rz-plus');
-    if (!minus && !plus) return;
+    var wm = e.target.closest('.rz-wminus'), wp = e.target.closest('.rz-wplus');
+    var hm = e.target.closest('.rz-hminus'), hp = e.target.closest('.rz-hplus');
+    if (!wm && !wp && !hm && !hp) return;
     e.preventDefault(); e.stopPropagation();
     var item = e.target.closest('.board-item.widget');
     if (!item) return;
     var wid = (item.dataset.id || '').replace(/^w:/, '');
-    var cur = parseInt(item.dataset.span, 10) || 4;
-    setWidgetSpan(wid, cur + (plus ? 1 : -1));
+    var span = parseInt(item.dataset.span, 10) || 4;
+    var rowSpan = parseInt(item.dataset.rowspan, 10) || 2;
+    if (wm || wp) span += (wp ? 1 : -1);
+    if (hm || hp) rowSpan += (hp ? 1 : -1);
+    setWidgetSize(wid, span, rowSpan);
   });
 
   board.addEventListener('pointerdown', function (e) {
-    var grip = e.target.closest('.rz-grip');
-    if (!grip || !CAN_EDIT) return;
-    var item = grip.closest('.board-item.widget');
+    var gripW = e.target.closest('.rz-grip');
+    var gripH = e.target.closest('.rz-grip-v');
+    if ((!gripW && !gripH) || !CAN_EDIT) return;
+    var item = gripW ? gripW.closest('.board-item.widget') : gripH.closest('.board-item.widget');
     if (!item) return;
     e.preventDefault(); e.stopPropagation();
-    var cols = currentCols();
     var boardRect = board.getBoundingClientRect();
+    var css = window.getComputedStyle(board);
+    var cols = currentCols();
     var colW = boardRect.width / cols;
-    _resize = { wid: (item.dataset.id || '').replace(/^w:/, ''), startX: e.clientX,
-      startSpan: parseInt(item.dataset.span, 10) || 4, colW: colW, pid: e.pointerId };
+    var rowH = parseFloat(css.gridAutoRows) || 96;
+    var rowGap = parseFloat(css.rowGap) || 14;
+    _resize = { wid: (item.dataset.id || '').replace(/^w:/, ''),
+      startX: e.clientX, startY: e.clientY,
+      startSpan: parseInt(item.dataset.span, 10) || 4,
+      startRowSpan: parseInt(item.dataset.rowspan, 10) || 2,
+      colW: colW, rowUnit: rowH + rowGap, vertical: !!gripH, pid: e.pointerId };
   });
   window.addEventListener('pointermove', function (e) {
     if (!_resize || e.pointerId !== _resize.pid) return;
     e.preventDefault();
     var el = document.querySelector('.board-item.widget[data-id="w:' + _resize.wid + '"]');
     if (!el) return;
-    var delta = Math.round((e.clientX - _resize.startX) / (_resize.colW || 60));
-    var span = Math.max(1, Math.min(currentCols(), _resize.startSpan + delta));
-    span = Math.max(1, Math.min(16, span));
-    el.dataset.span = span;
-    el.style.gridColumn = 'span ' + span;
+    if (_resize.vertical) {
+      var dRow = Math.round((e.clientY - _resize.startY) / (_resize.rowUnit || 96));
+      var r = Math.max(1, Math.min(currentRowMax(), _resize.startRowSpan + dRow));
+      el.dataset.rowspan = r; el.style.gridRow = 'span ' + r;
+    } else {
+      var dCol = Math.round((e.clientX - _resize.startX) / (_resize.colW || 60));
+      var s = Math.max(1, Math.min(currentCols(), _resize.startSpan + dCol));
+      el.dataset.span = s; el.style.gridColumn = 'span ' + s;
+    }
   }, { passive: false });
   window.addEventListener('pointerup', function () {
     if (!_resize) return;
     var el = document.querySelector('.board-item.widget[data-id="w:' + _resize.wid + '"]');
-    if (el) setWidgetSpan(_resize.wid, el.dataset.span);
+    if (el) setWidgetSize(_resize.wid, parseInt(el.dataset.span, 10) || 4, parseInt(el.dataset.rowspan, 10) || 2);
     _resize = null;
   });
 }
 
 // ---------- 底部 / 管理入口 ----------
+var POLICE_ICON = 'data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23fff"><path d="M12 1.6 3.5 5v6.2c0 5.3 3.6 9.7 8.5 11.2 4.9-1.5 8.5-5.9 8.5-11.2V5L12 1.6zm0 2.3 6.3 2.6v5C18.3 14.9 15.6 18.6 12 19.9 8.4 18.6 5.7 14.9 5.7 11.4V6.5L12 3.9zm-1 4.1v6.3h2V8H11z"/></svg>'
+);
 function renderFooter(cfg) {
   var s = cfg.site || {};
   var parts = [];
   if (s.copyright) parts.push('<span>' + esc(s.copyright) + '</span>');
   if (s.icp) parts.push('<a href="https://beian.miit.gov.cn" target="_blank" rel="noopener">' + esc(s.icp) + '</a>');
-  if (s.police) parts.push('<a href="https://www.beian.gov.cn" target="_blank" rel="noopener">' + esc(s.police) + '</a>');
+  if (s.police) {
+    var ico = (s.policeIcon !== false)
+      ? '<img src="' + POLICE_ICON + '" alt="" style="width:14px;height:14px;vertical-align:-2px;">'
+      : '';
+    parts.push('<a class="beian-link" href="https://www.beian.gov.cn" target="_blank" rel="noopener">' + ico + esc(s.police) + '</a>');
+  }
   document.getElementById('footer').innerHTML = parts.join('<span class="sep">|</span>');
 }
 
@@ -601,8 +707,9 @@ async function boot() {
   if (!CONFIG.layout) CONFIG.layout = { order: [] };
   if (!Array.isArray(CONFIG.widgets) || !CONFIG.widgets.length) {
     CONFIG.widgets = [
-      { id: 'weather', type: 'weather', span: 4, image: '', link: '' },
-      { id: 'calendar', type: 'calendar', span: 4, image: '', link: '' }
+      { id: 'weather', type: 'weather', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 },
+      { id: 'calendar', type: 'calendar', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 },
+      { id: 'image', type: 'image', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 }
     ];
   }
 
@@ -624,6 +731,7 @@ async function boot() {
   initBoardInteractions();
   renderWeather();
   renderCalendar();
+  initCarousels();
   renderFooter(CONFIG);
   addAdminLink();
 

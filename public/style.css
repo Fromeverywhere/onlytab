@@ -17,6 +17,12 @@
   /* 每行个数 / 小组件占位列数 */
   --cols: 8;
   --widget-span: 4;
+  /* v0.4：图标分散程度 1~6（越大间距越大），由 home.js 写入；行高单位用于小组件跨行对齐 */
+  --spread: 3;
+  --cell-h: 96px;          /* 一个图标格的高度（含名称），小组件高度 = rowSpan * cell-h */
+  --cell-h-m: 84px;        /* 手机端图标格高度 */
+  --bg-fx-blur: 0px;       /* v0.4 整张背景的毛玻璃模糊 */
+  --bg-fx-rain: 0;         /* v0.4 雨天水玻璃强度 0~20 */
   /* 手机端独立可调（由管理页「站点与样式」写入） */
   --mcols: 4;            /* 手机端每行个数 */
   --micon: 38px;         /* 手机端图标大小 */
@@ -54,6 +60,37 @@ a { color: inherit; text-decoration: none; }
   box-shadow: var(--shadow);
   border-radius: var(--radius);
 }
+
+/* v0.4 背景特效：整图毛玻璃——用 backdrop-filter 模糊 body 背景，不影响前景内容 */
+.bg-fx {
+  position: fixed; inset: 0; z-index: -2; pointer-events: none;
+  backdrop-filter: blur(var(--bg-fx-blur, 0px));
+  -webkit-backdrop-filter: blur(var(--bg-fx-blur, 0px));
+  opacity: 0; transition: opacity .35s ease;
+}
+.bg-fx.on { opacity: 1; }
+.rain-fx {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0;
+  transition: opacity .35s ease; overflow: hidden;
+  /* 雨天水玻璃：背景轻微模糊 + 高光渐变模拟水膜 */
+  backdrop-filter: blur(calc(var(--bg-fx-rain, 0) * 0.35px)) saturate(1.15);
+  -webkit-backdrop-filter: blur(calc(var(--bg-fx-rain, 0) * 0.35px)) saturate(1.15);
+}
+.rain-fx.on { opacity: 1; }
+/* 水珠/水流纹理：用重复渐变模拟玻璃上的雨痕，密度由 --bg-fx-rain 控制 */
+.rain-fx::before {
+  content: ''; position: absolute; inset: -10%;
+  background-image:
+    repeating-linear-gradient(105deg, rgba(255,255,255,0.00) 0px, rgba(255,255,255,0.00) calc(60px - var(--bg-fx-rain, 8) * 2px), rgba(255,255,255,0.10) calc(62px - var(--bg-fx-rain, 8) * 2px), rgba(255,255,255,0.00) calc(66px - var(--bg-fx-rain, 8) * 2px)),
+    repeating-linear-gradient(98deg, rgba(200,225,255,0.00) 0px, rgba(200,225,255,0.00) 40px, rgba(200,225,255,0.08) 41px, rgba(200,225,255,0.00) 44px);
+  animation: rainflow 7s linear infinite;
+}
+.rain-fx::after {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(120% 80% at 20% 0%, rgba(190,220,255,0.18), transparent 55%),
+              radial-gradient(100% 70% at 85% 100%, rgba(160,200,255,0.14), transparent 50%);
+}
+@keyframes rainflow { from { transform: translateY(-8%); } to { transform: translateY(8%); } }
 
 /* ---------- 顶部：时钟 + 搜索 ---------- */
 .top {
@@ -119,8 +156,11 @@ a { color: inherit; text-decoration: none; }
   padding: 0 10px;
   display: grid;
   grid-template-columns: repeat(var(--cols, 8), minmax(0, 1fr));
-  gap: 16px 10px;
-  align-items: start;
+  /* v0.4：行高固定为图标格单位，小组件跨 N 行即可对齐网格；间距随分散程度变化 */
+  grid-auto-rows: var(--cell-h, 96px);
+  row-gap: calc((var(--spread, 3) - 3) * 2px + 14px);
+  column-gap: calc((var(--spread, 3) - 3) * 2px + 10px);
+  align-items: stretch;
 }
 .board-item {
   min-width: 0;
@@ -133,30 +173,46 @@ a { color: inherit; text-decoration: none; }
 /* 仅登录后可拖动时才显示抓手光标（v0.3：排序需登录） */
 body.can-edit .board-item { cursor: grab; }
 .wimg-link, .wimg-link * { cursor: pointer !important; }
-/* 小组件占位列数由 home.js 按实例 span 写入 inline grid-column（对齐图标网格）；此处仅作兜底 */
-.board-item.widget { grid-column: span var(--widget-span, 4); }
+/* 小组件占位列/行数由 home.js 按实例 span/rowSpan 写入 inline（对齐图标网格）；此处仅作兜底 */
+.board-item.widget { grid-column: span var(--widget-span, 4); grid-row: span 2; }
+.board-item.widget .panel { height: 100%; display: flex; flex-direction: column; }
 .board-item .panel { width: 100%; min-width: 0; padding: 18px 20px; }
 
-/* v0.3 小组件大小调整控件：登录后显示，悬停时更明显 */
+/* 小组件大小调整控件：登录后显示，悬停时更明显（v0.4：宽 + 高，均吸附网格） */
 .widget-resize {
-  position: absolute; right: 8px; bottom: 6px; display: flex; align-items: center; gap: 2px;
-  background: rgba(15,36,64,0.5); border: 1px solid rgba(255,255,255,0.25);
-  border-radius: 999px; padding: 1px 3px; font-size: 12px; line-height: 1;
+  position: absolute; right: 8px; bottom: 6px; display: flex; align-items: center; gap: 3px;
+  background: rgba(15,36,64,0.55); border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 10px; padding: 2px 4px; font-size: 12px; line-height: 1;
   opacity: 0; transition: opacity .18s; z-index: 5;
 }
 .board-item.widget:hover .widget-resize { opacity: 1; }
+.widget-resize .rz-group { display: flex; align-items: center; gap: 1px; }
+.widget-resize .rz-sep { width: 1px; height: 16px; background: rgba(255,255,255,0.3); }
 .widget-resize span { display: inline-flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; border-radius: 50%; cursor: pointer; color: #fff; user-select: none; }
+  min-width: 18px; height: 18px; padding: 0 2px; border-radius: 5px; cursor: pointer; color: #fff; user-select: none; }
 .widget-resize span:hover { background: rgba(255,255,255,0.22); }
 .widget-resize .rz-grip { cursor: ew-resize; letter-spacing: -2px; font-size: 10px; }
+.widget-resize .rz-grip-v { cursor: ns-resize; font-size: 11px; }
 
-/* v0.3 图片小组件 */
-.image-widget .panel { padding: 8px; overflow: hidden; }
-.wimg-link { display: block; width: 100%; border-radius: calc(var(--radius) - 6px); overflow: hidden; cursor: pointer; }
-.wimg { display: block; width: 100%; height: auto; max-height: 420px; object-fit: cover; border-radius: calc(var(--radius) - 6px); }
-.wimg-ph { width: 100%; min-height: 120px; display: flex; flex-direction: column; align-items: center;
+/* 图片小组件（v0.4：支持多图滚动轮播，每张图可独立跳转） */
+.image-widget .panel { padding: 8px; overflow: hidden; flex: 1; min-height: 0; }
+.wimg-link { display: block; width: 100%; height: 100%; border-radius: calc(var(--radius) - 6px); overflow: hidden; cursor: pointer; }
+.wimg { display: block; width: 100%; height: 100%; min-height: 90px; object-fit: cover; border-radius: calc(var(--radius) - 6px); }
+.wimg-ph { width: 100%; min-height: 120px; height: 100%; display: flex; flex-direction: column; align-items: center;
   justify-content: center; text-align: center; color: var(--text-dim); font-size: 14px; line-height: 1.7; }
 .wimg-ph small { font-size: 11px; opacity: .75; }
+/* 轮播：图片轨道 + 指示点 */
+.wimg-carousel { position: relative; width: 100%; height: 100%; min-height: 90px; border-radius: calc(var(--radius) - 6px); overflow: hidden; }
+.wimg-track { display: flex; width: 100%; height: 100%; transition: transform .6s ease; }
+.wimg-slide { flex: 0 0 100%; width: 100%; height: 100%; }
+.wimg-slide a { display: block; width: 100%; height: 100%; }
+.wimg-slide img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wimg-dots { position: absolute; left: 0; right: 0; bottom: 7px; display: flex; justify-content: center; gap: 6px; z-index: 2; }
+.wimg-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.5); box-shadow: 0 1px 3px rgba(0,0,0,.4); cursor: pointer; }
+.wimg-dots i.active { background: #fff; }
+/* resize 控件增加高度方向 */
+.widget-resize .rz-v { flex-direction: column; gap: 0; }
+.widget-resize .rz-grip-v { cursor: ns-resize; writing-mode: vertical-rl; letter-spacing: -2px; font-size: 10px; }
 
 /* 拖动反馈：只在拖动过程中出现，平时标签周围没有任何框 */
 .board-item.dragging { opacity: 0.35; }
@@ -229,6 +285,12 @@ body.dragging-active * { cursor: grabbing !important; }
 .calendar-grid .cell { padding: 4px 0; border-radius: 6px; }
 .calendar-grid .cell.today { background: var(--glass-strong); font-weight: 600; }
 .calendar-grid .cell.out { opacity: 0.35; }
+/* v0.4：小组件固定行高，日历内容需自适应填充，避免 42 格月历溢出面板 */
+.board-item.widget[data-type="calendar"] .panel { overflow: hidden; }
+.board-item.widget[data-type="calendar"] .calendar-grid { flex: 1; min-height: 0; align-content: start; margin-top: 8px; gap: 1px; }
+.board-item.widget[data-type="calendar"] .calendar-big { font-size: 38px; }
+.board-item.widget[data-type="calendar"] .calendar-grid .cell { padding: 1px 0; font-size: 11px; }
+.board-item.widget[data-type="calendar"] .calendar-grid .wd { padding: 1px 0; font-size: 11px; }
 
 /* ---------- 底部 ---------- */
 .footer {
@@ -238,6 +300,9 @@ body.dragging-active * { cursor: grabbing !important; }
 }
 .footer a:hover { color: var(--text); text-decoration: underline; }
 .footer .sep { margin: 0 8px; opacity: 0.5; }
+.footer .beian-link { display: inline-flex; align-items: center; gap: 4px; }
+.footer .beian-ico { display: inline-block; width: 14px; height: 14px; vertical-align: -2px;
+  background: currentColor; -webkit-mask: var(--beian-mask, none) center/contain no-repeat; mask: var(--beian-mask, none) center/contain no-repeat; }
 
 /* ---------- 排序提示 ---------- */
 .toast {
@@ -273,9 +338,10 @@ body.dragging-active * { cursor: grabbing !important; }
   .board {
     margin-top: 20px;
     grid-template-columns: repeat(var(--mcols, 4), minmax(0, 1fr));
-    gap: 12px 6px;
+    grid-auto-rows: var(--cell-h-m, 84px);
+    row-gap: 10px; column-gap: 6px;
   }
-  /* 小组件列宽由 home.js 按实例 span 写入 inline（手机端钳制到手机列数），与图标网格对齐 */
+  /* 小组件列宽/行高由 home.js 按实例 span/rowSpan 写入 inline（手机端钳制到手机网格），与图标网格对齐 */
   .board-item .panel { padding: 14px 16px; }
   .weather-temp { font-size: 34px; }
   .weather-city, .calendar-title { font-size: 14px; }

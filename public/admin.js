@@ -88,8 +88,9 @@ var PRESET_ICONS = [
 
 // 与服务端默认一致的兜底默认（用于「恢复默认」）
 var DEFAULTS = {
-  site: { title: 'OnlyTab', copyright: '© 2026 OnlyTab', icp: '', police: '', background: '',
-    bgMode: 'default', bgValue: '', bgColor1: '#1e3c72', bgColor2: '#6dd5ed', bgImage: '', bgBlur: 14 },
+  site: { title: 'OnlyTab', copyright: 'Fromeverywhere © 2026 OnlyTab', icp: '', police: '', policeIcon: true, background: '',
+    bgMode: 'default', bgValue: '', bgColor1: '#1e3c72', bgColor2: '#6dd5ed', bgImage: '', bgBlur: 14,
+    bgFxMode: 'none', bgFxIntensity: 8 },
   search: {
     defaultEngine: 'baidu',
     engines: [
@@ -101,23 +102,44 @@ var DEFAULTS = {
     ]
   },
   weather: { mode: 'auto', city: '', provider: 'chinaweather', qweatherPrivateKey: '', qweatherKid: '', qweatherProjectId: '' },
-  style: { columns: 8, iconSize: 46, fontWeight: 400, showSeconds: true, timeFontWeight: 400, timeFontSize: 76,
-    timeColor: '#ffffff', tabColor: '#ffffff', mobileColumns: 4, mobileIconSize: 38, mobileTimeSize: 40,
+  style: { columns: 12, iconSize: 46, fontWeight: 400, showSeconds: true, timeFontWeight: 400, timeFontSize: 76,
+    timeColor: '#ffffff', tabColor: '#ffffff', iconSpread: 3, mobileColumns: 4, mobileIconSize: 38, mobileTimeSize: 40,
     mobileTabFontSize: 12, mobileMaxTabs: 0 },
-  layout: { order: [], publicReorder: false },
+  layout: { order: [
+    't:t1','t:t2','t:t3','t:t4','t:t5','t:t6','t:t7','t:t8','t:t9','t:t10','t:t11','t:t12',
+    't:t13','t:t14','t:t15','t:t16','t:t17','t:t18','t:t19','t:t20','t:t21','t:t22','t:t23','t:t24',
+    'w:weather','w:calendar','w:image'
+  ], publicReorder: false },
   widgets: [
-    { id: 'weather', type: 'weather', span: 4, image: '', link: '' },
-    { id: 'calendar', type: 'calendar', span: 4, image: '', link: '' }
+    { id: 'weather', type: 'weather', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 },
+    { id: 'calendar', type: 'calendar', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 },
+    { id: 'image', type: 'image', span: 4, rowSpan: 2, image: 'https://picsum.photos/seed/onlytab-widget/800/420', link: '', images: [], scroll: false, scrollInterval: 4 }
   ],
   tabs: [
     { id: 't1', name: '百度', url: 'https://www.baidu.com', icon: '/icons/baidu.png' },
-    { id: 't2', name: '必应', url: 'https://www.bing.com', icon: 'https://www.bing.com/favicon.ico' },
+    { id: 't2', name: 'Google', url: 'https://www.google.com', icon: '/icons/google.png' },
     { id: 't3', name: 'GitHub', url: 'https://github.com', icon: '/icons/github.png' },
-    { id: 't4', name: '知乎', url: 'https://www.zhihu.com', icon: 'https://www.zhihu.com/favicon.ico' },
-    { id: 't5', name: '哔哩哔哩', url: 'https://www.bilibili.com', icon: '/icons/bilibili.png' },
-    { id: 't6', name: '高德地图', url: 'https://www.amap.com', icon: 'https://www.amap.com/favicon.ico' },
-    { id: 't7', name: '网易云音乐', url: 'https://music.163.com', icon: 'https://music.163.com/favicon.ico' },
-    { id: 't8', name: 'CSDN', url: 'https://www.csdn.net', icon: 'https://www.csdn.net/favicon.ico' }
+    { id: 't4', name: '哔哩哔哩', url: 'https://www.bilibili.com', icon: '/icons/bilibili.png' },
+    { id: 't5', name: 'YouTube', url: 'https://www.youtube.com', icon: '/icons/youtube.png' },
+    { id: 't6', name: 'ChatGPT', url: 'https://chatgpt.com', icon: '/icons/chatgpt.png' },
+    { id: 't7', name: 'DeepSeek', url: 'https://www.deepseek.com', icon: '/icons/deepseek.png' },
+    { id: 't8', name: 'Claude', url: 'https://claude.ai', icon: '/icons/claude.png' },
+    { id: 't9', name: 'Gemini', url: 'https://gemini.google.com', icon: '/icons/gemini.png' },
+    { id: 't10', name: 'Grok', url: 'https://grok.com', icon: '/icons/grok.png' },
+    { id: 't11', name: '通义千问', url: 'https://tongyi.aliyun.com', icon: '/icons/qwen.png' },
+    { id: 't12', name: '豆包', url: 'https://www.doubao.com', icon: '/icons/doubao.png' },
+    { id: 't13', name: 'Kimi', url: 'https://www.kimi.com', icon: '/icons/kimi.png' },
+    { id: 't14', name: 'Notion', url: 'https://www.notion.so', icon: '/icons/notion.png' },
+    { id: 't15', name: 'Telegram', url: 'https://web.telegram.org', icon: '/icons/telegram.png' },
+    { id: 't16', name: '豆瓣', url: 'https://www.douban.com', icon: '/icons/douban.png' },
+    { id: 't17', name: '百度地图', url: 'https://map.baidu.com', icon: '/icons/baidumap.png' },
+    { id: 't18', name: 'Cloudflare', url: 'https://dash.cloudflare.com', icon: '/icons/cloudflare.png' },
+    { id: 't19', name: 'Docker', url: 'https://hub.docker.com', icon: '/icons/docker.png' },
+    { id: 't20', name: 'GitHub Copilot', url: 'https://github.com/features/copilot', icon: '/icons/cursor.png' },
+    { id: 't21', name: 'VS Code', url: 'https://code.visualstudio.com', icon: '/icons/vscode.png' },
+    { id: 't22', name: 'Gitee', url: 'https://gitee.com', icon: '/icons/gitea.png' },
+    { id: 't23', name: '飞牛 NAS', url: 'https://www.fnnas.com', icon: '/icons/fnos.png' },
+    { id: 't24', name: '绿联 NAS', url: 'https://www.ugnas.com', icon: '/icons/ugos.png' }
   ]
 };
 
@@ -314,6 +336,7 @@ function renderWidgetList() {
   if (!box) return;
   box.innerHTML = '';
   (CONFIG.widgets || []).forEach(function (w, i) {
+    if (!Array.isArray(w.images)) w.images = [];
     var item = document.createElement('div');
     item.className = 'wedit';
     var typeSel = '<select class="w-type" data-i="' + i + '">' +
@@ -322,21 +345,44 @@ function renderWidgetList() {
       }).join('') + '</select>';
     var spanOpts = '';
     for (var c = 1; c <= 16; c++) spanOpts += '<option value="' + c + '"' + ((parseInt(w.span, 10) || 4) === c ? ' selected' : '') + '>' + c + ' 列</option>';
+    var rowOpts = '';
+    for (var r = 1; r <= 8; r++) rowOpts += '<option value="' + r + '"' + ((parseInt(w.rowSpan, 10) || 2) === r ? ' selected' : '') + '>' + r + ' 行</option>';
     var detail = '';
     if (w.type === 'image') {
+      var imgRows = w.images.map(function (im, j) {
+        return '<div class="wimg-row" data-j="' + j + '">' +
+          '<div class="row" style="gap:6px;margin-bottom:4px">' +
+            '<div style="flex:1"><label class="wlabel">图 ' + (j + 1) + ' 图片地址</label>' +
+            '<input type="text" class="wimg-url" data-i="' + i + '" data-j="' + j + '" value="' + escapeAttr(im.url || '') + '" placeholder="https://... 或 /uploads/..."></div>' +
+            '<div style="flex:0 0 auto;display:flex;align-items:flex-end;gap:4px;padding-bottom:1px">' +
+              '<button class="btn ghost sm" type="button" data-wimganyup="' + i + '-' + j + '">上传</button>' +
+              '<input type="file" id="wimgf-' + i + '-' + j + '" accept="image/*" class="hidden">' +
+              '<button class="btn danger sm" type="button" data-wimgdel="' + i + '-' + j + '">✕</button>' +
+            '</div></div>' +
+          '<input type="text" class="wimg-link" data-i="' + i + '" data-j="' + j + '" value="' + escapeAttr(im.link || '') + '" placeholder="图 ' + (j + 1) + ' 点击跳转 URL（留空不可点）">' +
+        '</div>';
+      }).join('');
       detail =
-        '<label class="wlabel">图片地址（URL 或上传）</label>' +
+        '<label class="wlabel">单图模式（兼容旧版，未添加多图时使用）</label>' +
         '<div class="row" style="gap:6px"><div style="flex:1"><input type="text" class="w-image" data-i="' + i + '" value="' + escapeAttr(w.image || '') + '" placeholder="https://... 或 /uploads/..."></div>' +
         '<div style="flex:0 0 auto"><button class="btn ghost sm" type="button" data-wimgup="' + i + '">上传</button>' +
-        '<input type="file" id="wimgf-' + i + '" accept="image/*" class="hidden"></div></div>' +
-        '<label class="wlabel">点击跳转 URL（留空则不可点）</label>' +
-        '<input type="text" class="w-link" data-i="' + i + '" value="' + escapeAttr(w.link || '') + '" placeholder="https://...">';
+        '<input type="file" id="wimgf-single-' + i + '" accept="image/*" class="hidden"></div></div>' +
+        '<input type="text" class="w-link" data-i="' + i + '" value="' + escapeAttr(w.link || '') + '" placeholder="单图点击跳转 URL（留空不可点）">' +
+        '<div style="margin-top:8px;border-top:1px dashed #cdd9e8;padding-top:8px">' +
+        '<label class="wlabel" style="font-weight:600;color:#243b5e;">多图轮播（每张图可配独立跳转 URL）</label>' +
+        '<div id="wimgs-' + i + '">' + imgRows + '</div>' +
+        '<button class="btn ghost sm" type="button" data-wimgadd="' + i + '" style="margin-top:6px;">+ 添加图片</button>' +
+        '<div class="row" style="gap:8px;margin-top:8px;align-items:flex-end">' +
+          '<label style="margin:0;flex:0 0 auto;font-size:12px;"><input type="checkbox" class="w-scroll" data-i="' + i + '"' + (w.scroll ? ' checked' : '') + '> 开启滚动轮播</label>' +
+          '<div style="flex:0 0 110px"><label class="wlabel" style="margin:0;">切换间隔(秒)</label><input type="number" class="w-interval" data-i="' + i + '" min="1" max="60" step="1" value="' + (w.scrollInterval || 4) + '"></div>' +
+        '</div></div>';
     }
     item.innerHTML =
       '<div class="whd"><div class="wtype">' + WIDGET_LABELS[w.type] + '<span class="badge">' + w.id + '</span></div>' +
       '<button class="btn danger sm" type="button" data-wdel="' + i + '">删除</button></div>' +
       '<div class="row" style="gap:8px"><div style="flex:1"><label class="wlabel">类型</label>' + typeSel + '</div>' +
-      '<div style="flex:1"><label class="wlabel">占用列数</label><select class="w-span" data-i="' + i + '">' + spanOpts + '</select></div></div>' +
+      '<div style="flex:0 0 96px"><label class="wlabel">宽度</label><select class="w-span" data-i="' + i + '">' + spanOpts + '</select></div>' +
+      '<div style="flex:0 0 84px"><label class="wlabel">高度</label><select class="w-rowspan" data-i="' + i + '">' + rowOpts + '</select></div></div>' +
       detail;
     box.appendChild(item);
   });
@@ -347,24 +393,66 @@ function renderWidgetList() {
   box.querySelectorAll('.w-span').forEach(function (sel) {
     sel.onchange = function () { CONFIG.widgets[+sel.dataset.i].span = parseInt(sel.value, 10) || 4; };
   });
+  box.querySelectorAll('.w-rowspan').forEach(function (sel) {
+    sel.onchange = function () { CONFIG.widgets[+sel.dataset.i].rowSpan = parseInt(sel.value, 10) || 2; };
+  });
   box.querySelectorAll('.w-image').forEach(function (inp) {
     inp.oninput = function () { CONFIG.widgets[+inp.dataset.i].image = inp.value.trim(); };
   });
   box.querySelectorAll('.w-link').forEach(function (inp) {
     inp.oninput = function () { CONFIG.widgets[+inp.dataset.i].link = inp.value.trim(); };
   });
+  box.querySelectorAll('.wimg-url').forEach(function (inp) {
+    inp.oninput = function () { CONFIG.widgets[+inp.dataset.i].images[+inp.dataset.j].url = inp.value.trim(); };
+  });
+  box.querySelectorAll('.wimg-link').forEach(function (inp) {
+    inp.oninput = function () { CONFIG.widgets[+inp.dataset.i].images[+inp.dataset.j].link = inp.value.trim(); };
+  });
+  box.querySelectorAll('.w-scroll').forEach(function (inp) {
+    inp.onchange = function () { CONFIG.widgets[+inp.dataset.i].scroll = inp.checked; };
+  });
+  box.querySelectorAll('.w-interval').forEach(function (inp) {
+    inp.oninput = function () { CONFIG.widgets[+inp.dataset.i].scrollInterval = Math.max(1, Math.min(60, parseInt(inp.value, 10) || 4)); };
+  });
   box.querySelectorAll('[data-wdel]').forEach(function (b) {
     b.onclick = function () { CONFIG.widgets.splice(+b.dataset.wdel, 1); renderWidgetList(); };
   });
+  box.querySelectorAll('[data-wimgadd]').forEach(function (b) {
+    b.onclick = function () {
+      CONFIG.widgets[+b.dataset.wimgadd].images.push({ url: '', link: '' });
+      renderWidgetList();
+    };
+  });
+  box.querySelectorAll('[data-wimgdel]').forEach(function (b) {
+    b.onclick = function () {
+      var p = b.dataset.wimgdel.split('-');
+      CONFIG.widgets[+p[0]].images.splice(+p[1], 1);
+      renderWidgetList();
+    };
+  });
   box.querySelectorAll('[data-wimgup]').forEach(function (b) {
     var i = +b.dataset.wimgup;
-    var f = document.getElementById('wimgf-' + i);
+    var f = document.getElementById('wimgf-single-' + i);
     b.onclick = function () { f.click(); };
     f.onchange = function () {
       if (f.files && f.files[0]) {
         b.textContent = '上传中';
         uploadFile(f.files[0]).then(function (url) {
           CONFIG.widgets[i].image = url; renderWidgetList();
+        }).catch(function (e) { alert('上传失败：' + e.message); b.textContent = '上传'; });
+      }
+    };
+  });
+  box.querySelectorAll('[data-wimganyup]').forEach(function (b) {
+    var p = b.dataset.wimganyup.split('-');
+    var i = +p[0], j = +p[1];
+    var f = document.getElementById('wimgf-' + i + '-' + j);
+    b.onclick = function () { f.click(); };
+    f.onchange = function () {
+      if (f.files && f.files[0]) {
+        b.textContent = '上传中';
+        uploadFile(f.files[0]).then(function (url) {
+          CONFIG.widgets[i].images[j].url = url; renderWidgetList();
         }).catch(function (e) { alert('上传失败：' + e.message); b.textContent = '上传'; });
       }
     };
@@ -480,19 +568,50 @@ function updateBgPreview() {
   else { img.removeAttribute('src'); img.classList.add('hidden'); }
 }
 
-// ---------- 毛玻璃滑块 / 数值 ----------
-function bindBlurPair() {
-  var r = document.getElementById('bgBlurRange'), n = document.getElementById('bgBlurNum');
+// ---------- 小组件毛玻璃（v0.4 起控件移到「小组件」页，字段仍是 site.bgBlur） ----------
+// 兼容别名：旧代码里 getBlur/setBlur/bindBlurPair 统一委托到小组件页控件
+function bindBlurPair() { /* 由 bindWidgetBlurPair 完成 */ }
+function getBlur() { return getWidgetBlur(); }
+function setBlur(v) { setWidgetBlur(v); }
+
+// v0.4：小组件毛玻璃（控件在小组件页，字段仍是 site.bgBlur）
+function bindWidgetBlurPair() {
+  var r = document.getElementById('wBlurRange'), n = document.getElementById('wBlurNum');
+  if (!r || !n) return;
   function clamp(v) { v = parseInt(v, 10); if (isNaN(v)) v = 14; return Math.max(0, Math.min(40, v)); }
   r.oninput = function () { n.value = r.value; };
   n.oninput = function () { var v = clamp(n.value); r.value = v; };
   n.onchange = function () { n.value = clamp(n.value); r.value = n.value; };
 }
-function getBlur() { return parseInt(document.getElementById('bgBlurRange').value, 10) || 0; }
-function setBlur(v) {
+function getWidgetBlur() {
+  var r = document.getElementById('wBlurRange');
+  return r ? (parseInt(r.value, 10) || 0) : null;
+}
+function setWidgetBlur(v) {
+  var r = document.getElementById('wBlurRange'), n = document.getElementById('wBlurNum');
+  if (!r || !n) return;
   v = Math.max(0, Math.min(40, parseInt(v, 10) || 0));
-  document.getElementById('bgBlurRange').value = v;
-  document.getElementById('bgBlurNum').value = v;
+  r.value = v; n.value = v;
+}
+
+// v0.4：背景整图特效强度（0~20），控件在背景页
+function bindBgFxPair() {
+  var r = document.getElementById('bgFxRange'), n = document.getElementById('bgFxNum');
+  if (!r || !n) return;
+  function clamp(v) { v = parseInt(v, 10); if (isNaN(v)) v = 8; return Math.max(0, Math.min(20, v)); }
+  r.oninput = function () { n.value = r.value; };
+  n.oninput = function () { var v = clamp(n.value); r.value = v; };
+  n.onchange = function () { n.value = clamp(n.value); r.value = n.value; };
+}
+function getBgFx() {
+  var r = document.getElementById('bgFxRange');
+  return r ? (parseInt(r.value, 10) || 0) : 8;
+}
+function setBgFx(v) {
+  var r = document.getElementById('bgFxRange'), n = document.getElementById('bgFxNum');
+  if (!r || !n) return;
+  v = Math.max(0, Math.min(20, parseInt(v, 10) || 0));
+  r.value = v; n.value = v;
 }
 
 // ---------- 时钟实时预览 ----------
@@ -573,6 +692,8 @@ function renderSite() {
   document.getElementById('siteCopyright').value = CONFIG.site.copyright || '';
   document.getElementById('siteIcp').value = CONFIG.site.icp || '';
   document.getElementById('sitePolice').value = CONFIG.site.police || '';
+  var polChk = document.getElementById('sitePoliceIcon');
+  if (polChk) polChk.checked = CONFIG.site.policeIcon !== false;
   var bg = CONFIG.site;
   setBgMode(bg.bgMode || 'default');
   document.getElementById('bgColor1').value = toColorInput(bg.bgColor1);
@@ -581,6 +702,12 @@ function renderSite() {
   document.getElementById('bgColor2Hex').value = bg.bgColor2 || '#6dd5ed';
   document.getElementById('bgImage').value = bg.bgImage || '';
   setBlur(bg.bgBlur != null ? bg.bgBlur : 14);
+  // v0.4 小组件毛玻璃（移到小组件页，但控件从这里读写同一字段）
+  setWidgetBlur(bg.bgBlur != null ? bg.bgBlur : 14);
+  // v0.4 背景整图特效
+  var fxMode = document.getElementById('bgFxMode');
+  if (fxMode) fxMode.value = bg.bgFxMode || 'none';
+  setBgFx(bg.bgFxIntensity != null ? bg.bgFxIntensity : 8);
   applyBgActive();
 
   document.getElementById('weatherMode').value = CONFIG.weather.mode || 'auto';
@@ -592,7 +719,9 @@ function renderSite() {
   updateProviderNote();
 
   var st = CONFIG.style || {};
-  document.getElementById('styleColumns').value = (st.columns != null) ? st.columns : 8;
+  document.getElementById('styleColumns').value = (st.columns != null) ? st.columns : 12;
+  var spreadSel = document.getElementById('styleIconSpread');
+  if (spreadSel) spreadSel.value = String(Math.max(1, Math.min(6, parseInt(st.iconSpread, 10) || 3)));
   document.getElementById('styleIconSize').value = (st.iconSize != null) ? st.iconSize : 46;
   document.getElementById('styleWeight').value = (st.fontWeight != null) ? st.fontWeight : 400;
   document.getElementById('styleSeconds').value = (st.showSeconds !== false) ? '1' : '0';
@@ -615,6 +744,8 @@ function readSite() {
   CONFIG.site.copyright = document.getElementById('siteCopyright').value.trim();
   CONFIG.site.icp = document.getElementById('siteIcp').value.trim();
   CONFIG.site.police = document.getElementById('sitePolice').value.trim();
+  var polChk = document.getElementById('sitePoliceIcon');
+  CONFIG.site.policeIcon = polChk ? polChk.checked : true;
 
   var bgMode = getBgMode();
   var c1 = normHex(document.getElementById('bgColor1Hex').value) || normHex(document.getElementById('bgColor1').value) || '#1e3c72';
@@ -624,7 +755,13 @@ function readSite() {
   CONFIG.site.bgColor1 = c1;
   CONFIG.site.bgColor2 = c2;
   CONFIG.site.bgImage = bgImage;
-  CONFIG.site.bgBlur = getBlur();
+  // 小组件毛玻璃：以「小组件」页的控件为准（同页控件读写同一字段）
+  var wb = getWidgetBlur();
+  CONFIG.site.bgBlur = (wb != null) ? wb : getBlur();
+  // 背景整图特效
+  var fxSel = document.getElementById('bgFxMode');
+  CONFIG.site.bgFxMode = fxSel ? fxSel.value : 'none';
+  CONFIG.site.bgFxIntensity = getBgFx();
   if (bgMode === 'preset') CONFIG.site.bgValue = _selPreset || BG_PRESETS[0];
   else if (bgMode === 'custom') CONFIG.site.bgValue = (c1 === c2) ? c1 : ('linear-gradient(135deg,' + c1 + ' 0%,' + c2 + ' 100%)');
   else if (bgMode === 'image') CONFIG.site.bgValue = bgImage;
@@ -642,8 +779,10 @@ function readSite() {
   CONFIG.weather.qweatherProjectId = document.getElementById('weatherProjectId').value.trim();
 
   CONFIG.search.defaultEngine = document.getElementById('searchDefault').value;
+  var spreadEl = document.getElementById('styleIconSpread');
   CONFIG.style = {
-    columns: parseInt(document.getElementById('styleColumns').value, 10) || 8,
+    columns: parseInt(document.getElementById('styleColumns').value, 10) || 12,
+    iconSpread: spreadEl ? Math.max(1, Math.min(6, parseInt(spreadEl.value, 10) || 3)) : 3,
     iconSize: parseInt(document.getElementById('styleIconSize').value, 10) || 46,
     fontWeight: parseInt(document.getElementById('styleWeight').value, 10) || 400,
     showSeconds: document.getElementById('styleSeconds').value === '1',
@@ -657,6 +796,96 @@ function readSite() {
     mobileTabFontSize: parseInt(document.getElementById('styleMobileFont').value, 10) || 12,
     mobileMaxTabs: Math.max(0, parseInt(document.getElementById('styleMobileMaxTabs').value, 10) || 0)
   };
+}
+
+// ---------- v0.4：导出 / 导入 / 设为全局默认 ----------
+function downloadJSON(filename, obj) {
+  var blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+  setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+}
+function stamp() {
+  var d = new Date(), p = function (n) { return n < 10 ? '0' + n : '' + n; };
+  return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes());
+}
+// 导出：全局设置（除账号/私钥）与标签设置
+function exportGlobal() {
+  readSite();
+  var out = {};
+  ['site', 'search', 'weather', 'style', 'layout', 'widgets'].forEach(function (k) {
+    if (CONFIG[k] !== undefined) out[k] = JSON.parse(JSON.stringify(CONFIG[k]));
+  });
+  if (out.weather) { delete out.weather.qweatherPrivateKey; delete out.weather.qweatherKey; }
+  downloadJSON('onlytab-global-' + stamp() + '.json', out);
+  setStatus('全局设置已导出', true);
+}
+function exportTabs() {
+  downloadJSON('onlytab-tabs-' + stamp() + '.json', { tabs: JSON.parse(JSON.stringify(CONFIG.tabs)) });
+  setStatus('标签设置已导出', true);
+}
+function readImportFile(cb) {
+  var inp = document.getElementById('importFile');
+  inp.value = '';
+  inp.onchange = function () {
+    var f = inp.files && inp.files[0];
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () {
+      try { cb(JSON.parse(fr.result)); }
+      catch (e) { alert('文件不是有效的 JSON：' + e.message); }
+    };
+    fr.readAsText(f, 'utf-8');
+  };
+  inp.click();
+}
+function importGlobal() {
+  readImportFile(function (data) {
+    if (!data || typeof data !== 'object') { alert('配置格式不正确'); return; }
+    if (!confirm('导入将用文件中的全局设置覆盖当前设置（账号与天气私钥不受影响），确定？')) return;
+    ['site', 'search', 'weather', 'style', 'layout', 'widgets'].forEach(function (k) {
+      if (data[k] !== undefined) CONFIG[k] = JSON.parse(JSON.stringify(data[k]));
+    });
+    // 账号/私钥保持当前值
+    renderAll();
+    api('/api/config', 'POST', CONFIG).then(function (r) {
+      if (r.ok) setStatus('全局设置已导入并保存 ✓', true); else setStatus('导入后保存失败', false);
+    }).catch(function (e) { setStatus('导入失败：' + e.message, false); });
+  });
+}
+function importTabs() {
+  readImportFile(function (data) {
+    var tabs = data && (Array.isArray(data) ? data : data.tabs);
+    if (!Array.isArray(tabs)) { alert('文件中没有 tabs 标签数组'); return; }
+    if (!confirm('导入将用文件中的标签（' + tabs.length + ' 个）覆盖当前标签，确定？')) return;
+    CONFIG.tabs = tabs;
+    // 修补 id 与 layout.order
+    CONFIG.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
+    var valid = (CONFIG.widgets || []).map(function (w) { return 'w:' + w.id; })
+      .concat(CONFIG.tabs.map(function (t) { return 't:' + t.id; }));
+    var order = ((CONFIG.layout && CONFIG.layout.order) || []).filter(function (x) { return valid.indexOf(x) > -1; });
+    order = order.filter(function (x, i) { return order.indexOf(x) === i; });
+    valid.forEach(function (x) { if (order.indexOf(x) < 0) order.push(x); });
+    CONFIG.layout = CONFIG.layout || {}; CONFIG.layout.order = order;
+    renderAll();
+    api('/api/config', 'POST', CONFIG).then(function (r) {
+      if (r.ok) setStatus('标签已导入并保存 ✓', true); else setStatus('导入后保存失败', false);
+    }).catch(function (e) { setStatus('导入失败：' + e.message, false); });
+  });
+}
+function setAsDefault() {
+  readSite();
+  if (!confirm('把当前的样式、标签、顺序保存为「全局默认」？之后「恢复默认」与新设备将以此为准。')) return;
+  api('/api/default', 'POST', CONFIG).then(function (r) {
+    if (r.ok) {
+      // 同步本地 DEFAULTS，供「恢复默认」使用
+      ['site', 'style', 'layout', 'widgets', 'tabs', 'search'].forEach(function (k) {
+        if (CONFIG[k] !== undefined) DEFAULTS[k] = JSON.parse(JSON.stringify(CONFIG[k]));
+      });
+      setStatus('已保存为全局默认 ✓', true);
+    } else setStatus('保存失败', false);
+  }).catch(function (e) { setStatus('保存失败：' + e.message, false); });
 }
 
 // ---------- 保存 / 排序 ----------
@@ -710,8 +939,8 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-addwidget]'), func
   b.onclick = function () {
     var type = b.dataset.addwidget;
     var label = WIDGET_LABELS[type] || '组件';
-    var defaultImg = (type === 'image') ? '' : '';
-    CONFIG.widgets.push({ id: nextWidgetId(), type: type, span: 4, image: defaultImg, link: '' });
+    CONFIG.widgets.push({ id: nextWidgetId(), type: type, span: 4, rowSpan: 2,
+      image: '', link: '', images: [], scroll: false, scrollInterval: 4 });
     renderWidgetList();
     setStatus('已添加一个' + label + '组件，点「保存」生效', true);
   };
@@ -747,8 +976,23 @@ bindColorPair('styleTabColor', 'styleTabColorHex');
 bindColorPair('bgColor1', 'bgColor1Hex');
 bindColorPair('bgColor2', 'bgColor2Hex');
 bindBlurPair();
+bindWidgetBlurPair();
+bindBgFxPair();
 buildBgSwatches();
 buildIconPick();
+
+// v0.4 导出/导入/设为默认按钮
+(function bindBackupBtns() {
+  var map = {
+    exportGlobalBtn: exportGlobal, exportTabsBtn: exportTabs,
+    importGlobalBtn: importGlobal, importTabsBtn: importTabs,
+    setDefaultBtn: setAsDefault
+  };
+  Object.keys(map).forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.onclick = map[id];
+  });
+})();
 
 // ---------- 加载 ----------
 function renderAll() {
@@ -763,14 +1007,21 @@ async function load() {
     var aj = await (await api('/api/account', 'GET')).json();
     CURRENT_USER = aj.user;
     document.getElementById('accUser').value = CURRENT_USER;
+    // v0.4：加载管理员保存的「全局默认」用于「恢复默认」；失败则保留内置 DEFAULTS
+    try {
+      var def = await (await api('/api/default', 'GET')).json();
+      if (def && typeof def === 'object') {
+        ['site', 'style', 'layout', 'widgets', 'tabs', 'search'].forEach(function (k) {
+          if (def[k] !== undefined) DEFAULTS[k] = JSON.parse(JSON.stringify(def[k]));
+        });
+      }
+    } catch (e) {}
     CONFIG = await (await api('/api/config')).json();
     if (!CONFIG.layout) CONFIG.layout = { order: [] };
     if (!Array.isArray(CONFIG.widgets) || !CONFIG.widgets.length) {
-      CONFIG.widgets = [
-        { id: 'weather', type: 'weather', span: 4, image: '', link: '' },
-        { id: 'calendar', type: 'calendar', span: 4, image: '', link: '' }
-      ];
+      CONFIG.widgets = JSON.parse(JSON.stringify(DEFAULTS.widgets));
     }
+    CONFIG.widgets.forEach(function (w) { if (!Array.isArray(w.images)) w.images = []; });
     showLogin(false);
     renderAll();
   } catch (e) {
