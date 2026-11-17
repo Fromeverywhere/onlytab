@@ -10,6 +10,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+// v0.9：内置极简 xlsx 读写（图标清单的 Excel 导入 / 导出 / 模板）
+const xlsx = require('./xlsx');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -83,7 +85,10 @@ const DEFAULT_CONFIG = {
     mobileIconSize: 38,     // 手机端图标大小 px
     mobileTimeSize: 40,     // 手机端时钟字号 px
     mobileTabFontSize: 12,  // 手机端标签名称字号 px
-    mobileMaxTabs: 0        // 手机端最多显示标签数量，0 = 全部显示
+    mobileMaxTabs: 0,       // 手机端最多显示标签数量，0 = 全部显示
+    // v0.9：小组件 / 分组名称显示（名字放在框外底部，与图标下沿齐平）
+    showWidgetName: true,   // 是否显示小组件名称
+    showGroupName: true     // 是否显示分组名称
   },
   // v0.6：多分页面。每个页面拥有独立的标签 / 小组件 / 分组 / 排序，
   // 首页左侧竖排切换栏切换；页面名可自定义。
@@ -156,7 +161,9 @@ const DEFAULT_CONFIG = {
   // 首次升级时自动复制一份当前分页面，保证老站点访问效果不变。
   guest: { pages: [] },
   // v0.8：注册申请（需管理员审批）。只保存 salt/hash，通过后才转成正式用户。
-  registrations: []
+  registrations: [],
+  // v0.9：可编辑的预设图标库（控制台「标签 → 预设图标」里可增删改）。空数组 = 用前端内置的一套
+  presets: []
 };
 // 默认页模板（归一化时作为小组件兜底）
 const DEFAULT_PAGE = DEFAULT_CONFIG.pages[0];
@@ -324,6 +331,7 @@ function normalizePage(page) {
     const scroll = !!(w && w.scroll);
     let scrollInterval = parseInt(w.scrollInterval, 10); if (!scrollInterval || scrollInterval < 1) scrollInterval = 4; if (scrollInterval > 60) scrollInterval = 60;
     return { id: id, type: type, span: span, rowSpan: rowSpan,
+      name: String((w && w.name) || '').slice(0, 40), // v0.9：小组件显示名称（框外底部）
       image: String(w.image || ''), link: String(w.link || ''),
       images: images, scroll: scroll, scrollInterval: scrollInterval,
       style: normWidgetStyle(w.style) };
@@ -457,6 +465,20 @@ function migrateConfig(cfg) {
 
   // 管理员头像字段（老配置没有时补空）
   if (cfg.account && cfg.account.user) cfg.account.avatar = String(cfg.account.avatar || '').slice(0, 800);
+
+  // v0.9：小组件 / 分组名称开关（布尔，缺省为显示）
+  if (cfg.style) {
+    cfg.style.showWidgetName = cfg.style.showWidgetName !== false;
+    cfg.style.showGroupName = cfg.style.showGroupName !== false;
+  }
+  // v0.9：可编辑预设图标库（名称 + 图片地址，最多 200 条）
+  cfg.presets = (Array.isArray(cfg.presets) ? cfg.presets : []).slice(0, 200)
+    .filter((p) => p && typeof p === 'object')
+    .map((p) => ({
+      name: String(p.name || '').slice(0, 30),
+      url: /^(https?:\/\/|\/|data:image\/)/i.test(String(p.url || '')) ? String(p.url).slice(0, 800) : ''
+    }))
+    .filter((p) => p.name && p.url);
 
   // 一次性升级字体粗细（内部标记不暴露给公开接口）
   if (!cfg._v02 && cfg.style && cfg.style.timeFontWeight === 200) {
@@ -1297,6 +1319,7 @@ const server = http.createServer(async (req, res) => {
         if (!scrollInterval || scrollInterval < 1) scrollInterval = 4;
         if (scrollInterval > 60) scrollInterval = 60;
         return { id, type, span, rowSpan,
+          name: String((w && w.name) || '').slice(0, 40),
           image: String((w && w.image) || ''), link: String((w && w.link) || ''),
           images, scroll, scrollInterval, style: normWidgetStyle(w && w.style) };
       });
@@ -1420,6 +1443,109 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       sendJSON(res, 400, { error: 'unknown action' });
+      return;
+    }
+
+    // ---------- v0.9：图标清单 Excel 导出 / 导入 / 模板 ----------
+    // 导出：把（当前作用域的）所有分页面里的标签导成一张表，列：分页 / 分组 / 名称 / 网址 / 图标
+    if (pathname === '/api/tabs/export.xlsx' && req.method === 'GET') {
+      const sess = authInfo(req);
+      const scope = scopeOf({ scope: parsed.searchParams.get('scope') || '' });
+      const myPages = pagesOf(sess, scope);
+      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const rows = [['分页', '分组', '名称', '网址', '图标']];
+      myPages.forEach((p) => {
+        const gname = {};
+        (p.groups || []).forEach((g) => { gname[g.id] = g.name; });
+        (p.tabs || []).forEach((t) => {
+          rows.push([p.name || p.id, gname[t.group] || '', t.name || '', t.url || '', t.icon || '']);
+        });
+      });
+      let buf;
+      try {
+        buf = xlsx.build({ sheets: [{ name: '图标', rows: rows, widths: [16, 16, 22, 46, 38] }] });
+      } catch (e) { sendJSON(res, 500, { error: '生成失败：' + e.message }); return; }
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const name = `onlytab-icons-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.xlsx`;
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="${name}"`,
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store'
+      });
+      res.end(buf);
+      return;
+    }
+    // 模板下载：表头 + 两行示例 + 一个「填写说明」工作表
+    if (pathname === '/api/tabs/template.xlsx' && req.method === 'GET') {
+      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const head = ['分页', '分组', '名称', '网址', '图标'];
+      const sample = [
+        ['首页', '', '百度', 'https://www.baidu.com', '/icons/baidu.png'],
+        ['首页', 'AI 工具', 'ChatGPT', 'https://chatgpt.com', 'https://example.com/icon.png']
+      ];
+      const help = [
+        ['OnlyTab 图标 Excel 填写说明'],
+        ['1. 只在「图标」这个工作表里填写，第一行表头请勿删除。'],
+        ['2. 分页：填分页面名称（如「首页」）。留空则导入到当前正在编辑的分页面；名称不存在时会自动新建分页面（上限 12 页）。'],
+        ['3. 分组：留空表示不分组；填了名称会自动创建分组（同名的归到一起）。'],
+        ['4. 名称 / 网址：标签文字与跳转地址，网址建议以 https:// 开头。'],
+        ['5. 图标：可填 /icons/xxx.png 站内路径、https:// 图片地址，或留空（显示名称首字）。'],
+        ['6. 导入会按分页名称「整页替换」该页的标签，导入前请先导出备份。']
+      ];
+      let buf;
+      try {
+        buf = xlsx.build({ sheets: [
+          { name: '图标', rows: [head].concat(sample), widths: [16, 16, 22, 46, 38] },
+          { name: '填写说明', rows: help, widths: [110], header: true, freeze: false }
+        ] });
+      } catch (e) { sendJSON(res, 500, { error: '生成失败：' + e.message }); return; }
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': 'attachment; filename="onlytab-icons-template.xlsx"',
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store'
+      });
+      res.end(buf);
+      return;
+    }
+    // 解析导入文件：只解析并回吐结构化数据，真正写入由前端确认后走 /api/config
+    if (pathname === '/api/tabs/import' && req.method === 'POST') {
+      const sess = authInfo(req);
+      if (!sess) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const buf = await readBody(req, 8 * 1024 * 1024);
+      let posted;
+      try { posted = JSON.parse(buf.toString('utf8')); }
+      catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const b64 = String((posted && posted.data) || '').replace(/^data:[^;]*;base64,/, '');
+      if (!b64) { sendJSON(res, 400, { error: '缺少文件内容' }); return; }
+      let bin;
+      try { bin = Buffer.from(b64, 'base64'); } catch (e) { sendJSON(res, 400, { error: '文件解码失败' }); return; }
+      if (!bin.length) { sendJSON(res, 400, { error: '文件为空' }); return; }
+      let rows;
+      try { rows = xlsx.parse(bin).rows; }
+      catch (e) { sendJSON(res, 400, { error: '解析失败：' + e.message }); return; }
+      rows = rows.filter((r) => r && r.some((c) => String(c || '').trim()));
+      if (!rows.length) { sendJSON(res, 400, { error: '表格是空的' }); return; }
+      // 表头识别：含「分页 / 名称」等字样时跳过首行
+      const first = rows[0].map((c) => String(c || '').trim());
+      const hasHead = first.some((c) => /^(分页|分组|名称|网址|图标|page|group|name|url|icon)$/i.test(c));
+      const body = hasHead ? rows.slice(1) : rows;
+      if (body.length > 600) { sendJSON(res, 400, { error: '行数过多（上限 600 行）' }); return; }
+      const out = [];
+      body.forEach((r) => {
+        const pageName = String(r[0] || '').trim().slice(0, 24);
+        const groupName = String(r[1] || '').trim().slice(0, 40);
+        const name = String(r[2] || '').trim().slice(0, 60);
+        const url = String(r[3] || '').trim().slice(0, 800);
+        let icon = String(r[4] || '').trim().slice(0, 800);
+        if (icon && !/^(https?:\/\/|\/|data:image\/)/i.test(icon)) icon = '';
+        if (!name && !url) return;
+        out.push({ page: pageName, group: groupName, name: name || url, url, icon });
+      });
+      if (!out.length) { sendJSON(res, 400, { error: '没有读到有效数据行' }); return; }
+      sendJSON(res, 200, { ok: true, total: out.length, tabs: out });
       return;
     }
 
@@ -1778,6 +1904,11 @@ const server = http.createServer(async (req, res) => {
     // v0.7：独立登录页
     if (pathname === '/login' || pathname === '/login.html') {
       serveStatic(res, path.join(PUBLIC_DIR, 'login.html'));
+      return;
+    }
+    // v0.9：宣传落地页（公开展示页，底部版权与首页一致）
+    if (pathname === '/ad' || pathname === '/ad.html') {
+      serveStatic(res, path.join(PUBLIC_DIR, 'ad.html'));
       return;
     }
 

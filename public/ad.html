@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OnlyTab · 一个页面装下你所有的入口</title>
+<meta name="description" content="OnlyTab —— 纯 Node 零依赖的极简标签页：分页面、小组件混排、图标分组、多用户与访客公开页，一条 docker 命令即可自建。" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<meta name="theme-color" content="#0b1a30" />
+<style>
+  :root{
+    --bg1:#0a1526; --bg2:#102a4c; --bg3:#0d3b52;
+    --ink:#eaf2ff; --dim:rgba(234,242,255,.66);
+    --brand:#3b82f6; --brand2:#22d3ee;
+    --card:rgba(255,255,255,.055); --line:rgba(255,255,255,.14);
+    --wrap:min(1120px, 92vw);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",Arial,sans-serif;
+    color:var(--ink); background:#08121f; line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{width:var(--wrap);margin:0 auto}
+  /* 背景 */
+  .bg{position:fixed;inset:0;z-index:-2;background:
+      radial-gradient(1100px 700px at 78% -8%, rgba(59,130,246,.42), transparent 62%),
+      radial-gradient(900px 620px at 8% 8%, rgba(34,211,238,.22), transparent 60%),
+      radial-gradient(800px 600px at 50% 120%, rgba(99,102,241,.28), transparent 60%),
+      linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 52%,var(--bg3) 100%);}
+  .bg::after{content:"";position:absolute;inset:0;opacity:.5;
+    background-image:radial-gradient(rgba(255,255,255,.16) 1px, transparent 1px);
+    background-size:34px 34px;mask-image:radial-gradient(80% 60% at 50% 30%, #000 30%, transparent 78%);}
+  /* 顶栏 */
+  header{position:sticky;top:0;z-index:30;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    background:rgba(8,18,31,.55);border-bottom:1px solid rgba(255,255,255,.08)}
+  .nav{display:flex;align-items:center;gap:14px;height:64px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.2px}
+  .brand img{width:30px;height:30px;border-radius:9px;box-shadow:0 6px 18px rgba(59,130,246,.45)}
+  .nav .sp{flex:1}
+  .nav a.link{color:var(--dim);font-size:14px;padding:8px 10px;border-radius:9px;transition:.16s}
+  .nav a.link:hover{color:#fff;background:rgba(255,255,255,.08)}
+  .btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 18px;border-radius:11px;
+    font-size:14px;font-weight:600;border:1px solid transparent;cursor:pointer;transition:.18s;white-space:nowrap}
+  .btn.primary{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#04121f;
+    box-shadow:0 10px 26px rgba(34,211,238,.32)}
+  .btn.primary:hover{transform:translateY(-1px);box-shadow:0 14px 32px rgba(34,211,238,.42)}
+  .btn.ghost{background:rgba(255,255,255,.08);border-color:var(--line);color:#fff}
+  .btn.ghost:hover{background:rgba(255,255,255,.15)}
+  /* Hero */
+  .hero{padding:76px 0 34px;display:grid;grid-template-columns:1.05fr .95fr;gap:46px;align-items:center}
+  .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#9fe7ff;
+    background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.32);
+    padding:5px 12px;border-radius:99px;margin-bottom:18px}
+  .kicker i{width:6px;height:6px;border-radius:50%;background:#22d3ee;box-shadow:0 0 10px #22d3ee}
+  h1{font-size:clamp(30px,4.4vw,54px);line-height:1.14;letter-spacing:-.5px;font-weight:800}
+  h1 em{font-style:normal;background:linear-gradient(120deg,#7dd3fc,#22d3ee 45%,#a78bfa);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{margin-top:18px;font-size:clamp(14px,1.4vw,17px);color:var(--dim);max-width:34em}
+  .cta{display:flex;gap:12px;margin-top:26px;flex-wrap:wrap}
+  .meta{margin-top:22px;display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:rgba(234,242,255,.5)}
+  .meta span{display:inline-flex;align-items:center;gap:6px}
+  .meta b{color:#cfe9ff;font-weight:600}
+  /* 浏览器窗口 mock */
+  .shot{position:relative}
+  .win{border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.18);
+    background:linear-gradient(160deg,rgba(18,34,58,.9),rgba(10,22,38,.92));
+    box-shadow:0 40px 90px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.04) inset}
+  .win .bar{display:flex;align-items:center;gap:6px;height:34px;padding:0 12px;background:rgba(255,255,255,.05);
+    border-bottom:1px solid rgba(255,255,255,.08)}
+  .win .bar i{width:9px;height:9px;border-radius:50%;background:#ff5f57}
+  .win .bar i:nth-child(2){background:#febc2e}
+  .win .bar i:nth-child(3){background:#28c840}
+  .win .bar .url{margin-left:10px;font-size:11px;color:rgba(255,255,255,.5);
+    background:rgba(255,255,255,.07);padding:2px 10px;border-radius:99px}
+  .win .body{padding:22px 22px 24px}
+  .mclock{font-size:34px;font-weight:300;letter-spacing:2px;text-align:center;font-variant-numeric:tabular-nums}
+  .mdate{text-align:center;font-size:11.5px;color:rgba(255,255,255,.6);margin-top:2px}
+  .msearch{margin:14px auto 0;height:34px;border-radius:99px;background:rgba(255,255,255,.12);
+    border:1px solid rgba(255,255,255,.18);display:flex;align-items:center;padding:0 12px;gap:8px;
+    font-size:12px;color:rgba(255,255,255,.55)}
+  .mgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px 10px;margin-top:20px}
+  .mico{display:flex;flex-direction:column;align-items:center;gap:5px}
+  .mico img{width:100%;max-width:38px;aspect-ratio:1;object-fit:contain;border-radius:9px;
+    background:rgba(255,255,255,.1);padding:6px}
+  .mico span{font-size:8.5px;color:rgba(255,255,255,.66);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mgroups{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .mcard{border-radius:12px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);padding:10px}
+  .mcard .t{font-size:9.5px;color:rgba(255,255,255,.55);margin-bottom:6px}
+  .mcard .row{display:flex;gap:6px}
+  .mcard .row i{width:100%;aspect-ratio:1;border-radius:7px;background:rgba(255,255,255,.16)}
+  .mcard .row img{width:100%;aspect-ratio:1;object-fit:contain;background:rgba(255,255,255,.14);border-radius:7px;padding:4px}
+  .shot .glow{position:absolute;inset:-30px -30px auto auto;width:220px;height:220px;border-radius:50%;
+    background:radial-gradient(circle,rgba(34,211,238,.35),transparent 68%);filter:blur(14px);z-index:-1}
+  /* 特性 */
+  section{padding:56px 0}
+  .h2{font-size:clamp(22px,2.6vw,32px);font-weight:800;letter-spacing:-.3px}
+  .h2sub{color:var(--dim);font-size:14.5px;margin-top:8px;max-width:44em}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+  .feat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;
+    transition:transform .2s, border-color .2s, background .2s}
+  .feat:hover{transform:translateY(-3px);border-color:rgba(34,211,238,.45);background:rgba(255,255,255,.08)}
+  .feat .ic{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,rgba(59,130,246,.3),rgba(34,211,238,.24));
+    border:1px solid rgba(125,211,252,.35);margin-bottom:12px}
+  .feat .ic svg{width:19px;height:19px;fill:none;stroke:#bfe9ff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .feat h3{font-size:15.5px;margin-bottom:6px}
+  .feat p{font-size:13px;color:var(--dim);line-height:1.72}
+  .feat code{font-size:12px;background:rgba(255,255,255,.1);padding:1px 5px;border-radius:5px}
+  /* 步骤 */
+  .steps{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:center;margin-top:26px}
+  .code{border-radius:14px;border:1px solid var(--line);background:rgba(6,14,26,.85);overflow:hidden}
+  .code .h{display:flex;align-items:center;gap:8px;padding:9px 14px;font-size:12px;color:var(--dim);
+    border-bottom:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04)}
+  .code pre{padding:16px 16px 18px;font-size:12.5px;line-height:1.9;overflow-x:auto;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#d7ecff}
+  .code .c{color:#6b8fb5}
+  .code .k{color:#7dd3fc}
+  .ol{counter-reset:s;list-style:none;display:grid;gap:14px}
+  .ol li{counter-increment:s;position:relative;padding-left:44px;font-size:14px;color:var(--dim)}
+  .ol li b{color:#fff}
+  .ol li::before{content:counter(s);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#04121f;
+    background:linear-gradient(135deg,#7dd3fc,#22d3ee)}
+  /* 素材 */
+  .posters{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:24px}
+  .poster{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:rgba(255,255,255,.05)}
+  .poster img{display:block;width:100%;height:auto}
+  .poster.wide{grid-column:span 2}
+  @media (max-width:700px){.poster.wide{grid-column:auto}}
+  .poster .cap{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;font-size:12px;color:var(--dim)}
+  .poster .cap a{color:#8fd8ff}
+  /* 结尾 CTA */
+  .end{margin:26px 0 60px;border-radius:22px;padding:38px 30px;text-align:center;
+    background:linear-gradient(135deg,rgba(59,130,246,.22),rgba(34,211,238,.14));
+    border:1px solid rgba(125,211,252,.28)}
+  .end h2{font-size:clamp(20px,2.4vw,28px)}
+  .end p{color:var(--dim);margin-top:8px;font-size:14px}
+  .end .cta{justify-content:center}
+  /* 页脚（与首页一致） */
+  footer{border-top:1px solid rgba(255,255,255,.08);padding:22px 16px 30px;
+    display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 10px;
+    font-size:12.5px;color:var(--dim)}
+  footer > *{display:inline-flex;align-items:center}
+  footer a:hover{color:#fff;text-decoration:underline}
+  footer .sep{opacity:.45}
+  footer .beian-link{gap:4px}
+  footer .beian-ico{width:1em;height:1em;flex:0 0 1em;object-fit:contain}
+  @media (max-width:940px){
+    .hero{grid-template-columns:1fr;gap:30px;padding-top:46px}
+    .grid3{grid-template-columns:1fr 1fr}
+    .steps{grid-template-columns:1fr}
+    .nav a.link{display:none}
+  }
+  @media (max-width:640px){
+    .grid3{grid-template-columns:1fr}
+    header .nav .btn.ghost{display:none}
+    .mgrid{grid-template-columns:repeat(5,1fr)}
+    section{padding:40px 0}
+  }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" />OnlyTab</a>
+    <div class="sp"></div>
+    <a class="link" href="#features">功能</a>
+    <a class="link" href="#deploy">部署</a>
+    <a class="link" href="#assets">素材</a>
+    <a class="btn ghost" href="https://github.com/Fromeverywhere/onlytab" target="_blank" rel="noopener">GitHub</a>
+    <a class="btn primary" href="/">打开演示</a>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <span class="kicker"><i></i>v0.9 · 纯 Node 零依赖 · 一条命令自建</span>
+      <h1>一个页面<br />装下你<em>所有</em>的入口</h1>
+      <p class="lead">
+        OnlyTab 是给「自己有 NAS / 服务器」的人准备的极简导航页：时钟、搜索、图标、小组件混排在一张面板上，
+        分页面翻着用，图标能叠成分组，还能给访客单独准备一套公开页。
+      </p>
+      <div class="cta">
+        <a class="btn primary" href="/">立即打开</a>
+        <a class="btn ghost" href="#deploy">看看怎么部署</a>
+      </div>
+      <div class="meta">
+        <span><b>0</b> 依赖</span>
+        <span><b>47 MB</b> 镜像</span>
+        <span><b>1</b> 个配置文件</span>
+        <span>Docker / 群晖 / 绿联 / 宝塔 都能跑</span>
+      </div>
+    </div>
+
+    <div class="shot">
+      <span class="glow"></span>
+      <div class="win">
+        <div class="bar"><i></i><i></i><i></i><span class="url">325hub.top</span></div>
+        <div class="body">
+          <div class="mclock" id="mclock">09:41:00</div>
+          <div class="mdate" id="mdate">2026年11月17日 星期二</div>
+          <div class="msearch">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 20.5 20.5"/></svg>
+            输入关键词搜索…
+          </div>
+          <div class="mgrid">
+            <div class="mico"><img src="/icons/baidu.png" alt="" /><span>百度</span></div>
+            <div class="mico"><img src="/icons/github.png" alt="" /><span>GitHub</span></div>
+            <div class="mico"><img src="/icons/bilibili.png" alt="" /><span>哔哩哔哩</span></div>
+            <div class="mico"><img src="/icons/chatgpt.png" alt="" /><span>ChatGPT</span></div>
+            <div class="mico"><img src="/icons/deepseek.png" alt="" /><span>DeepSeek</span></div>
+            <div class="mico"><img src="/icons/notion.png" alt="" /><span>Notion</span></div>
+            <div class="mico"><img src="/icons/docker.png" alt="" /><span>Docker</span></div>
+            <div class="mico"><img src="/icons/fnos.png" alt="" /><span>飞牛 NAS</span></div>
+            <div class="mico"><img src="/icons/ugos.png" alt="" /><span>绿联 NAS</span></div>
+            <div class="mico"><img src="/icons/immich.png" alt="" /><span>immich</span></div>
+            <div class="mico"><img src="/icons/jellyfin.png" alt="" /><span>Jellyfin</span></div>
+            <div class="mico"><img src="/icons/uptimekuma.png" alt="" /><span>Uptime</span></div>
+          </div>
+          <div class="mgroups">
+            <div class="mcard">
+              <div class="t">天气</div>
+              <div style="font-size:19px;font-weight:300;line-height:1.2;">18°</div>
+              <div style="font-size:9px;color:rgba(255,255,255,.55);">多云 · 最高 21° ~ 最低 12°</div>
+            </div>
+            <div class="mcard">
+              <div class="t">NAS 面板</div>
+              <div class="row">
+                <img src="/icons/fnos.png" alt="" /><img src="/icons/qbittorrent.png" alt="" />
+                <img src="/icons/vaultwarden.png" alt="" /><img src="/icons/adguard.png" alt="" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2 class="h2">该有的都有，不该有的一个没有</h2>
+      <p class="h2sub">没有账号体系要你注册，没有云服务要你付费，一个 JSON 文件就是全部数据。</p>
+      <div class="grid3">
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="2"/><rect x="14" y="4" width="7" height="7" rx="2"/><rect x="3" y="13" width="7" height="7" rx="2"/><rect x="14" y="13" width="7" height="7" rx="2"/></svg></div>
+          <h3>分页面 · 像浏览器标签一样翻</h3>
+          <p>一屏放不下就分页：鼠标靠近左边缘滑出分页栏，滚轮到底部自动翻页，最多 12 页各自独立。</p>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg></div>
+          <h3>小组件与图标混排</h3>
+          <p>天气、日历、图片组件可以拖到任意位置，宽度高度都对齐图标网格，大小随手拖。</p>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+          <h3>两个图标叠一起就是分组</h3>
+          <p>把图标拖到另一个图标上松手即建组，分组能缩小成小图标堆，点开全屏展开，组内图标也能拖出来。</p>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c.7-3.4 3.5-5.6 7-5.6s6.3 2.2 7 5.6"/></svg></div>
+          <h3>多用户 + 访客公开页</h3>
+          <p>管理员审批注册，每个用户只看自己的页；未登录访客看到的是你单独维护的<b>公开页</b>，互不干扰。</p>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></div>
+          <h3>图标能导成 Excel</h3>
+          <p>一键导出「分页/分组/名称/网址/图标」五列，在 Excel 里批量改完再导入回来，换服务器搬家不丢图标。</p>
+        </div>
+        <div class="feat">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3c4 4 6 7 6 10a6 6 0 0 1-12 0c0-3 2-6 6-10z"/></svg></div>
+          <h3>会呼吸的背景</h3>
+          <p>毛玻璃、iOS 风格水珠雨窗、自定义 CSS，连时钟的字号和颜色都能单独调。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="deploy">
+    <div class="wrap">
+      <h2 class="h2">三条命令跑起来</h2>
+      <p class="h2sub">一个容器 + 一个挂载目录，数据全在 <code style="font-size:12.5px;background:rgba(255,255,255,.1);padding:1px 5px;border-radius:5px;">data/config.json</code> 里，备份就是复制这个文件夹。</p>
+      <div class="steps">
+        <div class="code">
+          <div class="h">docker compose</div>
+          <pre><span class="c"># 1. 建目录</span>
+<span class="k">mkdir</span> -p /docker/OnlyTab/data
+
+<span class="c"># 2. 起容器</span>
+<span class="k">docker</span> run -d --name onlytab \
+  -p 3000:3000 \
+  -v /docker/OnlyTab/data:/app/data \
+  --restart unless-stopped \
+  fromeverywhere/onlytab:0.9</pre>
+        </div>
+        <ol class="ol">
+          <li><b>打开 http://你的IP:3000</b><br />默认账号 <code style="font-size:12px;background:rgba(255,255,255,.1);padding:1px 5px;border-radius:5px;">admin / OnlyTab</code>，进控制台第一件事改掉它。</li>
+          <li><b>配图标</b><br />「标签」页加图标，或直接下载 Excel 模板批量填。</li>
+          <li><b>设置访客公开页</b><br />「分页面 → 访客公开页」单独排一套，未登录的人看到的就是它。</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="assets">
+    <div class="wrap">
+      <h2 class="h2">广告素材</h2>
+      <p class="h2sub">可直接取用的四种比例，点击图片查看原图。</p>
+      <div class="posters">
+        <div class="poster">
+          <a href="/ad/1x1.png" target="_blank" rel="noopener"><img src="/ad/1x1.png" alt="OnlyTab 广告图 1:1" /></a>
+          <div class="cap"><span>1 : 1 · 1080×1080</span><a href="/ad/1x1.png" download>下载</a></div>
+        </div>
+        <div class="poster">
+          <a href="/ad/4x3.png" target="_blank" rel="noopener"><img src="/ad/4x3.png" alt="OnlyTab 广告图 4:3" /></a>
+          <div class="cap"><span>4 : 3 · 1200×900</span><a href="/ad/4x3.png" download>下载</a></div>
+        </div>
+        <div class="poster">
+          <a href="/ad/16x9.png" target="_blank" rel="noopener"><img src="/ad/16x9.png" alt="OnlyTab 广告图 16:9" /></a>
+          <div class="cap"><span>16 : 9 · 1920×1080</span><a href="/ad/16x9.png" download>下载</a></div>
+        </div>
+        <div class="poster wide">
+          <a href="/ad/6x1.png" target="_blank" rel="noopener"><img src="/ad/6x1.png" alt="OnlyTab 广告图 6:1" /></a>
+          <div class="cap"><span>6 : 1 · 1800×300</span><a href="/ad/6x1.png" download>下载</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <div class="end">
+      <h2>把自己的入口收进一张面板</h2>
+      <p>免费、开源、零依赖，跑在你自己的机器上。</p>
+      <div class="cta">
+        <a class="btn primary" href="/">打开演示站</a>
+        <a class="btn ghost" href="https://github.com/Fromeverywhere/onlytab" target="_blank" rel="noopener">GitHub 仓库</a>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer id="adFooter"></footer>
+
+<script>
+  // 时钟演示
+  (function () {
+    var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+    function tick() {
+      var d = new Date(), p = function (n) { return n < 10 ? '0' + n : '' + n; };
+      var c = document.getElementById('mclock');
+      var t = document.getElementById('mdate');
+      if (c) c.textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+      if (t) t.textContent = d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + WEEK[d.getDay()];
+    }
+    tick(); setInterval(tick, 1000);
+  })();
+  // 页脚与首页完全一致（版权 / ICP / 网安，均来自站点配置）
+  (function () {
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    fetch('/api/config').then(function (r) { return r.json(); }).then(function (cfg) {
+      var s = (cfg && cfg.site) || {};
+      var parts = [];
+      if (s.copyright) parts.push('<span>' + esc(s.copyright) + '</span>');
+      if (s.icp) parts.push('<a href="https://beian.miit.gov.cn" target="_blank" rel="noopener">' + esc(s.icp) + '</a>');
+      if (s.police) {
+        var ico = (s.policeIcon !== false) ? '<img class="beian-ico" src="/icons/ghs.png" alt="" />' : '';
+        parts.push('<a class="beian-link" href="https://www.beian.gov.cn/portal/registerSystemInfo" target="_blank" rel="noopener">' +
+          ico + '<span>' + esc(s.police) + '</span></a>');
+      }
+      document.getElementById('adFooter').innerHTML = parts.join('<span class="sep">|</span>');
+    }).catch(function () {});
+  })();
+</script>
+</body>
+</html>

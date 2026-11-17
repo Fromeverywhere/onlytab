@@ -9,6 +9,7 @@ var CONFIG = null;
 var MINE_PAGES = [];
 var GUEST_PAGES = [];
 var SCOPE = 'mine'; // mine | guest
+var EP_SCOPE = 'mine'; // v0.9：EP 当前属于哪个作用域（避免两个作用域互相点亮「正在编辑」）
 var REGS = [];      // v0.8：待审批注册
 
 // 背景预设（5 个渐变方案）
@@ -26,7 +27,8 @@ var BG_IMAGES = [
   'https://picsum.photos/seed/onlytab-c/1920/1080'
 ];
 // 预设图标：已保存到本地 public/icons，直接走 /icons/xxx.png，不再依赖图床
-var PRESET_ICONS = [
+// v0.9：内置一套作为初始值，之后可在控制台里新增 / 修改 / 删除，结果存 config.presets
+var BUILTIN_PRESETS = [
   { name: '百度', url: '/icons/baidu.png' },
   { name: 'Google', url: '/icons/google.png' },
   { name: 'GitHub', url: '/icons/github.png' },
@@ -92,6 +94,17 @@ var PRESET_ICONS = [
   { name: 'FlowUs', url: '/icons/flowus.png' },
   { name: '哪吒监控', url: '/icons/nezha.png' }
 ];
+// 当前生效的预设图标库（可从 config.presets 覆盖）
+var PRESET_ICONS = BUILTIN_PRESETS.slice();
+function clonePresets(list) {
+  return (Array.isArray(list) ? list : []).filter(function (p) { return p && p.name && p.url; })
+    .map(function (p) { return { name: String(p.name), url: String(p.url) }; });
+}
+// 从服务端配置恢复预设图标库（空 = 用内置）
+function syncPresetsFromConfig() {
+  var list = (CONFIG && Array.isArray(CONFIG.presets)) ? clonePresets(CONFIG.presets) : [];
+  PRESET_ICONS = list.length ? list : BUILTIN_PRESETS.slice();
+}
 
 // 与服务端默认一致的兜底默认（用于「恢复默认」）
 var DEFAULTS = {
@@ -685,9 +698,16 @@ function renderWidgetList() {
       '<div class="row" style="gap:8px"><div style="flex:1"><label class="wlabel">类型</label>' + typeSel + '</div>' +
       '<div style="flex:0 0 96px"><label class="wlabel">宽度</label><select class="w-span" data-i="' + i + '">' + spanOpts + '</select></div>' +
       '<div style="flex:0 0 84px"><label class="wlabel">高度</label><select class="w-rowspan" data-i="' + i + '">' + rowOpts + '</select></div></div>' +
+      // v0.9：小组件名称（显示在卡片框外底部，留空则用类型名）
+      '<label class="wlabel">名称（显示在卡片下方）</label>' +
+      '<input type="text" class="w-name" data-i="' + i + '" value="' + escapeAttr(w.name || '') + '" placeholder="' + WIDGET_LABELS[w.type] + '" maxlength="40">' +
       detail + widgetStyleBlock(w, i);
     box.appendChild(item);
     bindWidgetStyle(item, i);
+  });
+
+  box.querySelectorAll('.w-name').forEach(function (inp) {
+    inp.oninput = function () { EP.widgets[+inp.dataset.i].name = inp.value.slice(0, 40); };
   });
 
   box.querySelectorAll('.w-type').forEach(function (sel) {
@@ -937,29 +957,146 @@ function updateTimePreview() {
   d.style.fontWeight = weight; d.style.color = color;
 }
 
-// ---------- 预设图标选择弹层 ----------
+// ---------- 预设图标选择弹层（v0.9：可新增 / 修改 / 删除预设） ----------
 var _pickTabIndex = -1;
+var _ipEditIdx = -1; // -1 = 新增；>=0 = 修改第 N 个
 function buildIconPick() {
   var grid = document.getElementById('iconPickGrid');
-  grid.innerHTML = '';
-  PRESET_ICONS.forEach(function (p) {
-    var cell = document.createElement('div');
-    cell.className = 'cell';
-    cell.innerHTML = '<img src="' + p.url + '" alt="" onerror="this.style.visibility=\'hidden\'"><div class="n">' + escapeHtml(p.name) + '</div>';
-    cell.onclick = function () {
-      if (_pickTabIndex >= 0 && EP.tabs[_pickTabIndex]) {
-        EP.tabs[_pickTabIndex].icon = p.url;
-        var prev = document.getElementById('prev-' + _pickTabIndex);
-        if (prev) prev.innerHTML = iconPreview(p.url, EP.tabs[_pickTabIndex].name);
-        var inp = document.querySelector('.t-icon[data-i="' + _pickTabIndex + '"]');
-        if (inp) inp.value = p.url;
-      }
+  if (!grid) return;
+  if (!PRESET_ICONS.length) {
+    grid.innerHTML = '<div class="hint" style="font-size:12px;padding:6px 2px;">还没有预设图标，点右上角「＋ 新增预设」加一个。</div>';
+    return;
+  }
+  grid.innerHTML = PRESET_ICONS.map(function (p, i) {
+    return '<div class="cell" data-i="' + i + '">' +
+      '<button class="cel-e" type="button" data-ipedit="' + i + '" title="修改">✎</button>' +
+      '<button class="cel-x" type="button" data-ipdel="' + i + '" title="删除">✕</button>' +
+      '<img src="' + escapeAttr(p.url) + '" alt="" onerror="this.style.visibility=\'hidden\'">' +
+      '<div class="n">' + escapeHtml(p.name) + '</div></div>';
+  }).join('');
+  grid.querySelectorAll('.cell').forEach(function (cell) {
+    cell.onclick = function (e) {
+      if (e.target.closest('.cel-x,.cel-e')) return;
+      var p = PRESET_ICONS[+cell.dataset.i];
+      if (!p) return;
+      applyPresetToTab(p.url);
       closeIconPick();
     };
-    grid.appendChild(cell);
+  });
+  grid.querySelectorAll('[data-ipedit]').forEach(function (b) {
+    b.onclick = function (e) { e.stopPropagation(); openIpEdit(+b.dataset.ipedit); };
+  });
+  grid.querySelectorAll('[data-ipdel]').forEach(function (b) {
+    b.onclick = function (e) {
+      e.stopPropagation();
+      var i = +b.dataset.ipdel;
+      var p = PRESET_ICONS[i];
+      if (!p) return;
+      if (!confirm('删除预设图标「' + p.name + '」？（已使用它的标签不受影响，点保存后生效）')) return;
+      PRESET_ICONS.splice(i, 1);
+      commitPresets();
+    };
   });
 }
-function openIconPick(i) { _pickTabIndex = i; document.getElementById('iconPick').classList.add('show'); }
+// 把预设图标应用到当前正在编辑的标签
+function applyPresetToTab(url) {
+  if (_pickTabIndex < 0 || !EP || !EP.tabs[_pickTabIndex]) return;
+  EP.tabs[_pickTabIndex].icon = url;
+  var prev = document.getElementById('prev-' + _pickTabIndex);
+  if (prev) prev.innerHTML = iconPreview(url, EP.tabs[_pickTabIndex].name);
+  var inp = document.querySelector('.t-icon[data-i="' + _pickTabIndex + '"]');
+  if (inp) inp.value = url;
+  markDirty();
+}
+// 预设图标库改动后：写回 CONFIG.presets 并重绘弹层（保存按钮统一提交）
+function commitPresets() {
+  CONFIG.presets = clonePresets(PRESET_ICONS);
+  buildIconPick();
+  markDirty();
+  setStatus('预设图标已更新，点底部「保存」写入服务器', true);
+}
+function openIpEdit(idx) {
+  _ipEditIdx = (typeof idx === 'number' && idx >= 0) ? idx : -1;
+  var box = document.getElementById('ipEdit');
+  if (!box) return;
+  box.classList.remove('hidden');
+  var p = _ipEditIdx >= 0 ? PRESET_ICONS[_ipEditIdx] : { name: '', url: '' };
+  document.getElementById('ipName').value = p.name || '';
+  document.getElementById('ipUrl').value = p.url || '';
+  var hint = document.getElementById('ipHint');
+  if (hint) { hint.style.color = '#5b6b82'; hint.textContent = _ipEditIdx >= 0 ? ('正在修改：' + p.name) : '新增一个预设图标'; }
+  var n = document.getElementById('ipName');
+  if (n) n.focus();
+}
+function closeIpEdit() {
+  _ipEditIdx = -1;
+  var box = document.getElementById('ipEdit');
+  if (box) box.classList.add('hidden');
+}
+function saveIpEdit() {
+  var nameEl = document.getElementById('ipName');
+  var urlEl = document.getElementById('ipUrl');
+  var hint = document.getElementById('ipHint');
+  var name = (nameEl.value || '').trim().slice(0, 30);
+  var url = (urlEl.value || '').trim();
+  if (!name) { hint.style.color = '#dc2626'; hint.textContent = '请填写名称'; nameEl.focus(); return; }
+  if (!/^(https?:\/\/|\/|data:image\/)/i.test(url)) {
+    hint.style.color = '#dc2626'; hint.textContent = '图标地址需以 http(s):// 或 / 开头'; urlEl.focus(); return;
+  }
+  var isEdit = _ipEditIdx >= 0 && !!PRESET_ICONS[_ipEditIdx];
+  if (isEdit) PRESET_ICONS[_ipEditIdx] = { name: name, url: url };
+  else PRESET_ICONS.unshift({ name: name, url: url });
+  closeIpEdit();
+  commitPresets();
+  setStatus('预设图标「' + name + '」已' + (isEdit ? '更新' : '添加') + '，点「保存」生效', true);
+}
+(function bindIpEdit() {
+  var add = document.getElementById('ipAddBtn');
+  if (add) add.onclick = function () { openIpEdit(-1); };
+  var restore = document.getElementById('ipRestoreBtn');
+  if (restore) restore.onclick = function () {
+    if (!confirm('恢复成内置的 ' + BUILTIN_PRESETS.length + ' 个预设图标？（自定义的会被清掉，点保存后生效）')) return;
+    PRESET_ICONS = BUILTIN_PRESETS.slice();
+    CONFIG.presets = [];
+    buildIconPick();
+    closeIpEdit();
+    markDirty();
+    setStatus('已恢复内置预设图标，点「保存」生效', true);
+  };
+  var save = document.getElementById('ipSaveBtn');
+  if (save) save.onclick = saveIpEdit;
+  var cancel = document.getElementById('ipCancelBtn');
+  if (cancel) cancel.onclick = closeIpEdit;
+  var up = document.getElementById('ipUploadBtn');
+  var file = document.getElementById('ipFile');
+  if (up && file) {
+    up.onclick = function () { file.click(); };
+    file.onchange = function () {
+      var f = file.files && file.files[0];
+      file.value = '';
+      if (!f) return;
+      up.textContent = '上传中…';
+      uploadFile(f).then(function (url) {
+        document.getElementById('ipUrl').value = url;
+        if (!document.getElementById('ipName').value.trim()) {
+          document.getElementById('ipName').value = f.name.replace(/\.[^.]+$/, '').slice(0, 30);
+        }
+        up.textContent = '⬆ 上传图片';
+        var hint = document.getElementById('ipHint');
+        if (hint) { hint.style.color = '#16a34a'; hint.textContent = '图片已上传，填好名称后点「保存」'; }
+      }).catch(function (e) {
+        up.textContent = '⬆ 上传图片';
+        alert('上传失败：' + e.message);
+      });
+    };
+  }
+})();
+function openIconPick(i) {
+  _pickTabIndex = i;
+  closeIpEdit();
+  buildIconPick();
+  document.getElementById('iconPick').classList.add('show');
+}
 function closeIconPick() { _pickTabIndex = -1; document.getElementById('iconPick').classList.remove('show'); }
 document.getElementById('iconPickClose').onclick = closeIconPick;
 document.getElementById('iconPick').onclick = function (e) { if (e.target === this) closeIconPick(); };
@@ -1047,6 +1184,11 @@ function renderSite() {
   document.getElementById('styleMobileTime').value = (st.mobileTimeSize != null) ? st.mobileTimeSize : 40;
   document.getElementById('styleMobileFont').value = (st.mobileTabFontSize != null) ? st.mobileTabFontSize : 12;
   document.getElementById('styleMobileMaxTabs').value = (st.mobileMaxTabs != null) ? st.mobileMaxTabs : 0;
+  // v0.9：名称显示开关
+  var swName = document.getElementById('styleShowWidgetName');
+  if (swName) swName.checked = st.showWidgetName !== false;
+  var sgName = document.getElementById('styleShowGroupName');
+  if (sgName) sgName.checked = st.showGroupName !== false;
   var cc = document.getElementById('siteCustomCss');
   if (cc) cc.value = CONFIG.site.customCss || '';
   var ac = document.getElementById('layoutAutoCompact');
@@ -1110,7 +1252,10 @@ function readSite() {
     mobileIconSize: parseInt(document.getElementById('styleMobileIcon').value, 10) || 38,
     mobileTimeSize: parseInt(document.getElementById('styleMobileTime').value, 10) || 40,
     mobileTabFontSize: parseInt(document.getElementById('styleMobileFont').value, 10) || 12,
-    mobileMaxTabs: Math.max(0, parseInt(document.getElementById('styleMobileMaxTabs').value, 10) || 0)
+    mobileMaxTabs: Math.max(0, parseInt(document.getElementById('styleMobileMaxTabs').value, 10) || 0),
+    // v0.9：小组件 / 分组名称是否显示
+    showWidgetName: (document.getElementById('styleShowWidgetName') || {}).checked !== false,
+    showGroupName: (document.getElementById('styleShowGroupName') || {}).checked !== false
   };
   // v0.5：整体自定义 CSS 与拖动补位开关
   var ccEl = document.getElementById('siteCustomCss');
@@ -1226,6 +1371,161 @@ function importTabs() {
     }).catch(function (e) { setStatus('导入失败：' + e.message, false); });
   });
 }
+// ---------- v0.9：图标清单 Excel 导出 / 导入 / 模板 ----------
+function xlsxStatus(msg, ok) {
+  var el = document.getElementById('xlsxStatus');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.style.color = (ok === false) ? '#dc2626' : '#16a34a';
+}
+async function fetchBlob(path) {
+  var headers = {};
+  if (TOKEN) headers['x-admin-token'] = TOKEN;
+  var res = await fetch(path, { headers: headers });
+  if (res.status === 401) { goLogin(); throw new Error('登录状态已失效'); }
+  if (!res.ok) {
+    var msg = 'HTTP ' + res.status;
+    try { var j = await res.json(); if (j && j.error) msg = j.error; } catch (e) {}
+    throw new Error(msg);
+  }
+  return res.blob();
+}
+function saveBlob(blob, filename) {
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+}
+function countTabs(pages) {
+  var n = 0;
+  (pages || []).forEach(function (p) { n += (p.tabs || []).length; });
+  return n;
+}
+(function bindXlsx() {
+  var ex = document.getElementById('xlsxExportBtn');
+  if (ex) ex.onclick = async function () {
+    ex.disabled = true;
+    xlsxStatus('正在生成…', true);
+    try {
+      var blob = await fetchBlob('/api/tabs/export.xlsx?scope=' + encodeURIComponent(SCOPE));
+      saveBlob(blob, 'onlytab-icons-' + stamp() + '.xlsx');
+      xlsxStatus('已导出 ' + (CONFIG.pages || []).length + ' 个分页面 / ' + countTabs(CONFIG.pages) + ' 个图标', true);
+    } catch (e) { xlsxStatus('导出失败：' + e.message, false); }
+    ex.disabled = false;
+  };
+  var tpl = document.getElementById('xlsxTplBtn');
+  if (tpl) tpl.onclick = async function () {
+    tpl.disabled = true;
+    try {
+      var blob = await fetchBlob('/api/tabs/template.xlsx');
+      saveBlob(blob, 'onlytab-icons-template.xlsx');
+      xlsxStatus('模板已下载，按表头填写后导入即可', true);
+    } catch (e) { xlsxStatus('下载失败：' + e.message, false); }
+    tpl.disabled = false;
+  };
+  var imp = document.getElementById('xlsxImportBtn');
+  var file = document.getElementById('xlsxFile');
+  if (imp && file) {
+    imp.onclick = function () { file.value = ''; file.click(); };
+    file.onchange = function () {
+      var f = file.files && file.files[0];
+      if (!f) return;
+      if (!/\.xlsx$/i.test(f.name)) { xlsxStatus('请选择 .xlsx 文件（Excel 2007 及以上格式）', false); return; }
+      var fr = new FileReader();
+      fr.onload = function () {
+        xlsxStatus('正在解析 ' + f.name + ' …', true);
+        api('/api/tabs/import', 'POST', { scope: SCOPE, filename: f.name, data: String(fr.result || '') })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (!j || !j.ok) { xlsxStatus((j && j.error) || '解析失败', false); return; }
+            var ok = confirm('读到 ' + j.total + ' 条图标记录。\n\n导入会按「分页名称」整页替换该页标签：分页不存在会自动新建，分组会自动创建。\n\n确定导入并保存？');
+            if (!ok) { xlsxStatus('已取消导入', false); return; }
+            applyImportedTabs(j.tabs);
+          })
+          .catch(function (e) { xlsxStatus('导入失败：' + e.message, false); });
+      };
+      fr.readAsDataURL(f);
+    };
+  }
+})();
+
+// 把解析出来的行写进各分页面（按分页名称匹配，同页整页替换）
+function applyImportedTabs(rows) {
+  readSite();
+  var pages = scopePages();
+  CONFIG.pages = pages;
+  var byPage = {};
+  (rows || []).forEach(function (r) {
+    var key = String(r.page || '').trim();
+    (byPage[key] = byPage[key] || []).push(r);
+  });
+  var keys = Object.keys(byPage);
+  if (!keys.length) { xlsxStatus('没有可导入的数据', false); return; }
+  var created = 0, replaced = 0;
+  keys.forEach(function (key) {
+    var list = byPage[key];
+    var target = key ? pages.filter(function (p) { return p.name === key; })[0] : EP;
+    if (!target && key) {
+      if (pages.length >= 12) { alert('分页面已达上限 12，跳过「' + key + '」'); return; }
+      target = { id: nextPageId(), name: key.slice(0, 24), icon: 'preset:grid',
+        tabs: [], widgets: [], groups: [], layout: { order: [] } };
+      pages.push(target);
+      created++;
+    }
+    if (!target) return;
+    var groupOf = {}, groups = [];
+    var tabs = list.map(function (r, i) {
+      var gid = '';
+      var gname = String(r.group || '').trim();
+      if (gname) {
+        if (!groupOf[gname]) {
+          var n = groups.length + 1, gidv = 'g' + n;
+          while (pages.some(function (p) { return (p.groups || []).some(function (g) { return g.id === gidv; }); }) ||
+                 groups.some(function (g) { return g.id === gidv; })) { n++; gidv = 'g' + n; }
+          groupOf[gname] = gidv;
+          groups.push({ id: gidv, name: gname.slice(0, 40), span: 3, rowSpan: 2 });
+        }
+        gid = groupOf[gname];
+      }
+      return { id: 't' + (i + 1), name: r.name || r.url || '标签', url: r.url || '',
+        icon: r.icon || '', group: gid };
+    });
+    target.tabs = tabs;
+    target.groups = groups;
+    target.layout = target.layout || {};
+    target.layout.order = (target.widgets || []).map(function (w) { return 'w:' + w.id; })
+      .concat(groups.map(function (g) { return 'g:' + g.id; }))
+      .concat(tabs.filter(function (t) { return !t.group; }).map(function (t) { return 't:' + t.id; }));
+    replaced++;
+  });
+  EP_SCOPE = SCOPE;
+  if (!EP || pages.indexOf(EP) < 0) EP = pages[0];
+  normalizeEP();
+  renderAll();
+  xlsxStatus('已导入并保存：替换 ' + replaced + ' 页' + (created ? '，新建 ' + created + ' 页' : ''), true);
+  submitConfig(function (ok) {
+    if (ok) { setStatus('Excel 图标已导入并保存 ✓', true); toastCenter('导入成功', '共 ' + rows.length + ' 个图标，刷新首页即生效'); }
+    else { xlsxStatus('导入后保存失败，请重新登录后再试', false); }
+  });
+}
+
+// 统一提交配置（保存按钮 / 导入后保存共用）
+function submitConfig(done) {
+  readSite();
+  rebuildOrder();
+  var payload = CONFIG;
+  if (MY_ROLE === 'admin') {
+    payload = JSON.parse(JSON.stringify(CONFIG));
+    payload.pages = MINE_PAGES;
+    payload.guest = { pages: GUEST_PAGES };
+  }
+  api('/api/config', 'POST', payload).then(function (r) {
+    if (r.ok) { clearDirty(); if (done) done(true); }
+    else if (done) done(false);
+  }).catch(function () { if (done) done(false); });
+}
+
 function setAsDefault() {
   readSite();
   rebuildOrder();
@@ -1248,32 +1548,21 @@ function setAsDefault() {
 
 // ---------- 保存 / 排序 ----------
 document.getElementById('saveBtn').onclick = function () {
-  readSite();
-  rebuildOrder();
-  // v0.8：管理员保存时需要同时提交「我的分页面」与「访客公开页」两套数据
-  var payload = CONFIG;
-  if (MY_ROLE === 'admin') {
-    payload = JSON.parse(JSON.stringify(CONFIG));
-    payload.pages = MINE_PAGES;
-    payload.guest = { pages: GUEST_PAGES };
-  }
-  api('/api/config', 'POST', payload).then(function (r) {
-    if (r.ok) {
-      clearDirty();
+  submitConfig(function (ok) {
+    if (ok) {
       setStatus('已保存 ✓', true);
-      toastCenter('保存成功', '已写入 data/config.json，刷新首页即生效');
+      toastCenter('保存成功', '配置已写入 data/config.json，刷新首页即生效');
     } else {
       setStatus('保存失败', false);
       toastCenter('保存失败', '登录状态可能已失效，请重新登录', true);
     }
-  }).catch(function (e) {
-    setStatus('保存失败：' + e.message, false);
-    toastCenter('保存失败', e.message, true);
   });
 };
 document.getElementById('resetBtn').onclick = function () {
   if (!confirm('将恢复为默认配置（含所有分页面与访客公开页）并保存，确定？')) return;
+  var keepPresets = CONFIG.presets; // v0.9：自定义预设图标库不随「恢复默认」丢失
   CONFIG = JSON.parse(JSON.stringify(DEFAULTS));
+  if (keepPresets && keepPresets.length) CONFIG.presets = keepPresets;
   if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
     CONFIG.pages = [{ id: 'p1', name: '首页', tabs: [], widgets: [], groups: [], layout: { order: [] } }];
   }
@@ -1281,6 +1570,7 @@ document.getElementById('resetBtn').onclick = function () {
   GUEST_PAGES = (CONFIG.guest && CONFIG.guest.pages && CONFIG.guest.pages.length)
     ? CONFIG.guest.pages : JSON.parse(JSON.stringify(CONFIG.pages));
   SCOPE = 'mine';
+  EP_SCOPE = 'mine';
   CONFIG.pages = MINE_PAGES;
   EP = CONFIG.pages[0];
   normalizeEP();
@@ -1466,6 +1756,7 @@ function switchScope(s) {
   SCOPE = s;
   CONFIG.pages = scopePages();
   EP = pickEditPage() || CONFIG.pages[0];
+  EP_SCOPE = s;
   normalizeEP();
   syncScopeUI();
   renderAll();
@@ -1485,6 +1776,7 @@ function selectEditPage(pid) {
   if (!p) return;
   readSite(); // 先把当前页面上正在编辑的输入落回 EP
   EP = p;
+  EP_SCOPE = SCOPE;
   normalizeEP();
   try { sessionStorage.setItem(epKey(), p.id); } catch (e) {}
   renderAll();
@@ -1495,14 +1787,15 @@ function renderPageList() {
   if (!box) return;
   var ps = CONFIG.pages || [];
   box.innerHTML = ps.map(function (p, i) {
-    var on = EP && EP.id === p.id;
+    // v0.9：编辑态只在「当前作用域」里点亮，避免访客页与我的页互相显示正在编辑
+    var on = !!(EP && EP_SCOPE === SCOPE && EP.id === p.id);
     var nT = (p.tabs || []).length, nW = (p.widgets || []).length, nG = (p.groups || []).length;
     return '<div class="pedit' + (on ? ' on' : '') + '">' +
       '<div class="phd">' +
         '<button class="pico" type="button" data-ppick="' + i + '" title="设置分页面图标">' + pageIconCell(p) + '</button>' +
         '<input type="text" class="p-name" data-i="' + i + '" value="' + escapeAttr(p.name || p.id) + '" ' +
           'style="padding:5px 8px;font-size:13px;font-weight:600;" maxlength="24" />' +
-        (on ? '<span class="pbadge">正在编辑</span>' : '') +
+        (on ? '<span class="pbadge">正在编辑 · ' + (SCOPE === 'guest' ? '访客页' : '我的页') + '</span>' : '') +
       '</div>' +
       '<div class="pmeta"><span>' + escapeHtml(p.id) + '</span><span>' + nT + ' 个标签</span><span>' +
         nW + ' 个组件</span><span>' + nG + ' 个分组</span></div>' +
@@ -1587,6 +1880,7 @@ function addPage() {
   };
   ps.push(p);
   EP = p;
+  EP_SCOPE = SCOPE;
   normalizeEP();
   try { sessionStorage.setItem(epKey(), id); } catch (e) {}
   renderAll();
@@ -1859,21 +2153,25 @@ async function load() {
     CONFIG = await (await api('/api/config')).json();
     if (MY_ROLE === 'user') {
       MINE_PAGES = (Array.isArray(me.pages) && me.pages.length)
-        ? me.pages : JSON.parse(JSON.stringify(DEFAULTS.pages));
+        ? JSON.parse(JSON.stringify(me.pages)) : JSON.parse(JSON.stringify(DEFAULTS.pages));
       GUEST_PAGES = [];
     } else {
       // v0.8：管理员拿到「我的分页面」+「访客公开页」两套
+      // v0.9：必须深拷贝，否则两套数据（含两套同 id 的分页面）会共用同一份对象引用，
+      //       造成「编辑访客页时我的分页面也显示正在编辑」这类串作用域的问题
       MINE_PAGES = (Array.isArray(CONFIG.pages) && CONFIG.pages.length)
-        ? CONFIG.pages : JSON.parse(JSON.stringify(DEFAULTS.pages));
+        ? JSON.parse(JSON.stringify(CONFIG.pages)) : JSON.parse(JSON.stringify(DEFAULTS.pages));
       GUEST_PAGES = (CONFIG.guest && Array.isArray(CONFIG.guest.pages) && CONFIG.guest.pages.length)
-        ? CONFIG.guest.pages : JSON.parse(JSON.stringify(MINE_PAGES));
+        ? JSON.parse(JSON.stringify(CONFIG.guest.pages)) : JSON.parse(JSON.stringify(MINE_PAGES));
     }
     SCOPE = 'mine';
+    EP_SCOPE = 'mine';
     CONFIG.pages = MINE_PAGES;
     if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
       CONFIG.pages = JSON.parse(JSON.stringify(DEFAULTS.pages));
       MINE_PAGES = CONFIG.pages;
     }
+    syncPresetsFromConfig();
     EP = pickEditPage();
     normalizeEP();
     if (!CONFIG.site) CONFIG.site = {};

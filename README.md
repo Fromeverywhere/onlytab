@@ -7,6 +7,7 @@
 - **三个页面**：首页（`/`）、独立登录页（`/login`，标题「OnlyTab控制台登录」）、控制台（`/admin`）；首页内部支持**多分页面**（一屏一页，左侧图标栏切换，也可用滚轮直接翻页）。
 - **可在控制台自定义**：分页面（含每页图标）、标签、分组、小组件（含每个组件独立样式）、搜索引擎、天气城市、站点版权 / ICP 备案 / 网安备案、背景、自定义 CSS。
 - **多用户与访客公开页（v0.7 / v0.8）**：管理员、普通用户两级权限。**未登录访客看到的是独立的「访客公开页」**（v0.8 起与管理员自己的分页面彻底分离，管理员可在控制台单独编辑）；普通用户登录后自动切到**自己的分页面**，互不可见、互不影响。普通用户账号由管理员创建，或**从登录页提交注册申请、管理员审批通过后自动开通**。
+- **v0.9 新增**：图标 / 分组名称**画在卡片框外底部**（可在控制台关掉，关掉后框体自动放大并与图标下沿齐平）；**预设图标可改可加**（新增、编辑名称与图标、恢复内置）；**标签支持 Excel 一键导出 / 导入**（五大列 + 可下载模板）；雨天水玻璃换成 **iOS 水滴质感**；新增 `/ad` 宣传页与 **1:1 / 4:3 / 16:9 / 6:1 四张广告图**。
 - **数据持久化**：配置存于 `data/config.json`，上传图标/背景存于 `data/uploads/`，登录会话存于 `data/sessions.json`，用卷挂载即可永久保存。
 
 ---
@@ -172,6 +173,47 @@ environment:
 
 ---
 
+## 名称显示（v0.9）
+
+图标 / 分组的名字不再压在左上角，而是**画在卡片框外底部**，并且和同一行图标的名字对齐：
+
+- **统一的名称行高**：`applyStyle()` 按当前格高算出 `--name-h = clamp(20, cellH - 10 - iconH, 34)px`（手机端 `--name-h-m`，`18~30px`），写进 `:root`；`groupLayout()` 用的 `nameH()` 是同一套算法，所以**卡片框底边正好落在图标下沿**，框外文字与图标名同一基线。
+- **显示时**：`body.show-wname` / `body.show-gname` 生效，`.panel` 高度为 `calc(100% - var(--name-h))`，`.w-label` / `.g-label` 绝对定位在 `bottom:0`、高 `var(--name-h)`、`text-align:center`；`.widget-resize` 同步上移。
+- **关闭时**：控制台「站点与样式 → 名称显示」取消勾选，两行 `.panel` 高度回到 100%，框体自然变大（图标格也跟着变大），标签行 `opacity:0` 不占位。
+- 对应配置：`style.showWidgetName` / `style.showGroupName`（默认 `true`），小组件实例名存 `widgets[].name`（40 字上限，控制台「小组件」页填写）。
+
+## 预设图标（v0.9 可改可加）
+
+- `BUILTIN_PRESETS`（29 个内置图标）是**只读基准**，运行时用的是可变数组 `PRESET_ICONS`，持久化在 `config.presets`（空数组 = 用内置）。
+- 标签编辑区点图标预览 → 弹层「选择预设图标（可自行增删改）」：每格右上角 hover 出 **✎ 修改** 与 **✕ 删除**；顶部有 **「＋ 新增预设」**、**「恢复内置」**、关闭。
+- 编辑态可改名称与图标地址，**支持本地上传**（走 `/api/upload` 转成 `/uploads/...`），保存后立即写库并重绘；`migrateConfig()` 会把 `javascript:` 之类的非法 scheme 过滤掉，最多保留 200 条。
+
+## Excel 导入 / 导出（v0.9）
+
+零依赖实现：`xlsx.js` 自己写 zip（store 模式 + CRC32）与 OOXML，读写都不用装库。
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/tabs/export.xlsx?scope=mine\|guest` | 导出当前作用域全部分页面的标签，五列「分页 / 分组 / 名称 / 网址 / 图标」，首行冻结 + 表头加粗，文件名 `onlytab-icons-YYYYMMDD.xlsx` |
+| `GET /api/tabs/template.xlsx` | 模板：`图标` 表（表头 + 2 行示例）+ `填写说明` 表（7 条规则） |
+| `POST /api/tabs/import` | 传 `{ scope, file }`（base64）→ 解析成 `{ ok, total, tabs:[{ page, group, name, url, icon }] }`，跳过表头、过滤空行与非法图标、上限 600 行 |
+
+控制台「标签」页底部是 **导出全部图标 / 导入 Excel / 下载模板** 三个按钮。导入是**按分页名整页替换**：分页不存在就新建，分组名不存在就自动建组，最后重建 `order` 再整体保存。导出的表可以直接在 Excel / WPS 里改完再导回来。
+
+## 宣传页与广告素材（v0.9）
+
+- `/ad`（`public/ad.html`）是独立的深色落地页：吸顶导航、Hero（浏览器窗口 mock）、六张特性卡、三步部署（附 compose 片段）、广告素材区、结尾 CTA。**页脚版权 / 备案号由 JS 从 `/api/config` 读取** `site.copyright / icp / police / policeIcon`，与首页完全一致。
+- `public/ad/` 下四张可直接取用的广告图，页面里点图看原图、点「下载」存本地：
+
+| 文件 | 比例 | 尺寸 |
+| --- | --- | --- |
+| `public/ad/1x1.png` | 1 : 1 | 1080×1080 |
+| `public/ad/4x3.png` | 4 : 3 | 1200×900 |
+| `public/ad/16x9.png` | 16 : 9 | 1920×1080 |
+| `public/ad/6x1.png` | 6 : 1 | 1800×300 |
+
+- 生成脚本保留在 `tools/mkad.py`（Pillow + numpy 逐像素画渐变、点阵、圆角图标与文字，2× 超采样后缩到目标尺寸）。改文案或配色后 `python tools/mkad.py` 即可重出四张图，**这个脚本不参与运行时，也不在镜像里**。
+
 ## 关于备案（ICP / 网安）
 
 本站为纯静态展示 + 轻量配置接口，内容合规、结构简单，适合作为已备案域名下的子站或独立站点部署。
@@ -279,7 +321,7 @@ v0.2 修复了「时间字体太细」：`.date` 不再写死 `font-weight: 400`
 - **加入 / 移出**：拖动图标到已有分组卡片上即加入；控制台「标签」每项的「所属分组」下拉可随时移动；控制台「分组」卡片可改名、设宽高或「解散」。
 - **卡片大小**：`span`（宽，1–12 列，默认 3）与 `rowSpan`（高，1–6 行，默认 2），与小组件共用同一套缩放控件（编辑态拖右下角手柄，或控制台下拉）。服务端 `/api/groups` 会把越界值夹紧。
 - **外部排版 `groupLayout(g, m)`**：先用 `boardMetrics()` 量出真实列宽/格高，推出大图标列数 `cols` 与尺寸 `size`；成员数 ≤ 容量时全部画成大图标；超出时**把最后一格（或最后 k 列）让给小图标堆**，其余仍是大图标。小图标尺寸 `mini ≈ size * 0.44`，每格可放 `per × per` 个，溢出数用 `+N` 表示。小图标堆用 `grid-column: span k` 并入大图标同一张网格，所以不会单独占一整行。
-- **点击行为**：`.g-app`（大图标）是原生 `<a>`，直接跳转；`.g-small`（小图标堆）与卡片其余区域点击后**打开全屏浮层**（`#groupOverlay`，`backdrop-filter: blur(16px)`），浮层里 `auto-fill minmax(84px,1fr)` 平铺全部成员并提供**「一键打开全部」**——该按钮只在这个全屏浮层里存在。
+- **点击行为**：`.g-app`（大图标）是原生 `<a>`，直接跳转；`.g-small`（小图标堆）与卡片其余区域点击后**打开全屏浮层**（`#groupOverlay`，`backdrop-filter: blur(16px)`），平铺全部成员并提供**「一键打开全部」**——该按钮只在这个全屏浮层里存在。**v0.9 起分组名移到页面上方正中间放大显示**（`#goName` 移出面板，`clamp(24px,3.4vw,40px)` + 「N 个」计数），面板 `width:auto` 并按成员数算列数（≤6 个单行、≤12 个两行、≤24 个三行，最多 8 列），4 个图标不会再摊成一条长空板。
 - **排序**：分组本身在顶层网格占一个位置（`g:<id>`），组内标签**不再出现在顶层 order 里**，服务端 `topLevelValid()` 与前端 `validIds()` / `topLevelIds()` 双向对齐；控制台入组、解散、加载配置时都会重建顶层顺序，避免排序校验失败。
 
 ### 分页面（v0.6 / v0.7 / v0.8）
@@ -345,7 +387,7 @@ v0.3 起，小组件占位列数由各自 `span` 决定（手机端自动钳制�
 
 - `none`：无特效；
 - `blur`：整图毛玻璃——用全屏 `backdrop-filter` 虚化背景；
-- `rain`：雨天水玻璃——背景虚化 + 雨痕水膜纹理（重复渐变 + 缓慢流动动画）。
+- `rain`：雨天水玻璃——**v0.9 重做为 iOS 水滴**：按强度生成 30+ 颗水珠（手机端更少），每颗是 radial-gradient 球体 + 高光点 + 底部反光弧，内部 `backdrop-filter: blur(1.6px) saturate(1.5) brightness(1.08)` 把背景真正「折射」进来；约 1/8 的大水珠带 `.slide` 缓慢滑落（`rfSlide` + `--dx` 横向漂移），其余静止微晃，不再有旧版的竖向雨痕条纹。
 
 强度用**滑条 + 数值框**设置（0–20），写入 `--bg-fx-blur` / `--bg-fx-rain`，只作用于背景图层，不影响前景小组件。
 
@@ -383,9 +425,9 @@ docker run -d --name onlytab -p 3000:3000 --restart unless-stopped \
 
 ```bash
 cd /volume3/docker/build/onlytab
-docker build -t onlytab:0.8 -t onlytab:latest .
+docker build -t onlytab:0.9 -t onlytab:latest .
 docker run -d --name onlytab -p 19321:3000 --restart unless-stopped \
-  -v /volume3/docker/build/onlytab/data:/app/data onlytab:0.8
+  -v /volume3/docker/build/onlytab/data:/app/data onlytab:0.9
 # 浏览器访问 http://<绿联IP>:19321/
 ```
 
@@ -399,7 +441,7 @@ docker run -d --name onlytab -p 19321:3000 --restart unless-stopped \
 ```yaml
 services:
   onlytab:
-    image: fromeverywhere/onlytab:0.8
+    image: fromeverywhere/onlytab:0.9
     container_name: onlytab
     ports: ["3000:3000"]
     environment: [PORT=3000]
@@ -428,7 +470,10 @@ OnlyTab/
 │   └── OnlyTab/
 │       └── docker-compose.yml  # 宝塔云端（镜像 + 绝对路径数据卷）
 ├── package.json
-├── server.js            # 纯 Node 零依赖后端（配置/会话/鉴权/天气代理+落盘缓存/排序/分组/组件）
+├── server.js            # 纯 Node 零依赖后端（配置/会话/鉴权/天气代理+落盘缓存/排序/分组/组件/Excel 导入导出）
+├── xlsx.js              # v0.9 零依赖 xlsx：自己写 zip（store+CRC32）与 OOXML，读也自己解析
+├── tools/
+│   └── mkad.py          # v0.9 广告图生成脚本（Pillow，仅开发期用，不进镜像）
 ├── public/
 │   ├── index.html       # 首页（分页栏 + 引擎下拉 + 混排 board + 滚动容器 + 分组全屏浮层 + 头像入口）
 │   ├── home.js          # 首页逻辑（个人页/访客页/滚轮翻页/时钟/引擎图标/天气缓存/日历/混排拖动/组件缩放/分组/自定义CSS/背景特效/边缘呼出）
@@ -436,9 +481,11 @@ OnlyTab/
 │   ├── pageicons.js     # v0.7 29 个分页面纯线条图标（内联 SVG）与渲染助手
 │   ├── admin.html       # 控制台（8 个子页面 + 顶部账号栏 + 居中提示 + 分页面作用域切换）
 │   ├── admin.js         # 控制台逻辑（角色权限/访客公开页/用户与审批/头像/分页面图标/组件独立样式/分组管理/导出导入/全局默认/未保存提醒）
+│   ├── ad.html          # v0.9 宣传落地页 /ad（页脚版权读站点配置）
+│   ├── ad/              # v0.9 广告素材：1x1 / 4x3 / 16x9 / 6x1 四张 PNG
 │   ├── favicon.svg      # v0.5 站点图标（v0.8 登录页 logo 也用它）
 │   ├── lunar.js         # 农历计算（纯计算）
-│   ├── style.css        # 样式（分页栏 / 网格行列跨度 / 拖动反馈 / 容器查询 / 分组 / 毛玻璃 / 背景特效 / 手机端）
+│   ├── style.css        # 样式（分页栏 / 网格行列跨度 / 拖动反馈 / 容器查询 / 分组 / 毛玻璃 / iOS 水珠背景 / 手机端）
 │   └── icons/           # 63 个本地预设图标 PNG + 3 个引擎图标 SVG + ghs.png（公安部备案官方图标）
 └── data/                # 运行时生成（config.json + global-default.json + sessions.json + 上传 + 天气缓存），建议卷挂载
 ```

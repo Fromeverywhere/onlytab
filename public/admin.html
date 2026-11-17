@@ -219,7 +219,22 @@
     .iconpick .cell:hover { border-color:#3b82f6; }
     .iconpick .cell img { width:40px;height:40px;object-fit:contain; }
     .iconpick .cell .n { font-size:11px; color:#334e68; margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .iconpick .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+    .iconpick .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px; flex-wrap:wrap; }
+    /* v0.9：预设图标可增删改 */
+    .ip-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .ipedit { background:#f4f9ff; border:1px solid #dbe7f5; border-radius:10px; padding:10px 12px; margin:6px 0 10px; }
+    .ipedit .row { gap:8px; }
+    .ipedit label { margin:0 0 4px; }
+    .ip-btns { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+    .iconpick .cell { position:relative; }
+    .iconpick .cell .cel-x, .iconpick .cell .cel-e {
+      position:absolute; top:2px; width:18px; height:18px; border-radius:50%; border:none;
+      font-size:11px; line-height:1; cursor:pointer; display:none; align-items:center; justify-content:center;
+      color:#fff; padding:0;
+    }
+    .iconpick .cell .cel-e { right:2px; background:#3b82f6; }
+    .iconpick .cell .cel-x { right:22px; background:#ef4444; }
+    .iconpick .cell:hover .cel-x, .iconpick .cell:hover .cel-e { display:inline-flex; }
     .hidden { display: none !important; }
     /* 管理页自身的窄屏适配 */
     @media (max-width: 640px) {
@@ -317,6 +332,20 @@
             <label>显示读秒</label>
             <select id="styleSeconds"><option value="1">显示（时:分:秒）</option><option value="0">不显示（时:分）</option></select>
           </div>
+        </div>
+        <!-- v0.9：小组件 / 分组名称显示开关 -->
+        <div style="margin-top:8px; border-top:1px dashed #cdd9e8; padding-top:12px;">
+          <label style="font-weight:600; color:#243b5e; margin-top:0;">名称显示（小组件 / 分组）</label>
+          <div class="desc" style="margin:4px 0 8px;">名字画在卡片<b>框外底部</b>，与图标最下沿对齐；关闭后卡片会占满整格（更高）。</div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;margin:0 0 8px;">
+            <input type="checkbox" id="styleShowWidgetName" style="width:auto;" checked />
+            显示小组件名称（天气 / 日历 / 图片 …）
+          </label>
+          <br />
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;margin:0;">
+            <input type="checkbox" id="styleShowGroupName" style="width:auto;" checked />
+            显示分组名称
+          </label>
         </div>
 
         <div style="margin-top:6px; border-top:1px dashed #cdd9e8; padding-top:12px;">
@@ -449,14 +478,14 @@
         <!-- v0.4：背景整图特效（与小组件毛玻璃独立），仍在「模式详细设置」卡片内 -->
         <div style="margin-top:16px; border-top:1px dashed #cdd9e8; padding-top:14px;">
           <h2><span class="dot"></span>背景整图特效（v0.4）</h2>
-          <div class="desc">作用于整张背景图，不影响小组件面板。毛玻璃=整体虚化背景；雨天水玻璃=背景虚化 + 雨痕水膜。拖动条设置强度。</div>
+          <div class="desc">作用于整张背景图，不影响小组件面板。毛玻璃=整体虚化背景；雨天水珠=背景轻微虚化 + iOS 风格水珠挂在玻璃上（少量缓慢滑落）。感应用的强度设置。</div>
           <div class="row">
             <div style="flex:1 1 100%;">
               <label>特效模式</label>
               <select id="bgFxMode">
                 <option value="none">无特效</option>
                 <option value="blur">整图毛玻璃（背景虚化）</option>
-                <option value="rain">雨天水玻璃（雨痕 + 虚化）</option>
+                <option value="rain">雨天水珠（iOS 水珠质感）</option>
               </select>
             </div>
           </div>
@@ -618,6 +647,22 @@
           <button class="btn ghost sm" type="button" id="syncOrderBtn">同步本机排序到服务器</button>
         </div>
         <div class="hint" style="font-size:12px; margin-top:8px;">标签顺序以首页拖动结果为准；此处 ↑/↓ 仍可调整列表顺序。每个标签可指定所属分组。</div>
+
+        <!-- v0.9：Excel 一键导出 / 导入（图标清单） -->
+        <div style="margin-top:14px; border-top:1px dashed #cdd9e8; padding-top:12px;">
+          <label style="font-weight:600; color:#243b5e; margin-top:0;">Excel 导入 / 导出</label>
+          <div class="desc" style="margin:4px 0 8px;">
+            一张表带走全部图标：<b>分页 / 分组 / 名称 / 网址 / 图标</b> 五列。导出的表可以直接在 Excel / WPS 里改，改完再导入回来；
+            导入按「分页名称」整页替换该页标签，会自动建分组，分页不存在则新建。
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn ghost sm" type="button" id="xlsxExportBtn">⬇ 导出全部图标（.xlsx）</button>
+            <button class="btn ghost sm" type="button" id="xlsxImportBtn">⬆ 导入 Excel</button>
+            <button class="btn ghost sm" type="button" id="xlsxTplBtn">⬇ 下载模板</button>
+          </div>
+          <input type="file" id="xlsxFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" />
+          <div class="status" id="xlsxStatus" style="font-size:12px; margin-top:6px;"></div>
+        </div>
       </div>
 
       <!-- v0.5：分组管理 -->
@@ -731,10 +776,30 @@
     </div>
   </div>
 
-  <!-- 预设图标选择弹层 -->
+  <!-- 预设图标选择弹层（v0.9：支持新增 / 修改 / 删除预设） -->
   <div class="iconpick" id="iconPick">
     <div class="box">
-      <div class="topbar"><b>选择预设图标（本地内置 · /icons）</b><span class="pickbtn" id="iconPickClose">关闭 ✕</span></div>
+      <div class="topbar">
+        <b>选择预设图标（可自行增删改）</b>
+        <div class="ip-tools">
+          <button class="btn ghost sm" type="button" id="ipAddBtn">＋ 新增预设</button>
+          <button class="btn ghost sm" type="button" id="ipRestoreBtn">恢复内置</button>
+          <span class="pickbtn" id="iconPickClose">关闭 ✕</span>
+        </div>
+      </div>
+      <div class="ipedit hidden" id="ipEdit">
+        <div class="row">
+          <div><label>名称</label><input type="text" id="ipName" maxlength="30" placeholder="例如 我的 NAS" /></div>
+          <div><label>图标地址（图片 URL 或站内路径）</label><input type="text" id="ipUrl" placeholder="https://... 或 /icons/xxx.png" /></div>
+        </div>
+        <div class="ip-btns">
+          <button class="btn ghost sm" type="button" id="ipUploadBtn">⬆ 上传图片</button>
+          <button class="btn sm" type="button" id="ipSaveBtn">保存</button>
+          <button class="btn ghost sm" type="button" id="ipCancelBtn">取消</button>
+          <span class="hint" id="ipHint" style="font-size:12px;"></span>
+        </div>
+        <input type="file" id="ipFile" accept="image/*" class="hidden" />
+      </div>
       <div class="grid" id="iconPickGrid"></div>
     </div>
   </div>

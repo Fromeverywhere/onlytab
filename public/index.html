@@ -76,11 +76,11 @@
   <!-- 底部 -->
   <div class="footer" id="footer"></div>
 
-  <!-- v0.6：分组全屏展示层 -->
+  <!-- v0.6：分组全屏展示层；v0.9：分组名移到页面上方正中间放大显示 -->
   <div class="group-overlay" id="groupOverlay" aria-hidden="true">
+    <div class="go-title" id="goName"></div>
     <div class="go-panel glass" role="dialog" aria-modal="true" aria-labelledby="goName">
       <div class="go-head">
-        <span class="go-name" id="goName"></span>
         <div class="go-tools">
           <button class="go-open-all" id="goOpenAll" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5"/></svg>

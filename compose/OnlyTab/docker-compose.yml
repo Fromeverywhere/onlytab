@@ -1,7 +1,7 @@
 services:
   onlytab:
-    # 云端轻量服务器用已发布的镜像（v0.8），无需在服务器构建源码
-    image: fromeverywhere/onlytab:0.8
+    # 云端轻量服务器用已发布的镜像（v0.9），无需在服务器构建源码
+    image: fromeverywhere/onlytab:0.9
     container_name: onlytab
     ports:
       - "3000:3000"

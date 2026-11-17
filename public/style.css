@@ -21,6 +21,8 @@
   --spread: 3;
   --cell-h: 96px;          /* 一个图标格的高度（含名称），小组件高度 = rowSpan * cell-h */
   --cell-h-m: 84px;        /* 手机端图标格高度 */
+  /* v0.9：小组件 / 分组名称行高（名称画在框外底部，框体相应缩短，图标下沿与文字对齐） */
+  --name-h: 22px;
   --bg-fx-blur: 0px;       /* v0.4 整张背景的毛玻璃模糊 */
   --bg-fx-rain: 0;         /* v0.4 雨天水玻璃强度 0~20 */
   /* 手机端独立可调（由管理页「站点与样式」写入） */
@@ -74,28 +76,58 @@ a { color: inherit; text-decoration: none; }
   opacity: 0; transition: opacity .35s ease;
 }
 .bg-fx.on { opacity: 1; }
+/* v0.9：雨天水玻璃 → iOS 水珠质感（静态水珠 + 少量缓慢滑落的水滴） */
 .rain-fx {
   position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0;
-  transition: opacity .35s ease; overflow: hidden;
-  /* 雨天水玻璃：背景轻微模糊 + 高光渐变模拟水膜 */
-  backdrop-filter: blur(calc(var(--bg-fx-rain, 0) * 0.35px)) saturate(1.15);
-  -webkit-backdrop-filter: blur(calc(var(--bg-fx-rain, 0) * 0.35px)) saturate(1.15);
+  transition: opacity .5s ease; overflow: hidden;
+  backdrop-filter: blur(calc(var(--bg-fx-rain, 0) * 0.22px)) saturate(1.08);
+  -webkit-backdrop-filter: blur(calc(var(--bg-fx-rain, 0) * 0.22px)) saturate(1.08);
 }
 .rain-fx.on { opacity: 1; }
-/* 水珠/水流纹理：用重复渐变模拟玻璃上的雨痕，密度由 --bg-fx-rain 控制 */
-.rain-fx::before {
-  content: ''; position: absolute; inset: -10%;
-  background-image:
-    repeating-linear-gradient(105deg, rgba(255,255,255,0.00) 0px, rgba(255,255,255,0.00) calc(60px - var(--bg-fx-rain, 8) * 2px), rgba(255,255,255,0.10) calc(62px - var(--bg-fx-rain, 8) * 2px), rgba(255,255,255,0.00) calc(66px - var(--bg-fx-rain, 8) * 2px)),
-    repeating-linear-gradient(98deg, rgba(200,225,255,0.00) 0px, rgba(200,225,255,0.00) 40px, rgba(200,225,255,0.08) 41px, rgba(200,225,255,0.00) 44px);
-  animation: rainflow 7s linear infinite;
+/* 水珠本体：中心通透、边缘高光 + 内阴影，模拟玻璃上水珠的折射 */
+.rf-drop {
+  position: absolute;
+  border-radius: 50% 50% 48% 48% / 46% 46% 54% 54%;
+  background:
+    radial-gradient(circle at 34% 26%,
+      rgba(255,255,255,.78) 0%,
+      rgba(255,255,255,.30) 22%,
+      rgba(255,255,255,.05) 50%,
+      rgba(255,255,255,.14) 74%,
+      rgba(255,255,255,.46) 100%);
+  box-shadow:
+    inset 0 -2px 4px rgba(255,255,255,.55),
+    inset 0 2px 6px rgba(0,0,0,.12),
+    0 2px 6px rgba(0,0,0,.14),
+    0 0 0 .5px rgba(255,255,255,.32);
+  backdrop-filter: blur(1.6px) saturate(1.5) brightness(1.08);
+  -webkit-backdrop-filter: blur(1.6px) saturate(1.5) brightness(1.08);
+  will-change: transform;
 }
-.rain-fx::after {
-  content: ''; position: absolute; inset: 0;
-  background: radial-gradient(120% 80% at 20% 0%, rgba(190,220,255,0.18), transparent 55%),
-              radial-gradient(100% 70% at 85% 100%, rgba(160,200,255,0.14), transparent 50%);
+/* 高光点：左上的那一点亮 */
+.rf-drop::after {
+  content: ''; position: absolute; left: 24%; top: 18%;
+  width: 28%; height: 24%; border-radius: 50%;
+  background: rgba(255,255,255,.95);
+  filter: blur(.3px);
 }
-@keyframes rainflow { from { transform: translateY(-8%); } to { transform: translateY(8%); } }
+/* 底部反光弧：让水珠看起来是凸的 */
+.rf-drop::before {
+  content: ''; position: absolute; left: 16%; right: 16%; bottom: 6%; height: 24%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 100%, rgba(255,255,255,.6), rgba(255,255,255,0) 72%);
+}
+/* 缓慢滑落的水滴：拉长 + 上方带一点水膜拖尾 */
+.rf-drop.slide {
+  animation: rfSlide var(--dur, 16s) linear var(--delay, 0s) infinite;
+  filter: drop-shadow(0 -7px 5px rgba(255,255,255,.28));
+}
+@keyframes rfSlide {
+  0%   { transform: translate3d(0, -60px, 0) scaleY(.9); opacity: 0; }
+  7%   { opacity: 1; }
+  78%  { opacity: 1; }
+  100% { transform: translate3d(var(--dx, 8px), 102vh, 0) scaleY(1.08); opacity: 0; }
+}
 
 /* ---------- 顶部：时钟 + 搜索 ---------- */
 .top {
@@ -349,6 +381,39 @@ body.editing .wimg-link, body.editing .wimg-link * { cursor: grab !important; }
 .board-item.widget .panel { height: 100%; display: flex; flex-direction: column; }
 .board-item .panel { width: 100%; min-width: 0; padding: 18px 20px; }
 
+/* v0.9：小组件 / 分组名称 —— 画在框外底部，与图标下沿对齐；
+   关闭显示时框体自动变高（占满整格） */
+.w-label, .g-label {
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--name-h, 22px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 6px;
+  font-size: 12px; font-weight: var(--tab-weight, 400); line-height: 1;
+  color: var(--tab-color, #ffffff);
+  text-shadow: 0 1px 6px rgba(0,0,0,.45);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; pointer-events: none;
+  transition: opacity .18s ease;
+}
+.w-label {
+  top: auto; bottom: 0; height: var(--name-h, 22px);
+  background: none; border: none; z-index: 4;
+  text-align: center;
+}
+body.show-wname .board-item.widget > .panel,
+body.show-gname .board-item.group > .panel { height: calc(100% - var(--name-h, 22px)); }
+body.show-wname .board-item.widget > .w-label,
+body.show-gname .board-item.group > .g-label { opacity: 1; }
+/* 名称显示时，缩放控件上移，避免压住文字 */
+body.show-wname .board-item.widget .widget-resize,
+body.show-gname .board-item.group .widget-resize { bottom: calc(var(--name-h, 22px) + 4px); }
+/* 编辑模式下名称可点，双击改名（分组） */
+body.editing .g-label { pointer-events: auto; cursor: text; }
+body.editing .g-label[contenteditable="true"] {
+  opacity: 1; pointer-events: auto;
+  outline: 1px dashed rgba(255,255,255,.8); outline-offset: 1px; border-radius: 6px;
+  background: rgba(0,0,0,.42);
+}
+
 /* v0.5：小组件面板作为尺寸容器，内容按面板大小自适应（cqw/cqh）；每个实例可独立设置样式 */
 .board-item.widget > .panel {
   container-type: size; container-name: wpanel;
@@ -403,24 +468,74 @@ body.editing .board-item.widget:hover .widget-resize { opacity: 1; }
 .widget-resize .rz-v { flex-direction: column; gap: 0; }
 .widget-resize .rz-grip-v { cursor: ns-resize; writing-mode: vertical-rl; letter-spacing: -2px; font-size: 10px; }
 
-/* 拖动反馈：只在拖动过程中出现，平时标签周围没有任何框 */
-.board-item.dragging { opacity: 0.35; }
-.board-item.drag-ready { outline: 2px dashed rgba(255,255,255,0.55); outline-offset: 2px; border-radius: 12px; }
+/* ---------- v0.9 拖动反馈（重做）：抬起 → 跟手幽灵 → 落位回弹 ---------- */
+/* 被拖的原件：留一个淡淡的「空位」，不再是半透明的重影 */
+.board-item.dragging {
+  opacity: .22;
+  filter: saturate(.6) brightness(1.05);
+  transform: scale(.94);
+  transition: opacity .18s ease, transform .18s ease, filter .18s ease;
+}
+.board-item.drag-ready {
+  transform: scale(1.04);
+  transition: transform .16s cubic-bezier(.2,.9,.3,1.1);
+}
+/* 跟手的幽灵：显示真实内容、带投影与轻微倾斜，手感更「抓起来」 */
+.drag-ghost {
+  position: fixed; left: 0; top: 0; z-index: 300;
+  pointer-events: none; margin: 0;
+  border-radius: 14px; overflow: hidden;
+  opacity: .96;
+  box-shadow: 0 18px 44px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.28);
+  transform-origin: 50% 50%;
+  will-change: transform;
+  transition: box-shadow .2s ease;
+}
+.drag-ghost .panel { backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  background: rgba(24,40,68,.82) !important; }
+.drag-ghost.tab-ghost { border-radius: 0; box-shadow: none; overflow: visible; }
+.drag-ghost.tab-ghost .icon { box-shadow: 0 14px 30px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.3); }
+/* 落位提示线：更圆润、带光晕 */
 .board-item.drop-before::before,
 .board-item.drop-after::after {
-  content: ''; position: absolute; top: 0; bottom: 0; width: 4px;
-  border-radius: 2px; z-index: 3;
-  background: rgba(255,255,255,0.9); box-shadow: 0 0 10px rgba(255,255,255,0.7);
+  content: ''; position: absolute; top: 4px; bottom: 4px; width: 3px;
+  border-radius: 99px; z-index: 6;
+  background: linear-gradient(180deg, rgba(255,255,255,.55), #fff 30%, #fff 70%, rgba(255,255,255,.55));
+  box-shadow: 0 0 12px rgba(255,255,255,.85), 0 0 26px rgba(34,211,238,.55);
+  animation: dropLine .9s ease-in-out infinite alternate;
 }
-.board-item.drop-before::before { left: -3px; }
-.board-item.drop-after::after { right: -3px; }
-/* v0.5：两个图标拖到重叠 -> 提示将要合并为分组 */
-.board-item.drop-overlap {
-  outline: 2px dashed rgba(255,255,255,0.9); outline-offset: -3px; border-radius: 14px;
-  box-shadow: 0 0 0 5px rgba(59,130,246,0.35), 0 0 24px rgba(34,211,238,0.45);
+.board-item.drop-before::before { left: -6px; }
+.board-item.drop-after::after { right: -6px; }
+@keyframes dropLine { from { opacity: .55; } to { opacity: 1; } }
+/* 悬停目标：柔和的放大 + 光晕，表示「会插到这里」 */
+.board-item.drop-hot { transform: scale(1.03); z-index: 2; }
+.board-item.drop-hot .icon, .board-item.drop-hot > .panel {
+  box-shadow: 0 0 0 2px rgba(255,255,255,.55), 0 0 26px rgba(59,130,246,.6);
+  transition: box-shadow .16s ease, transform .16s ease;
 }
+/* 两个图标重叠 / 拖进分组：明确提示会合并 */
+.board-item.drop-overlap .icon, .board-item.drop-overlap > .panel {
+  box-shadow: 0 0 0 3px rgba(34,211,238,.9), 0 0 34px rgba(34,211,238,.6);
+}
+.board-item.drop-overlap .icon { transform: scale(1.12); }
+.board-item.drop-into > .panel {
+  outline: 2px dashed rgba(255,255,255,.85); outline-offset: 3px;
+  box-shadow: 0 0 0 4px rgba(34,211,238,.35), 0 0 30px rgba(34,211,238,.45);
+}
+/* 拖动中全局隐藏文本选中 */
 body.dragging-active { cursor: grabbing; }
-body.dragging-active * { cursor: grabbing !important; }
+body.dragging-active * { cursor: grabbing !important; user-select: none !important; }
+body.dragging-active .board-item.dragging { transform: scale(.9); }
+/* v0.9：拖动分组内的小图标时，只有它自己变淡 */
+.g-app.member-dragging { opacity: .22; transform: scale(.9); transition: opacity .18s ease, transform .18s ease; }
+.g-app.member-hot { box-shadow: 0 0 0 2px rgba(255,255,255,.5); border-radius: 14px; }
+/* 落位后的回弹 */
+.board-item.just-moved { animation: dropPop .36s cubic-bezier(.2,.9,.3,1.15); }
+@keyframes dropPop {
+  0% { transform: scale(1.06); }
+  55% { transform: scale(.985); }
+  100% { transform: none; }
+}
 
 /* 标签：容器本身没有任何背景/描边/焦点框，只有图标与名称是可点链接 */
 .board-item.tab {
@@ -533,33 +648,33 @@ body.dragging-active * { cursor: grabbing !important; }
   font-size: 10px; font-weight: 700; color: #fff; }
 .g-mini img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .g-mini.g-more { background: rgba(255,255,255,0.3); font-size: 9px; letter-spacing: -.3px; }
-/* 分组名：平时隐藏，悬停/编辑模式显示 */
-.g-label {
-  position: absolute; left: 8px; top: 6px; z-index: 3;
-  max-width: calc(100% - 16px);
-  padding: 2px 7px; border-radius: 7px;
-  background: rgba(0,0,0,0.38); color: #fff; font-size: 10.5px; font-weight: 600;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  opacity: 0; transition: opacity .18s; pointer-events: none;
-}
-.board-item.group:hover .g-label { opacity: 1; }
-body.editing .g-label { opacity: 1; }
-body.editing .g-label[contenteditable="true"] { opacity: 1; pointer-events: auto; outline: 1px dashed rgba(255,255,255,.75); }
 .board-item.group.drop-into { outline: 2px dashed rgba(255,255,255,0.75); outline-offset: 2px; border-radius: 14px; }
 
-/* ---------- v0.6 分组全屏展示层 ---------- */
+/* ---------- v0.6 分组全屏展示层（v0.9：分组名放大在页面上方正中间） ---------- */
 .group-overlay {
   position: fixed; inset: 0; z-index: 200;
-  display: flex; align-items: center; justify-content: center;
-  padding: 4vh 4vw;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  padding: 6vh 4vw 4vh;
   background: rgba(8, 16, 30, 0.46);
   backdrop-filter: blur(16px) saturate(1.15);
   -webkit-backdrop-filter: blur(16px) saturate(1.15);
   opacity: 0; pointer-events: none; transition: opacity .2s;
 }
 .group-overlay.show { opacity: 1; pointer-events: auto; }
+/* 放大后的分组名：页面上方正中间 */
+.go-title {
+  flex: 0 0 auto;
+  max-width: 92vw; margin-bottom: 18px;
+  font-size: clamp(24px, 3.4vw, 40px); font-weight: 700; letter-spacing: 1px;
+  text-align: center; color: #fff;
+  text-shadow: 0 3px 24px rgba(0,0,0,.5);
+  transform: translateY(-8px) scale(.96); opacity: 0;
+  transition: transform .26s cubic-bezier(.2,.8,.25,1), opacity .24s ease;
+}
+.go-title .go-count { font-size: .45em; font-weight: 500; opacity: .7; margin-left: 10px; letter-spacing: 0; }
+.group-overlay.show .go-title { transform: none; opacity: 1; }
 .go-panel {
-  width: min(1000px, 100%); max-height: 100%; overflow-y: auto;
+  width: auto; max-width: min(1000px, 100%); max-height: 100%; overflow-y: auto;
   padding: 20px 24px 28px; border-radius: 26px;
   background: rgba(22, 36, 62, 0.58);
   border: 1px solid rgba(255,255,255,0.24);
@@ -568,9 +683,7 @@ body.editing .g-label[contenteditable="true"] { opacity: 1; pointer-events: auto
   scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.3) transparent;
 }
 .group-overlay.show .go-panel { transform: scale(1); }
-.go-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-.go-name { font-size: 17px; font-weight: 600; letter-spacing: .3px; min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.go-head { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: 18px; }
 .go-tools { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; }
 .go-open-all {
   display: inline-flex; align-items: center; gap: 6px;
@@ -589,7 +702,7 @@ body.editing .g-label[contenteditable="true"] { opacity: 1; pointer-events: auto
   transition: background .16s;
 }
 .go-close:hover { background: rgba(239,68,68,0.8); }
-.go-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 18px 12px; }
+.go-grid { display: grid; grid-template-columns: repeat(var(--go-cols, 6), minmax(84px, 1fr)); gap: 18px 12px; }
 .go-app { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; text-decoration: none; }
 .go-ico {
   width: 100%; max-width: 76px; aspect-ratio: 1 / 1; border-radius: 24%;
@@ -697,6 +810,13 @@ body.editing .g-label[contenteditable="true"] { opacity: 1; pointer-events: auto
     font-size: calc(var(--micon, 38px) * 0.44);
   }
   .board-item.tab .name { font-size: var(--mtab-font, 12px); }
+
+  /* v0.9：手机端名称行高单独一套（与手机图标格对齐） */
+  .w-label, .g-label { height: var(--name-h-m, 20px); font-size: 11.5px; }
+  body.show-wname .board-item.widget > .panel,
+  body.show-gname .board-item.group > .panel { height: calc(100% - var(--name-h-m, 20px)); }
+  body.show-wname .board-item.widget .widget-resize,
+  body.show-gname .board-item.group .widget-resize { bottom: calc(var(--name-h-m, 20px) + 3px); }
 
   .footer { padding: 14px 12px 76px; font-size: 11.5px; line-height: 1.8; }
 }

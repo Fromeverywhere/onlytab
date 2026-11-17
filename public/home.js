@@ -343,9 +343,15 @@ function applyStyle(cfg) {
   v['--spread'] = spread;
   // 一个图标格高度：图标 + 名称 + 留白，随图标大小与分散度微调；小组件跨行据此对齐
   var iconH = parseInt(s.iconSize, 10) || 46;
-  v['--cell-h'] = Math.round(iconH + 34 + spread * 2) + 'px';
+  var cellH = Math.round(iconH + 34 + spread * 2);
+  v['--cell-h'] = cellH + 'px';
   var miconH = parseInt(s.mobileIconSize, 10) || 38;
-  v['--cell-h-m'] = Math.round(miconH + 30 + spread * 2) + 'px';
+  var cellHM = Math.round(miconH + 30 + spread * 2);
+  v['--cell-h-m'] = cellHM + 'px';
+  // v0.9：名称行高 = 格子高度 - 图标上留白 - 图标高度，
+  // 这样卡片框体底边正好与同一行图标的下沿齐平，框外文字与图标名对齐
+  v['--name-h'] = Math.max(20, Math.min(34, cellH - 10 - iconH)) + 'px';
+  v['--name-h-m'] = Math.max(18, Math.min(30, cellHM - 8 - miconH)) + 'px';
   // v0.4 背景整图特效
   var fx = site.bgFxMode || 'none';
   var intensity = parseInt(site.bgFxIntensity, 10); if (isNaN(intensity)) intensity = 8;
@@ -360,7 +366,63 @@ function applyStyle(cfg) {
   if (rainFx) { rainFx.classList.toggle('on', fx === 'rain'); }
   MOBILE_MAX_TABS = Math.max(0, parseInt(s.mobileMaxTabs, 10) || 0);
   SHOW_SECONDS = s.showSeconds !== false;
+  // v0.9：小组件 / 分组名称显示开关（名字画在框外底部）
+  document.body.classList.toggle('show-wname', namesShown('widget'));
+  document.body.classList.toggle('show-gname', namesShown('group'));
   applyWidgetSpans();
+  initRainFx(CONFIG);
+}
+
+// v0.9：名称行高（与 applyStyle 写入 --name-h / --name-h-m 的算法保持一致）
+function nameH() {
+  var s = (CONFIG && CONFIG.style) || {};
+  var spread = Math.max(1, Math.min(6, parseInt(s.iconSpread, 10) || 3));
+  if (window.matchMedia('(max-width: 760px)').matches) {
+    var mi = parseInt(s.mobileIconSize, 10) || 38;
+    return Math.max(18, Math.min(30, (mi + 30 + spread * 2) - 8 - mi));
+  }
+  var ic = parseInt(s.iconSize, 10) || 46;
+  return Math.max(20, Math.min(34, (ic + 34 + spread * 2) - 10 - ic));
+}
+
+// v0.9：是否显示小组件 / 分组名称（缺省显示）
+function namesShown(kind) {
+  var s = (CONFIG && CONFIG.style) || {};
+  return kind === 'group' ? s.showGroupName !== false : s.showWidgetName !== false;
+}
+
+// v0.9：雨天水珠（iOS 质感）——按强度生成静态水珠 + 少量缓慢滑落的水滴
+function initRainFx(cfg) {
+  var box = document.getElementById('rainFx');
+  if (!box) return;
+  var fx = (cfg.site && cfg.site.bgFxMode) || 'none';
+  var lv = parseInt(cfg.site && cfg.site.bgFxIntensity, 10);
+  if (isNaN(lv)) lv = 8;
+  lv = Math.max(0, Math.min(20, lv));
+  if (fx !== 'rain') { box.innerHTML = ''; return; }
+  var small = window.innerWidth <= 760;
+  // 强度越大水珠越多（0 也保留极少量，避免完全看不出效果）
+  var n = Math.round((small ? 16 : 30) + lv * (small ? 1.6 : 3.4));
+  var slides = Math.max(2, Math.round(lv / 4));
+  var html = '';
+  for (var i = 0; i < n; i++) {
+    var size = small ? (3 + Math.random() * 9) : (4 + Math.random() * 18);
+    // 少量大水珠更接近 iOS 玻璃上挂着的雨滴
+    if (Math.random() < 0.12) size *= 1.9;
+    var x = Math.random() * 100;
+    var y = Math.random() * 100;
+    html += '<span class="rf-drop" style="left:' + x.toFixed(2) + '%;top:' + y.toFixed(2) + '%;' +
+      'width:' + size.toFixed(1) + 'px;height:' + (size * (0.92 + Math.random() * 0.16)).toFixed(1) + 'px;' +
+      'opacity:' + (0.5 + Math.random() * 0.5).toFixed(2) + '"></span>';
+  }
+  for (var k = 0; k < slides; k++) {
+    var s2 = 8 + Math.random() * 14;
+    html += '<span class="rf-drop slide" style="left:' + (4 + Math.random() * 92).toFixed(2) + '%;top:0;' +
+      'width:' + s2.toFixed(1) + 'px;height:' + (s2 * 1.22).toFixed(1) + 'px;' +
+      '--dur:' + (13 + Math.random() * 12).toFixed(1) + 's;--delay:' + (-Math.random() * 18).toFixed(1) + 's;' +
+      '--dx:' + (Math.random() * 26 - 13).toFixed(1) + 'px;opacity:.9"></span>';
+  }
+  box.innerHTML = html;
 }
 
 // 每个小组件按自身 span/rowSpan 占用行列数（对齐图标网格）；手机端按手机列数钳制
@@ -464,6 +526,8 @@ function resizeControls(w) {
     '<span class="rz-hplus" title="放大一行">＋</span></div>';
 }
 
+var WIDGET_NAMES = { weather: '天气', calendar: '日历', image: '图片' };
+
 function widgetHTML(w) {
   var id = 'w:' + w.id;
   var span = parseInt(w.span, 10) || 4;
@@ -471,6 +535,9 @@ function widgetHTML(w) {
   var ctrl = resizeControls(w);
   var stAttr = widgetStyleAttr(w);
   var fx = effectClass(w);
+  // v0.9：名称画在框外底部（可在设置里整体关闭）
+  var wname = String(w.name || '').trim() || WIDGET_NAMES[w.type] || '小组件';
+  var label = '<span class="w-label" title="' + esc(wname) + '">' + esc(wname) + '</span>';
   var open = '<div class="board-item widget' + (w.type === 'image' ? ' image-widget' : '') + '" data-id="' + esc(id) +
     '" data-type="' + esc(w.type) + '" data-span="' + span + '" data-rowspan="' + rowSpan + '">' +
     '<div class="panel glass' + fx + '"' + stAttr + '>';
@@ -481,7 +548,7 @@ function widgetHTML(w) {
       '<div class="weather-temp">--°</div>' +
       '<div class="weather-desc"></div>' +
       '<div class="weather-hl"></div>' +
-      '<div class="forecast"></div></div>' + ctrl + '</div>';
+      '<div class="forecast"></div></div>' + label + ctrl + '</div>';
   }
   if (w.type === 'image') {
     var imgs = (Array.isArray(w.images) ? w.images : []).filter(function (im) { return im && String(im.url || '').trim(); });
@@ -514,7 +581,7 @@ function widgetHTML(w) {
         ? '<a class="wimg-link" href="' + esc(l) + '" target="_blank" rel="noopener noreferrer" draggable="false">' + imTag2 + '</a>'
         : '<div class="wimg-link">' + imTag2 + '</div>';
     }
-    return open + body + '</div>' + ctrl + '</div>';
+    return open + body + '</div>' + label + ctrl + '</div>';
   }
   // calendar（默认）
   return open + '<div class="calendar-head">' +
@@ -522,7 +589,7 @@ function widgetHTML(w) {
       '<span class="hint calendar-lunar"></span></div>' +
     '<div class="calendar-big"></div>' +
     '<div class="calendar-sub"></div>' +
-    '<div class="calendar-grid"></div></div>' + ctrl + '</div>';
+    '<div class="calendar-grid"></div></div>' + label + ctrl + '</div>';
 }
 
 function tabHTML(t, id) {
@@ -568,8 +635,10 @@ function groupLayout(g, m) {
   var W = span * m.colW + (span - 1) * m.gapX;
   var H = rowSpan * m.cellH + (rowSpan - 1) * m.gapY;
   var GAP = 6, PAD = 10, LABEL = 13;
+  // v0.9：分组名显示在框外时，可用高度要扣掉名称行，保证图标下沿与文字对齐
+  var NAME_H = namesShown('group') ? nameH() : 0;
   var innerW = Math.max(40, W - PAD * 2);
-  var innerH = Math.max(40, H - PAD * 2);
+  var innerH = Math.max(40, H - PAD * 2 - NAME_H);
   var base = parseInt((CONFIG.style || {}).iconSize, 10) || 46;
   var cols = clampNum(Math.floor((innerW + GAP) / (base + GAP)), 2, 6);
   var size = Math.floor((innerW - (cols - 1) * GAP) / cols);
@@ -595,8 +664,9 @@ function groupLayout(g, m) {
     small: small, smallCols: smallCols, mini: mini, per: per, sShow: sShow };
 }
 
-function groupAppHTML(t) {
-  return '<a class="g-app" href="' + esc(t.url || '#') + '" target="_blank" rel="noopener noreferrer" draggable="false" title="' +
+function groupAppHTML(t, gid) {
+  return '<a class="g-app" data-gapp="' + esc(t.id) + '" data-ingroup="' + esc(gid || '') + '" href="' + esc(t.url || '#') +
+    '" target="_blank" rel="noopener noreferrer" draggable="false" title="' +
     esc(t.name + (t.url ? '  •  ' + t.url : '')) + '">' +
     '<span class="g-ico">' + iconHTML(t.icon, t.name) + '</span>' +
     '<span class="g-name">' + esc(t.name || '') + '</span></a>';
@@ -607,7 +677,7 @@ function groupHTML(g, m) {
   var L = groupLayout(g, m);
   var bigList = mem.slice(0, L.big);
   var rest = mem.slice(L.big);
-  var bigHTML = bigList.map(groupAppHTML).join('');
+  var bigHTML = bigList.map(function (t) { return groupAppHTML(t, g.id); }).join('');
 
   var smallHTML = '';
   if (L.small > 0 && rest.length) {
@@ -627,11 +697,13 @@ function groupHTML(g, m) {
   return '<div class="board-item group" data-id="g:' + esc(g.id) + '" data-group="' + esc(g.id) +
     '" data-span="' + L.span + '" data-rowspan="' + L.rowSpan + '">' +
     '<div class="panel glass" data-gpanel="' + esc(g.id) + '">' +
-      '<span class="g-label" data-gname="' + esc(g.id) + '" title="双击可改名">' + esc(g.name) + '</span>' +
       '<div class="g-big" style="grid-template-columns:repeat(' + L.cols + ',minmax(0,1fr))">' +
         bigHTML + smallHTML +
       '</div>' +
-    '</div>' + resizeControls(null) + '</div>';
+    '</div>' +
+    // v0.9：分组名放在框外底部（双击可改名）
+    '<span class="g-label" data-gname="' + esc(g.id) + '" title="双击可改名">' + esc(g.name) + '</span>' +
+    resizeControls(null) + '</div>';
 }
 
 // 顶层顺序：分组 / 小组件 / 未分组标签（分组内的标签不占顶层位置）
@@ -711,14 +783,64 @@ function applyMobileLimit() {
   });
 }
 
-// ---------- 拖动排序（仅登录后可操作） + 大小调整 ----------
+// ---------- 拖动排序（仅编辑模式） + 大小调整 ----------
+// v0.9：拖动重做 —— 跟手幽灵 + 落位回弹；分组内图标也能拖出 / 拖进别的分组
 var _drag = null, _lpTimer = null, _suppressClick = false;
 var _resize = null;
 function itemFrom(node) { return node && node.closest ? node.closest('.board-item') : null; }
 function clearDropMarks() {
   Array.prototype.forEach.call(
-    document.querySelectorAll('.board-item.drop-before,.board-item.drop-after,.board-item.drop-overlap,.board-item.drop-into'),
-    function (el) { el.classList.remove('drop-before', 'drop-after', 'drop-overlap', 'drop-into'); });
+    document.querySelectorAll('.board-item.drop-before,.board-item.drop-after,.board-item.drop-overlap,.board-item.drop-into,.board-item.drop-hot,.g-app.member-hot'),
+    function (el) {
+      el.classList.remove('drop-before', 'drop-after', 'drop-overlap', 'drop-into', 'drop-hot', 'member-hot');
+    });
+}
+// 生成跟手的「幽灵」元素（复制真实外观，脱离布局流）
+function makeGhost(src) {
+  var r = src.getBoundingClientRect();
+  var isApp = src.classList.contains('g-app');
+  var wrap = document.createElement('div');
+  wrap.className = 'drag-ghost' + (src.classList.contains('tab') ? ' tab-ghost' : '');
+  var w = Math.max(44, r.width), h = Math.max(44, r.height);
+  wrap.style.width = w + 'px';
+  wrap.style.height = h + 'px';
+  var inner = src.cloneNode(true);
+  inner.classList.remove('dragging', 'member-dragging');
+  var ctrl = inner.querySelector('.widget-resize');
+  if (ctrl) ctrl.remove();
+  inner.style.width = '100%';
+  inner.style.height = '100%';
+  inner.style.margin = '0';
+  if (isApp) { inner.style.background = 'none'; inner.style.padding = '0'; }
+  wrap.appendChild(inner);
+  document.body.appendChild(wrap);
+  return { el: wrap, w: w, h: h };
+}
+function moveGhost(g, x, y) {
+  if (!g) return;
+  g.el.style.transform = 'translate3d(' + (x - g.w / 2) + 'px,' + (y - g.h / 2) + 'px,0) rotate(1.6deg) scale(1.03)';
+}
+function dropGhost(g) {
+  if (!g) return;
+  var el = g.el;
+  el.style.transition = 'transform .16s ease, opacity .16s ease';
+  el.style.opacity = '0';
+  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 180);
+}
+// 指针最近的可落位顶层元素（拖动到空白处也能排到末尾）
+function nearestItem(x, y) {
+  var board = document.getElementById('board');
+  if (!board) return null;
+  var best = null, bestD = Infinity;
+  Array.prototype.forEach.call(board.children, function (el) {
+    if (el.classList.contains('dragging') || el.style.display === 'none') return;
+    var r = el.getBoundingClientRect();
+    if (!r.width) return;
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var d = Math.hypot(x - cx, y - cy);
+    if (d < bestD) { bestD = d; best = el; }
+  });
+  return best;
 }
 function toast(msg) {
   var el = document.getElementById('toast');
@@ -822,6 +944,42 @@ function joinGroup(tabId, gid) {
   saveGroups({ order: order }).then(afterGroupsChanged).catch(function () { toast('分组未保存（网络错误）'); });
 }
 
+// v0.9：分组内的图标拖到外层（或拖到另一个分组）
+function findTab(tabId) {
+  return (PAGE.tabs || []).filter(function (t) { return t.id === tabId; })[0] || null;
+}
+function moveMemberToTop(tabId, targetId, after) {
+  var tab = findTab(tabId);
+  if (!tab) return;
+  tab.group = '';
+  var order = getOrder().filter(function (x) { return x !== 't:' + tabId; });
+  var pos = targetId ? order.indexOf(targetId) : -1;
+  if (pos < 0) order.push('t:' + tabId);
+  else order.splice(after ? pos + 1 : pos, 0, 't:' + tabId);
+  saveGroups({ order: order }).then(function (j) {
+    afterGroupsChanged(j);
+    if (j && j.ok) flashMoved('t:' + tabId);
+  }).catch(function () { toast('未保存（网络错误）'); });
+}
+function moveMemberToGroup(tabId, gid) {
+  var tab = findTab(tabId);
+  if (!tab || tab.group === gid) return;
+  tab.group = gid;
+  saveGroups({}).then(function (j) {
+    afterGroupsChanged(j);
+    if (j && j.ok) flashMoved('g:' + gid);
+  }).catch(function () { toast('未保存（网络错误）'); });
+}
+// 落位后的回弹动画
+function flashMoved(id) {
+  setTimeout(function () {
+    var el = document.querySelector('.board-item[data-id="' + id + '"]');
+    if (!el) return;
+    el.classList.add('just-moved');
+    setTimeout(function () { el.classList.remove('just-moved'); }, 420);
+  }, 30);
+}
+
 // 双击改名
 function renameGroup(gid, name) {
   PAGE.groups.forEach(function (g) { if (g.id === gid) g.name = name; });
@@ -843,13 +1001,19 @@ function openGroupView(gid) {
   if (!g) return;
   var mem = groupMembers(gid);
   _goGid = gid;
-  document.getElementById('goName').textContent = g.name + '  ·  ' + mem.length + ' 个';
+  // v0.9：分组名在页面上方正中间放大显示
+  document.getElementById('goName').innerHTML = esc(g.name) +
+    '<span class="go-count">' + mem.length + ' 个</span>';
   document.getElementById('goGrid').innerHTML = mem.map(function (t) {
     return '<a class="go-app" href="' + esc(t.url || '#') + '" target="_blank" rel="noopener noreferrer" title="' +
       esc(t.name + (t.url ? '  •  ' + t.url : '')) + '">' +
       '<span class="go-ico">' + iconHTML(t.icon, t.name) + '</span>' +
       '<span class="go-name">' + esc(t.name || '') + '</span></a>';
   }).join('');
+  // v0.9：面板宽度随图标数量自适应（少量图标时不再是一条长空板）
+  var n = mem.length;
+  var goCols = n <= 6 ? n : (n <= 12 ? Math.ceil(n / 2) : (n <= 24 ? Math.ceil(n / 3) : 8));
+  document.getElementById('goGrid').style.setProperty('--go-cols', String(Math.max(1, Math.min(8, goCols))));
   var ov = document.getElementById('groupOverlay');
   ov.classList.add('show');
   ov.setAttribute('aria-hidden', 'false');
@@ -932,29 +1096,98 @@ function setWidgetSpan(widgetId, span) {
 function initBoardInteractions() {
   var board = document.getElementById('board');
 
-  // 拖动排序：仅登录可用；未登录时点击提示
+  // v0.9：进入拖动状态（pointerdown 只记录起点，移动超过 7px 才真正开始）
+  function startDrag(e, kind, el, extra) {
+    _drag = {
+      kind: kind, el: el, src: el, ghost: null,
+      x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY,
+      pid: e.pointerId, touch: e.pointerType === 'touch',
+      active: false, armed: false, target: null, after: false, mode: ''
+    };
+    if (extra) { for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) _drag[k] = extra[k]; }
+    if (_drag.touch) {
+      _lpTimer = setTimeout(function () {
+        if (_drag) { _drag.armed = true; _drag.el.classList.add('drag-ready'); }
+      }, 220);
+    }
+  }
+
+  // 拖动过程中计算落点并高亮
+  function highlightDrop(x, y) {
+    clearDropMarks();
+    _drag.target = null; _drag.after = false; _drag.mode = '';
+    var under = document.elementFromPoint(x, y);
+    if (!under) return;
+    var gpanel = under.closest('[data-gpanel]');
+    var overItem = itemFrom(under);
+    var overId = overItem ? (overItem.dataset.id || '') : '';
+
+    // 1) 拖动「分组内图标」：优先判断是否落进某个分组
+    if (_drag.kind === 'member') {
+      var gid = gpanel ? gpanel.dataset.gpanel : (overId.indexOf('g:') === 0 ? overId.slice(2) : '');
+      if (gid) {
+        if (gid === _drag.gid) return; // 还停在原分组里：不做任何提示
+        var gel = document.querySelector('.board-item.group[data-id="g:' + gid + '"]');
+        if (gel) gel.classList.add('drop-into');
+        _drag.target = 'g:' + gid; _drag.mode = 'into';
+        return;
+      }
+    }
+
+    // 2) 落在某个顶层元素上
+    if (overItem && overItem !== _drag.groupEl && overItem.dataset.id !== _drag.id) {
+      var r = overItem.getBoundingClientRect();
+      var relX = (x - r.left) / Math.max(1, r.width);
+      var relY = (y - r.top) / Math.max(1, r.height);
+      if (_drag.kind === 'tab' && overId.indexOf('t:') === 0 &&
+          relY > 0.28 && relY < 0.72 && relX > 0.1 && relX < 0.9) {
+        // 两个图标重叠 -> 提示将要建组
+        overItem.classList.add('drop-overlap', 'drop-hot');
+        _drag.target = overId; _drag.mode = 'merge';
+        return;
+      }
+      if (_drag.kind === 'tab' && overId.indexOf('g:') === 0) {
+        // 拖进已有分组
+        overItem.classList.add('drop-into');
+        _drag.target = overId; _drag.mode = 'into';
+        return;
+      }
+      _drag.after = relX > 0.5;
+      overItem.classList.add(_drag.after ? 'drop-after' : 'drop-before', 'drop-hot');
+      _drag.target = overId; _drag.mode = 'slot';
+      return;
+    }
+
+    // 3) 空白处：挂到最近的元素旁边（松手即插到那个位置）
+    var near = nearestItem(x, y);
+    if (near && near !== _drag.el) {
+      var r2 = near.getBoundingClientRect();
+      _drag.after = ((x - r2.left) / Math.max(1, r2.width)) > 0.5;
+      near.classList.add(_drag.after ? 'drop-after' : 'drop-before', 'drop-hot');
+      _drag.target = near.dataset.id || null; _drag.mode = 'slot';
+    }
+  }
+
   board.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('.widget-resize, .rz-grip, .rz-grip-v')) return;
     var item = itemFrom(e.target);
     if (!item) return;
-    // 大小控件区域不触发拖动
-    if (e.target.closest('.widget-resize')) return;
-    // v0.5：只有「已登录 + 编辑模式」才能拖动；点击链接/分组按钮时不进入拖动
+    // v0.5：只有「已登录 + 编辑模式」才能拖动
     if (!EDIT_MODE) {
       if (e.target.closest('a,button')) return;
       toast(CAN_EDIT ? '点左上角「编辑」进入编辑模式后再拖动' : '请先在控制台登录，才能调整排序');
       return;
     }
     if (e.button !== undefined && e.button !== 0) return;
-    _drag = {
-      id: item.dataset.id, x: e.clientX, y: e.clientY, el: item, pid: e.pointerId,
-      touch: e.pointerType === 'touch', active: false, armed: false,
-      target: null, after: false
-    };
-    if (_drag.touch) {
-      _lpTimer = setTimeout(function () {
-        if (_drag) { _drag.armed = true; _drag.el.classList.add('drag-ready'); }
-      }, 220);
+    var app = e.target.closest('.g-app');
+    if (app && app.dataset.gapp) {
+      // 分组内图标：单独作为拖动源，可以拖到外层或别的分组
+      startDrag(e, 'member', app, { tabId: app.dataset.gapp, gid: app.dataset.ingroup || '', groupEl: item });
+      return;
     }
+    var id = item.dataset.id || '';
+    var kind = id.indexOf('g:') === 0 ? 'group' : (id.indexOf('w:') === 0 ? 'widget' : 'tab');
+    startDrag(e, kind, item, { id: id });
   });
   board.addEventListener('dragstart', function (e) { e.preventDefault(); });
 
@@ -965,77 +1198,59 @@ function initBoardInteractions() {
       if (_drag.touch && !_drag.armed) return;
       if (dist < 7) return;
       _drag.active = true;
-      _drag.el.classList.add('dragging');
+      _drag.ghost = makeGhost(_drag.src);
+      _drag.el.classList.add(_drag.kind === 'member' ? 'member-dragging' : 'dragging');
       _drag.el.classList.remove('drag-ready');
       document.body.classList.add('dragging-active');
     }
     if (e.cancelable) e.preventDefault();
-    var under = document.elementFromPoint(e.clientX, e.clientY);
-    var over = itemFrom(under);
-    clearDropMarks();
-    _drag.target = null; _drag.overlap = false;
-    if (over && over !== _drag.el && over.parentNode === board) {
-      var r = over.getBoundingClientRect();
-      var dragIsTab = _drag.id.indexOf('t:') === 0;
-      var overId = over.dataset.id || '';
-      var overIsTab = overId.indexOf('t:') === 0;
-      var overIsGroup = overId.indexOf('g:') === 0;
-      var relX = (e.clientX - r.left) / Math.max(1, r.width);
-      var relY = (e.clientY - r.top) / Math.max(1, r.height);
-      _drag.target = overId;
-      if (dragIsTab && overIsGroup) {
-        // 拖进已有分组
-        over.classList.add('drop-into');
-        _drag.overlap = true;
-      } else if (dragIsTab && overIsTab && relY > 0.28 && relY < 0.72 && relX > 0.1 && relX < 0.9) {
-        // 两个图标重叠 -> 新建分组
-        over.classList.add('drop-overlap');
-        _drag.overlap = true;
-      } else {
-        _drag.after = (e.clientX > r.left + r.width / 2);
-        over.classList.add(_drag.after ? 'drop-after' : 'drop-before');
-      }
-    }
+    _drag.lx = e.clientX; _drag.ly = e.clientY;
+    moveGhost(_drag.ghost, e.clientX, e.clientY);
+    highlightDrop(e.clientX, e.clientY);
   }, { passive: false });
 
   window.addEventListener('touchmove', function (e) {
     if (_drag && _drag.active && e.cancelable) e.preventDefault();
   }, { passive: false });
 
+  function inBoard(x, y) {
+    var r = board.getBoundingClientRect();
+    return x >= r.left - 24 && x <= r.right + 24 && y >= r.top - 24 && y <= r.bottom + 24;
+  }
+
   function finishDrag() {
     clearTimeout(_lpTimer);
     if (!_drag) return;
-    if (_drag.active) {
+    var d = _drag;
+    if (d.active) {
       _suppressClick = true;
       clearDropMarks();
-      _drag.el.classList.remove('dragging', 'drag-ready');
+      d.el.classList.remove('dragging', 'drag-ready', 'member-dragging');
       document.body.classList.remove('dragging-active');
-      if (_drag.target && _drag.target !== _drag.id) {
-        var dragId = _drag.id, tid = _drag.target;
-        var dragIsTab = dragId.indexOf('t:') === 0;
-        var tidIsTab = tid.indexOf('t:') === 0;
-        var tidIsGroup = tid.indexOf('g:') === 0;
-        if (dragIsTab && tidIsGroup && _drag.overlap) {
-          joinGroup(dragId.slice(2), tid.slice(2));
-        } else if (dragIsTab && tidIsTab && _drag.overlap) {
-          createGroupWith([dragId.slice(2), tid.slice(2)], tid);
-        } else {
-          commitMove(dragId, tid, _drag.after);
-        }
+      dropGhost(d.ghost);
+      if (d.kind === 'member') {
+        if (d.mode === 'into' && d.target) moveMemberToGroup(d.tabId, d.target.slice(2));
+        else if (d.mode === 'slot' && d.target) moveMemberToTop(d.tabId, d.target, d.after);
+        else if (!d.target && inBoard(d.lx, d.ly)) moveMemberToTop(d.tabId, null, true);
+      } else if (d.target && d.target !== d.id) {
+        if (d.kind === 'tab' && d.mode === 'into') joinGroup(d.id.slice(2), d.target.slice(2));
+        else if (d.kind === 'tab' && d.mode === 'merge') createGroupWith([d.id.slice(2), d.target.slice(2)], d.target);
+        else commitMove(d.id, d.target, d.after);
       }
-    } else if (_drag.armed) {
-      _drag.el.classList.remove('drag-ready');
+    } else if (d.armed) {
+      d.el.classList.remove('drag-ready');
     }
     _drag = null;
   }
   window.addEventListener('pointerup', finishDrag);
   window.addEventListener('pointercancel', function () {
     clearTimeout(_lpTimer);
-    if (_drag) {
-      _drag.el.classList.remove('dragging', 'drag-ready');
-      document.body.classList.remove('dragging-active');
-      clearDropMarks(); _drag = null;
-    }
+    if (!_drag) return;
+    if (_drag.ghost) dropGhost(_drag.ghost);
+    _drag.el.classList.remove('dragging', 'drag-ready', 'member-dragging');
+    document.body.classList.remove('dragging-active');
+    clearDropMarks();
+    _drag = null;
   });
   board.addEventListener('click', function (e) {
     if (_suppressClick) { e.preventDefault(); e.stopPropagation(); _suppressClick = false; }
