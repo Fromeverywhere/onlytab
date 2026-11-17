@@ -168,7 +168,14 @@ async function api(path, method, body) {
   if (res.status === 401) { showLogin(true); throw new Error('unauthorized'); }
   return res;
 }
-function showLogin(show) { document.getElementById('loginMask').classList.toggle('hidden', !show); }
+function showLogin(show) {
+  document.getElementById('loginMask').classList.toggle('hidden', !show);
+  // v0.5：未登录时不显示账号名与「退出登录」，避免出现可点的空退出
+  var lo = document.getElementById('logoutBtn');
+  var who = document.getElementById('whoami');
+  if (lo) lo.classList.toggle('hidden', !!show);
+  if (who) who.classList.toggle('hidden', !!show);
+}
 
 document.getElementById('loginBtn').onclick = doLogin;
 document.getElementById('loginPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
@@ -1290,6 +1297,8 @@ async function load() {
     if (!Array.isArray(CONFIG.groups)) CONFIG.groups = [];
     if (!CONFIG.site) CONFIG.site = {};
     if (CONFIG.site.customCss == null) CONFIG.site.customCss = '';
+    var who = document.getElementById('whoami');
+    if (who) who.textContent = CURRENT_USER ? ('已登录 · ' + CURRENT_USER) : '控制台';
     showLogin(false);
     renderAll();
   } catch (e) {
