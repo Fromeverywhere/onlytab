@@ -110,6 +110,32 @@
     .uitem .ubadge.admin { background: #dcfce7; color: #15803d; }
     .uitem .umeta { font-size: 11.5px; color: #5b6b82; margin-top: 6px; }
     .uitem .ubtns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+    /* v0.8：用户列表头像 */
+    .uavatar { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; overflow: hidden;
+      background: linear-gradient(135deg,#3b82f6,#22d3ee); color: #fff; font-size: 12px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; }
+    .uavatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .uavatar.ch { letter-spacing: .3px; }
+    /* v0.8：分页面作用域切换（我的分页面 / 访客公开页） */
+    .scope-switch { display: inline-flex; gap: 4px; padding: 4px; margin: 2px 0 10px;
+      background: #eef4fd; border: 1px solid #dbe7f5; border-radius: 11px; }
+    .scope-switch button { border: none; background: transparent; color: #48607d; font-size: 12.5px;
+      font-weight: 600; padding: 6px 14px; border-radius: 8px; cursor: pointer;
+      transition: background .18s, color .18s, box-shadow .18s; }
+    .scope-switch button:hover { background: #dbeafe; color: #1f4d8f; }
+    .scope-switch button.on { background: #3b82f6; color: #fff; box-shadow: 0 3px 10px rgba(59,130,246,.28); }
+    /* v0.8：账号头像 */
+    .acc-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 6px; }
+    .acc-avatar { width: 62px; height: 62px; flex: 0 0 62px; border-radius: 50%; overflow: hidden;
+      background: linear-gradient(135deg,#3b82f6,#22d3ee); color: #fff; font-size: 24px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(59,130,246,.3); }
+    .acc-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .acc-avatar-tools { flex: 1; min-width: 0; }
+    .acc-avatar-tools input { margin-top: 2px; }
+    .acc-avatar-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    /* v0.8：待审批申请 */
+    .uitem.pending { border-color: #fcd34d; background: #fffbeb; }
+    .uitem .ubadge.wait { background: #fef3c7; color: #b45309; }
     .backlink { color: #2563eb; font-size: 13px; text-decoration: none; }
     /* 登录遮罩 */
     .mask { position: fixed; inset: 0; background: rgba(234,242,252,0.94); display: flex; align-items: center; justify-content: center; z-index: 100; }
@@ -228,7 +254,6 @@
       </div>
     </div>
     <h1>OnlyTab 控制台</h1>
-    <div class="sub">修改后点底部「保存」即写入 data/config.json；未保存就离开会提示。</div>
 
     <nav class="nav" id="nav">
       <button type="button" data-page="site" class="active" data-admin-only>站点与样式</button>
@@ -237,9 +262,8 @@
       <button type="button" data-page="widgets">小组件</button>
       <button type="button" data-page="pages">分页面</button>
       <button type="button" data-page="tabs">标签</button>
-      <button type="button" data-page="users" data-admin-only>用户</button>
+      <button type="button" data-page="accounts" id="accountNav">账号与用户</button>
       <button type="button" data-page="backup" data-admin-only>备份与恢复</button>
-      <button type="button" data-page="account" id="accountNav">登录账号</button>
     </nav>
 
     <!-- ============ 站点与样式 ============ -->
@@ -564,7 +588,12 @@
     <section class="page hidden" data-page="pages">
       <div class="card">
         <h2><span class="dot"></span>分页面</h2>
-        <div class="desc">像浏览器标签页一样把图标分成多屏：首页左侧分页栏就是切换入口（鼠标靠近左边缘才滑出，滚轮也能上下翻页）。下面「小组件」「标签」两个子页编辑的是<b>当前选中的这一页</b>（蓝色高亮那张）。最多 12 页，至少保留 1 页。</div>
+        <!-- v0.8：访客公开页与管理员自己的分页面是两套独立数据 -->
+        <div class="scope-switch" id="scopeSwitch" data-admin-only>
+          <button type="button" data-scope="mine" class="on">我的分页面</button>
+          <button type="button" data-scope="guest">访客公开页</button>
+        </div>
+        <div class="desc" id="scopeDesc">像浏览器标签页一样把图标分成多屏：首页左侧分页栏就是切换入口（鼠标靠近左边缘才滑出，滚轮也能上下翻页）。下面「小组件」「标签」两个子页编辑的是<b>当前选中的这一页</b>（蓝色高亮那张）。最多 12 页，至少保留 1 页。</div>
         <div id="pageList" class="plist"></div>
         <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <button class="btn ghost sm" type="button" id="addPageBtn">+ 新增分页面</button>
@@ -573,7 +602,7 @@
       </div>
       <div class="card">
         <h2><span class="dot"></span>分页面图标</h2>
-        <div class="desc">每页可以配一个图标，显示在首页左侧分页栏。内置 24 个纯线条图标（跟随文字颜色，深浅背景都清楚），也可以上传自己的图片；不设置时显示页面名称首字。</div>
+        <div class="desc">每页可以配一个图标，显示在首页左侧分页栏。内置纯线条图标（跟随文字颜色，深浅背景都清楚），也可以上传自己的图片；不设置时显示页面名称首字。</div>
         <div class="hint" style="font-size:12px;">在上方某一页点「图标」按钮即可挑选或上传。</div>
       </div>
     </section>
@@ -631,14 +660,55 @@
       </div>
     </section>
 
-    <!-- ============ 用户（仅管理员） ============ -->
-    <section class="page hidden" data-page="users" data-admin-only>
+    <!-- ============ 账号与用户（v0.8：登录账号 + 用户 合并） ============ -->
+    <section class="page hidden" data-page="accounts">
       <div class="card">
-        <h2><span class="dot"></span>用户</h2>
-        <div class="desc">可分发给家人 / 朋友各自的账号。未登录访客看到的是<b>公开页</b>（管理员的分页面与全局样式）；普通用户登录后只看到并编辑<b>自己的分页面</b>，不能改站点样式、搜索引擎与全局默认。</div>
+        <h2><span class="dot"></span>我的账号</h2>
+        <div class="acc-head">
+          <div class="acc-avatar" id="accAvatarPrev"></div>
+          <div class="acc-avatar-tools">
+            <label style="margin-top:0;">头像</label>
+            <input type="text" id="accAvatar" placeholder="图片 URL，或点右侧上传" />
+            <div class="acc-avatar-btns">
+              <button class="btn ghost sm" type="button" id="accAvatarUp">⬆ 上传图片</button>
+              <button class="btn ghost sm" type="button" id="accAvatarClear">⌫ 用用户名首字</button>
+            </div>
+            <div class="hint" style="font-size:11.5px;">登录后显示在首页左上角，点击头像直接进入控制台。</div>
+          </div>
+        </div>
+        <input type="file" id="accAvatarFile" accept="image/*" class="hidden" />
+        <div class="row" style="margin-top:6px;">
+          <div>
+            <label>用户名</label>
+            <input type="text" id="accUser" placeholder="admin" maxlength="40" autocomplete="off" />
+          </div>
+          <div>
+            <label>新密码（留空则只改其他设置，至少 6 位）</label>
+            <input type="password" id="accPass" placeholder="不修改请留空" autocomplete="new-password" />
+          </div>
+        </div>
+        <div style="margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <button class="btn" id="accBtn" type="button">保存账号设置</button>
+          <span class="status" id="accStatus" style="font-size:12px;"></span>
+        </div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">修改用户名或密码后需要重新登录；只换头像不会退出登录。</div>
+      </div>
+
+      <!-- 以下仅管理员可见 -->
+      <div class="card" data-admin-only>
+        <h2><span class="dot"></span>待审批注册</h2>
+        <div class="desc">登录页提交的注册申请会先进入这里。审批通过后，对方用自己的用户名和密码即可登录，初始标签页复制自「访客公开页」。</div>
+        <div id="regList" class="ulist"></div>
+        <div class="hint" id="regEmpty" style="font-size:12px;">暂无待审批申请。</div>
+      </div>
+
+      <div class="card" data-admin-only>
+        <h2><span class="dot"></span>全部用户</h2>
+        <div class="desc">普通用户登录后只看到并编辑<b>自己的分页面</b>，不能改站点样式、搜索引擎、访客公开页与全局默认。未登录访客看到的是<b>访客公开页</b>（在上方「分页面」里切换编辑）。</div>
         <div id="userList" class="ulist"></div>
       </div>
-      <div class="card">
+
+      <div class="card" data-admin-only>
         <h2><span class="dot"></span>新增用户</h2>
         <div class="row">
           <div><label>用户名</label><input type="text" id="newUserName" placeholder="例如 alice" maxlength="40" autocomplete="off" /></div>
@@ -648,20 +718,7 @@
           <button class="btn" id="addUserBtn" type="button">+ 创建用户</button>
           <span class="status" id="userStatus" style="font-size:12px;"></span>
         </div>
-        <div class="hint" style="font-size:12px; margin-top:8px;">新用户会自动复制一份当前公开页作为初始内容，登录后可自行增删标签。</div>
-      </div>
-    </section>
-
-    <!-- ============ 登录账号 ============ -->
-    <section class="page hidden" data-page="account">
-      <div class="card">
-        <h2><span class="dot"></span>登录账号</h2>
-        <label>用户名（默认 admin，可修改）</label>
-        <input type="text" id="accUser" placeholder="admin" />
-        <label style="margin-top:10px;">新密码（留空则仅修改用户名；填写则至少 6 位）</label>
-        <input type="password" id="accPass" placeholder="不修改请留空" />
-        <div style="margin-top:12px;"><button class="btn" id="accBtn">修改账号 / 密码</button></div>
-        <div id="accStatus" style="font-size:12px; margin-top:8px;"></div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">新用户会自动复制一份当前「访客公开页」作为初始内容，登录后可自行增删标签。</div>
       </div>
     </section>
 

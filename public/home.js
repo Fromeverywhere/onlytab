@@ -23,6 +23,7 @@ var CAN_EDIT = false;   // v0.3：是否已登录（管理员）
 var EDIT_MODE = false;  // v0.5：是否处于编辑模式（登录后由左上角「编辑」按钮切换）
 // v0.6：分页面。CONFIG.pages 里每一项都是一套独立的 标签/小组件/分组/顺序
 var PAGE = null;
+// v0.8：访客公开页与登录用户的分页面各记各的，避免 id 相同互相串页
 var PAGE_KEY = 'onlytab_page';
 function pickPage(cfg) {
   var ps = (cfg && cfg.pages) || [];
@@ -1202,20 +1203,12 @@ function renderPageRail() {
   if (add) add.onclick = addPage;
 }
 
-// v0.7：分页栏只在鼠标靠近左侧时滑出（与左上角按钮一致）；手机端常驻在底部
+// v0.7：分页栏与左上角按钮共用一套「靠近边缘才呼出」的逻辑（v0.8 合并到 initEdgeReveal）
 function initPageRail() {
   var rail = document.getElementById('pageRail');
   if (!rail) return;
-  var narrow = window.innerWidth <= 760;
   // 窄屏 / 触屏没有 hover：直接常驻显示，否则无法切换分页
-  if (narrow) rail.classList.add('show');
-  document.addEventListener('mousemove', function (e) {
-    var near = narrow || e.clientX <= 62 || rail.contains(e.target) || EDIT_MODE;
-    rail.classList.toggle('show', near);
-  }, { passive: true });
-  document.addEventListener('mouseleave', function () {
-    if (!EDIT_MODE) rail.classList.remove('show');
-  });
+  if (window.innerWidth <= 760) rail.classList.add('show');
 }
 
 function switchPage(pid, dir) {
@@ -1234,7 +1227,8 @@ function switchPage(pid, dir) {
     b.classList.remove('pg-next', 'pg-prev');
     void b.offsetWidth;
     b.classList.add(dir === -1 ? 'pg-prev' : 'pg-next');
-    setTimeout(function () { b.classList.remove('pg-next', 'pg-prev'); }, 420);
+    // v0.8：动效放慢（与 style.css 的 .68s 动画一致）
+    setTimeout(function () { b.classList.remove('pg-next', 'pg-prev'); }, 760);
   }
 }
 
@@ -1270,11 +1264,12 @@ function initPageWheel() {
     if ((_wheelAcc > 0 && dy < 0) || (_wheelAcc < 0 && dy > 0)) _wheelAcc = 0;
     _wheelAcc += dy;
     clearTimeout(_wheelTimer);
-    _wheelTimer = setTimeout(function () { _wheelAcc = 0; }, 260);
+    _wheelTimer = setTimeout(function () { _wheelAcc = 0; }, 340);
     if (Math.abs(_wheelAcc) < 150) return;
     var dir = _wheelAcc > 0 ? 1 : -1;
     _wheelAcc = 0;
-    if (stepPage(dir)) _wheelLock = now + 640;
+    // v0.8：切页后冷却 1s，配合更慢的过渡，避免连续滚轮连翻好几页
+    if (stepPage(dir)) _wheelLock = now + 1000;
   }, { passive: true });
 }
 
@@ -1324,20 +1319,81 @@ function renamePage(pid) {
   }).catch(function () { toast('改名失败（网络错误）'); });
 }
 
-// v0.5：左上角浮出按钮（控制台 / 编辑），只在鼠标移到左上角时出现
-function initCornerActions() {
-  var box = document.getElementById('cornerActions');
+// v0.8：左上角只保留「头像（已登录）/ 登录」和「编辑」两个按钮，点头像直接进控制台
+function renderCorner(me) {
   var edit = document.getElementById('editBtn');
   var login = document.getElementById('loginBtn');
-  if (!box) return;
+  var avatar = document.getElementById('avatarBtn');
   if (CAN_EDIT && edit) edit.classList.remove('hidden');
-  if (!CAN_EDIT && login) login.classList.remove('hidden');
+  if (CAN_EDIT) {
+    if (login) login.classList.add('hidden');
+    if (avatar) {
+      avatar.classList.remove('hidden');
+      avatar.title = (me && me.user ? me.user : '已登录') + ' · 控制台';
+      var img = document.getElementById('avatarImg');
+      var ch = document.getElementById('avatarCh');
+      var a = String((me && me.avatar) || '');
+      if (img && ch) {
+        if (a) {
+          img.src = a; img.classList.remove('hidden'); ch.classList.add('hidden');
+        } else {
+          img.classList.add('hidden'); img.removeAttribute('src');
+          ch.classList.remove('hidden');
+          ch.textContent = String((me && me.user) || '?').trim().charAt(0).toUpperCase();
+        }
+      }
+    }
+  } else {
+    if (login) login.classList.remove('hidden');
+    if (avatar) avatar.classList.add('hidden');
+  }
+}
+
+// v0.8：左侧分页栏与左上角按钮同时呼出、同一动效；感应区更大，回退隐藏延时更久
+var _edgeHideTimer = null;
+function setEdge(show) {
+  var box = document.getElementById('cornerActions');
+  var rail = document.getElementById('pageRail');
+  if (window.innerWidth <= 760) {
+    if (box) box.classList.add('show');
+    if (rail) rail.classList.add('show');
+    return;
+  }
+  clearTimeout(_edgeHideTimer);
+  _edgeHideTimer = null;
+  if (show) {
+    if (box) box.classList.add('show');
+    if (rail) rail.classList.add('show');
+    return;
+  }
+  // 回退隐藏延时（鼠标离开边缘后 720ms 再收起）
+  _edgeHideTimer = setTimeout(function () {
+    if (EDIT_MODE) return;
+    if (box) box.classList.remove('show');
+    if (rail) rail.classList.remove('show');
+  }, 720);
+}
+function initEdgeReveal() {
+  var box = document.getElementById('cornerActions');
+  var rail = document.getElementById('pageRail');
   document.addEventListener('mousemove', function (e) {
-    var near = (e.clientX < 90 && e.clientY < 90) || box.contains(e.target);
-    box.classList.toggle('show', near);
+    if (window.innerWidth <= 760) { setEdge(true); return; }
+    var nearCorner = e.clientX <= 168 && e.clientY <= 168; // 左上角按钮感应区
+    var nearLeft = e.clientX <= 112;                        // 左侧分页栏感应区
+    var inside = (box && box.contains(e.target)) || (rail && rail.contains(e.target));
+    setEdge(nearCorner || nearLeft || inside || EDIT_MODE);
   }, { passive: true });
-  document.addEventListener('mouseleave', function () { box.classList.remove('show'); });
+  document.addEventListener('mouseleave', function () {
+    if (!EDIT_MODE) setEdge(false);
+  });
+  if (window.innerWidth <= 760) setEdge(true);
+}
+
+function initCornerActions(me) {
+  renderCorner(me);
+  var edit = document.getElementById('editBtn');
   if (edit) edit.onclick = function (e) { e.preventDefault(); toggleEdit(); };
+  initEdgeReveal();
 }
 
 function toggleEdit() {
@@ -1350,8 +1406,7 @@ function toggleEdit() {
     edit.title = EDIT_MODE ? '退出编辑模式' : '编辑模式（拖动排序 / 调整大小 / 重叠建组）';
   }
   renderPageRail();
-  var rail = document.getElementById('pageRail');
-  if (rail) rail.classList.toggle('show', EDIT_MODE || rail.classList.contains('show'));
+  setEdge(EDIT_MODE);
   refreshBoard();
   toast(EDIT_MODE ? '编辑模式：拖动排序、调整大小，两个图标重叠可建分组' : '已锁定，链接可正常点击');
 }
@@ -1375,13 +1430,19 @@ async function boot() {
     } catch (e) { CAN_EDIT = false; }
   }
 
-  try { CONFIG = await (await fetch('/api/config')).json(); }
-  catch (e) { CONFIG = null; }
+  try {
+    CONFIG = await (await fetch('/api/config', {
+      headers: token ? { 'x-admin-token': token } : {}
+    })).json();
+  } catch (e) { CONFIG = null; }
   if (!CONFIG) CONFIG = { site: {}, search: { engines: [] }, weather: {}, pages: [] };
   if (!CONFIG.style) CONFIG.style = {};
-  if (me && me.role === 'user' && Array.isArray(me.pages) && me.pages.length) {
+  // v0.8：访客公开页与登录用户各用一份本地记忆，避免同名分页面互相串页
+  PAGE_KEY = 'onlytab_page:' + (me ? String(me.user || 'user') : 'guest');
+  if (me && Array.isArray(me.pages) && me.pages.length) {
     CONFIG.pages = me.pages;
-    document.body.classList.add('role-user');
+    CONFIG.guestMode = false;
+    if (me.role === 'user') document.body.classList.add('role-user');
   }
   if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
     CONFIG.pages = [{ id: 'p1', name: '首页', icon: 'preset:home', tabs: [], widgets: [], groups: [], layout: { order: [] } }];
@@ -1394,6 +1455,7 @@ async function boot() {
   PAGE.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
 
   if (CAN_EDIT) document.body.classList.add('can-edit');
+  document.documentElement.classList.toggle('has-session', !!me);
 
   applyCustomCss(CONFIG);
   applyBackground(CONFIG);
@@ -1403,7 +1465,7 @@ async function boot() {
   renderBoard();
   applyMobileLimit();
   initBoardInteractions();
-  initCornerActions();
+  initCornerActions(me);
   initPageRail();
   initPageWheel();
   initScrollFx();

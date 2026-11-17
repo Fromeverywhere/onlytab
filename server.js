@@ -148,10 +148,15 @@ const DEFAULT_CONFIG = {
   ],
   // 图标托管（xg-icons-hub）地址，仅用于自定义外链图标代理；内置预设图标已本地化到 public/icons
   iconHub: 'http://192.168.9.126:28080',
-  account: null, // 管理员账号（运行时由 initAccount 填充：{user, salt, hash}）
-  // v0.7：普通用户。每人拥有独立的分页面（标签 / 组件 / 分组 / 顺序），
-  // 未登录访客看到的是 config.pages（管理员公开页），登录后看到自己的 pages。
-  users: []
+  account: null, // 管理员账号（运行时由 initAccount 填充：{user, salt, hash, avatar}）
+  // v0.7：普通用户。每人拥有独立的分页面（标签 / 组件 / 分组 / 顺序）。
+  // v0.8：登录后看到自己的 pages；未登录访客看到的是下方 guest.pages（访客公开页）。
+  users: [],
+  // v0.8：访客公开页 —— 与管理员自己的分页面完全独立，由管理员在控制台「访客公开页」里单独维护。
+  // 首次升级时自动复制一份当前分页面，保证老站点访问效果不变。
+  guest: { pages: [] },
+  // v0.8：注册申请（需管理员审批）。只保存 salt/hash，通过后才转成正式用户。
+  registrations: []
 };
 // 默认页模板（归一化时作为小组件兜底）
 const DEFAULT_PAGE = DEFAULT_CONFIG.pages[0];
@@ -427,10 +432,31 @@ function migrateConfig(cfg) {
       user: String(u.user).slice(0, 40),
       salt: String(u.salt), hash: String(u.hash),
       role: 'user',
+      avatar: String(u.avatar || '').slice(0, 800), // v0.8：头像（图片 URL，空 = 用户名首字）
       createdAt: Number(u.createdAt) || Date.now(),
       pages: pages
     };
   });
+
+  // v0.8：访客公开页（独立于管理员自己的分页面）。首次升级时复制当前页作为初始内容。
+  if (!cfg.guest || typeof cfg.guest !== 'object') cfg.guest = {};
+  const guestPages = Array.isArray(cfg.guest.pages) ? cfg.guest.pages : [];
+  cfg.guest.pages = guestPages.length
+    ? normalizePages(guestPages, 12)
+    : normalizePages(JSON.parse(JSON.stringify(cfg.pages)), 12);
+
+  // v0.8：注册申请（待管理员审批），只保留结构完整的记录
+  cfg.registrations = (Array.isArray(cfg.registrations) ? cfg.registrations : [])
+    .slice(0, 50).filter((r) => r && r.user && r.salt && r.hash).map((r) => ({
+      id: String(r.id || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('r' + crypto.randomBytes(5).toString('hex')),
+      user: String(r.user).slice(0, 40),
+      salt: String(r.salt), hash: String(r.hash),
+      note: String(r.note || '').slice(0, 200),
+      createdAt: Number(r.createdAt) || Date.now()
+    }));
+
+  // 管理员头像字段（老配置没有时补空）
+  if (cfg.account && cfg.account.user) cfg.account.avatar = String(cfg.account.avatar || '').slice(0, 800);
 
   // 一次性升级字体粗细（内部标记不暴露给公开接口）
   if (!cfg._v02 && cfg.style && cfg.style.timeFontWeight === 200) {
@@ -477,18 +503,38 @@ function migrateConfig(cfg) {
 config = migrateConfig(config);
 saveConfig(config);
 
-// 公开配置：剔除账号、私钥与所有内部字段
-function publicConfig(cfg) {
+// 公开配置：剔除账号、私钥与所有内部字段（不做分页面替换）
+function sanitizeConfig(cfg) {
   const out = {};
   Object.keys(cfg).forEach((k) => { if (k.charAt(0) !== '_') out[k] = cfg[k]; });
   delete out.account; // 账号 salt/hash 绝不公开
   delete out.users;   // v0.7：普通用户（含 hash 与个人分页面）也不公开
+  delete out.registrations; // v0.8：注册申请（含 hash）不公开
   if (out.weather) {
     const w = Object.assign({}, out.weather);
     delete w.qweatherPrivateKey;
     delete w.qweatherKey;
     out.weather = w;
   }
+  return out;
+}
+function cloneJSON(v) {
+  try { return JSON.parse(JSON.stringify(v)); } catch (e) { return []; }
+}
+// v0.8：未登录 / 公开接口只输出「访客公开页」，管理员自己的分页面不外泄
+function publicConfig(cfg) {
+  const out = sanitizeConfig(cfg);
+  out.pages = cloneJSON((cfg.guest && cfg.guest.pages) || []);
+  out.guestMode = true;
+  delete out.guest;
+  return out;
+}
+// v0.8：已登录管理员视角 —— 自己的 pages + 访客公开页（控制台编辑用）
+function adminConfigView(cfg) {
+  const out = sanitizeConfig(cfg);
+  out.pages = cloneJSON(cfg.pages || []);
+  out.guest = { pages: cloneJSON((cfg.guest && cfg.guest.pages) || []) };
+  out.guestMode = false;
   return out;
 }
 
@@ -545,6 +591,12 @@ function destroySession(t) {
 loadSessions();
 
 function sha256Hex(s) { return crypto.createHash('sha256').update(s, 'utf8').digest('hex'); }
+// v0.8：头像地址只接受 http(s) / 站内路径 / data:image，挡掉 javascript: 等危险 scheme
+function normAvatar(v) {
+  const s = String(v == null ? '' : v).trim().slice(0, 800);
+  if (!s) return '';
+  return /^(https?:\/\/|\/|data:image\/)/i.test(s) ? s : '';
+}
 function makeAccount(user, pass) {
   const salt = crypto.randomBytes(8).toString('hex');
   return { user: user, salt: salt, hash: sha256Hex(salt + ':' + pass) };
@@ -566,6 +618,7 @@ function verifyAccount(acc, user, pass) {
     config.account = makeAccount('admin', 'OnlyTab');
     saveConfig(config);
   }
+  if (!config.account.avatar) config.account.avatar = '';
 })();
 
 // ---------- 工具 ----------
@@ -602,12 +655,21 @@ function authInfo(req) {
 function authOK(req) { return !!authInfo(req); }
 function isAdmin(req) { const s = authInfo(req); return !!s && s.role === 'admin'; }
 
-// v0.7：会话对应的「可编辑分页面容器」。管理员改公开页，普通用户改自己的 pages
+// v0.7：会话对应的「可编辑分页面容器」。管理员改自己的 pages，普通用户改自己的 pages
+// v0.8：scope='guest' 时改的是访客公开页（仅管理员可用）
 function findUser(uid) {
   return (config.users || []).find((u) => u.id === String(uid || '')) || null;
 }
-function pagesOf(sess) {
+function pagesOf(sess, scope) {
   if (!sess) return null;
+  if (scope === 'guest') {
+    if (sess.role !== 'admin') return null;
+    if (!config.guest) config.guest = { pages: [] };
+    if (!Array.isArray(config.guest.pages) || !config.guest.pages.length) {
+      config.guest.pages = normalizePages(cloneJSON(config.pages));
+    }
+    return config.guest.pages;
+  }
   if (sess.role === 'admin') return config.pages;
   const u = findUser(sess.uid);
   if (!u) return null;
@@ -615,6 +677,10 @@ function pagesOf(sess) {
     u.pages = [normalizePage({ id: 'p1', name: '首页', icon: 'preset:home' })];
   }
   return u.pages;
+}
+// 从请求体里取作用域（默认 'mine'）
+function scopeOf(body) {
+  return (body && body.scope === 'guest') ? 'guest' : 'mine';
 }
 
 const MIME = {
@@ -1014,6 +1080,8 @@ async function getWeather(cfg, lat, lon, city) {
 }
 
 // ---------- 路由 ----------
+// v0.8：注册提交的简单节流（同一 IP 10 分钟内最多 5 次）
+const REG_RATE = new Map(); // ip -> { n, t }
 const server = http.createServer(async (req, res) => {
   const parsed = new URL(req.url, 'http://localhost');
   const pathname = parsed.pathname;
@@ -1022,9 +1090,10 @@ const server = http.createServer(async (req, res) => {
     // 健康检查
     if (pathname === '/healthz') { sendJSON(res, 200, { ok: true }); return; }
 
-    // 配置读取（公开：供首页使用；剔除账号、私钥与内部标记）
+    // 配置读取（公开：供首页使用）。
+    // v0.8：未登录返回「访客公开页」；管理员会话返回自己的 pages + guest（控制台编辑用）。
     if (pathname === '/api/config' && req.method === 'GET') {
-      sendJSON(res, 200, publicConfig(config));
+      sendJSON(res, 200, isAdmin(req) ? adminConfigView(config) : publicConfig(config));
       return;
     }
 
@@ -1072,11 +1141,15 @@ const server = http.createServer(async (req, res) => {
       const sess = authInfo(req);
       if (!sess) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const ps = pagesOf(sess) || [];
+      let avatar = '';
+      if (sess.role === 'admin') avatar = String((config.account && config.account.avatar) || '');
+      else { const u = findUser(sess.uid); avatar = u ? String(u.avatar || '') : ''; }
       sendJSON(res, 200, {
         ok: true,
         user: sess.user,
         role: sess.role,
-        pages: JSON.parse(JSON.stringify(ps))
+        avatar: avatar,
+        pages: cloneJSON(ps)
       });
       return;
     }
@@ -1104,15 +1177,25 @@ const server = http.createServer(async (req, res) => {
       const prevAccount = config.account;
       const prevPages = config.pages; // v0.6：分页数据（标签/组件/分组/顺序）都在这
       const prevUsers = config.users; // v0.7：普通用户由 /api/users 维护，普通保存不覆盖
+      const prevGuest = config.guest; // v0.8：访客公开页由 /api/config 的 guest 字段维护
+      const prevRegs = config.registrations; // v0.8：注册申请只能由审批接口处理
       const oldPriv = (config.weather && config.weather.qweatherPrivateKey) || '';
       const wasMigrated = config._v02;
       const wasV03 = config._v03;
       config = deepMerge(DEFAULT_CONFIG, posted);
       // 账号只允许通过 /api/account 修改，普通保存不覆盖
-      config.account = posted.account || prevAccount;
+      config.account = (posted && posted.account) || prevAccount;
       // 客户端未提交 pages 时保留服务端已有分页，避免整页数据丢失
-      if (!posted || posted.pages === undefined || !Array.isArray(posted.pages)) config.pages = prevPages;
+      if (!posted || !Array.isArray(posted.pages) || !posted.pages.length) config.pages = prevPages;
+      else config.pages = normalizePages(posted.pages, 12);
+      // v0.8：访客公开页（管理员自己的 pages 与访客页是两套独立数据）
+      if (posted && posted.guest && Array.isArray(posted.guest.pages) && posted.guest.pages.length) {
+        config.guest = { pages: normalizePages(posted.guest.pages, 12) };
+      } else {
+        config.guest = prevGuest;
+      }
       config.users = prevUsers;
+      config.registrations = prevRegs;
       // 保护 JWT 私钥：客户端未传（或传占位/清除令牌）时保留服务端已有值
       const newPriv = (posted.weather && posted.weather.qweatherPrivateKey) || '';
       if (newPriv === '__CLEAR__') config.weather.qweatherPrivateKey = '';
@@ -1130,7 +1213,12 @@ const server = http.createServer(async (req, res) => {
     // v0.4：读取「全局默认」（恢复默认 / 设为全局默认用），需登录
     if (pathname === '/api/default' && req.method === 'GET') {
       if (!isAdmin(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
-      sendJSON(res, 200, publicConfig(effectiveDefault()));
+      const def = effectiveDefault();
+      const out = sanitizeConfig(def);
+      out.pages = cloneJSON(def.pages || []);
+      out.guest = { pages: cloneJSON((def.guest && def.guest.pages && def.guest.pages.length) ? def.guest.pages : (def.pages || [])) };
+      out.guestMode = false;
+      sendJSON(res, 200, out);
       return;
     }
     // v0.4：把当前配置存为「全局默认」（需登录）。只存公开字段，剔除账号/私钥/内部字段。
@@ -1140,10 +1228,10 @@ const server = http.createServer(async (req, res) => {
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
-      const safe = publicConfig(deepMerge(DEFAULT_CONFIG, posted || {}));
-      // 只保留与「样式 / 分页（标签+组件+分组+顺序）/ 搜索」相关的部分作为全局默认
+      const safe = sanitizeConfig(deepMerge(DEFAULT_CONFIG, posted || {}));
+      // 只保留与「样式 / 分页（标签+组件+分组+顺序）/ 访客公开页 / 搜索」相关的部分作为全局默认
       const pick = {};
-      ['site', 'style', 'pages', 'search'].forEach(function (k) {
+      ['site', 'style', 'pages', 'guest', 'search'].forEach(function (k) {
         if (safe[k] !== undefined) pick[k] = safe[k];
       });
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -1157,12 +1245,13 @@ const server = http.createServer(async (req, res) => {
     // 首页混排排序保存：v0.3 起必须登录（管理员会话）才能调整；v0.6 按页保存
     if (pathname === '/api/order' && req.method === 'POST') {
       const sess = authInfo(req);
-      const myPages = pagesOf(sess);
-      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req, 128 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const scope = scopeOf(posted);
+      const myPages = pagesOf(sess, scope);
+      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const order = posted && posted.order;
       const page = getPage(myPages, posted && posted.pageId);
       const valid = topLevelValid(page); // 分组占一个位置，分组内标签不在顶层
@@ -1173,19 +1262,19 @@ const server = http.createServer(async (req, res) => {
       }
       page.layout.order = order;
       saveConfig(config);
-      sendJSON(res, 200, { ok: true, scope: sess.role, pageId: page.id });
+      sendJSON(res, 200, { ok: true, scope: sess.role, pageScope: scope, pageId: page.id });
       return;
     }
 
     // 小组件增删改/调整大小（需登录）：接收完整 widgets 数组，服务端校验并同步排序
     if (pathname === '/api/widgets' && req.method === 'POST') {
       const sess = authInfo(req);
-      const myPages = pagesOf(sess);
-      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req, 256 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const myPages = pagesOf(sess, scopeOf(posted));
+      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const list = posted && posted.widgets;
       if (!Array.isArray(list) || list.length > 60) { sendJSON(res, 400, { error: 'invalid widgets' }); return; }
       const page = getPage(myPages, posted && posted.pageId);
@@ -1227,12 +1316,12 @@ const server = http.createServer(async (req, res) => {
     // v0.6：支持分组卡片大小 span/rowSpan，并按页保存
     if (pathname === '/api/groups' && req.method === 'POST') {
       const sess = authInfo(req);
-      const myPages = pagesOf(sess);
-      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req, 128 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const myPages = pagesOf(sess, scopeOf(posted));
+      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const page = getPage(myPages, posted && posted.pageId);
       const glist = Array.isArray(posted && posted.groups) ? posted.groups.slice(0, 60) : [];
       const tlist = Array.isArray(posted && posted.tabs) ? posted.tabs : [];
@@ -1270,12 +1359,13 @@ const server = http.createServer(async (req, res) => {
     // v0.7：管理员改公开页，普通用户改自己的页；支持改名、图标、排序
     if (pathname === '/api/pages' && req.method === 'POST') {
       const sess = authInfo(req);
-      const myPages = pagesOf(sess);
-      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req, 128 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const scope = scopeOf(posted);
+      const myPages = pagesOf(sess, scope);
+      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const action = String((posted && posted.action) || '');
       const nameOf = (v, fb) => String(v || fb).trim().slice(0, 24) || fb;
 
@@ -1333,7 +1423,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 修改登录账号 / 密码（需登录）。管理员改管理员账号；普通用户改自己的账号
+    // 修改登录账号 / 密码 / 头像（需登录）。管理员改管理员账号；普通用户改自己的账号
     if (pathname === '/api/account' && req.method === 'POST') {
       const sess = authInfo(req);
       if (!sess) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
@@ -1344,6 +1434,9 @@ const server = http.createServer(async (req, res) => {
       const nu = (posted && posted.user || '').toString().trim().slice(0, 40);
       const np = (posted && posted.pass || '').toString();
       if (np && np.length < 6) { sendJSON(res, 400, { error: '密码至少 6 位' }); return; }
+      // v0.8：头像（http(s) / 站内路径 / data:image）。只改头像时不清会话
+      const hasAvatar = !!(posted && typeof posted.avatar === 'string');
+      const navatar = hasAvatar ? normAvatar(posted.avatar) : '';
 
       const taken = (name, selfId) => {
         if (name === (config.account && config.account.user) && selfId !== 'admin') return true;
@@ -1355,13 +1448,19 @@ const server = http.createServer(async (req, res) => {
         const newUser = nu || (cur && cur.user) || 'admin';
         if (!newUser) { sendJSON(res, 400, { error: '用户名不能为空' }); return; }
         if (taken(newUser, 'admin')) { sendJSON(res, 400, { error: '用户名已被占用' }); return; }
-        if (np) config.account = makeAccount(newUser, np);
-        else config.account = { user: newUser, salt: cur.salt, hash: cur.hash };
+        const relogin = (newUser !== (cur && cur.user)) || !!np;
+        const acc = np ? makeAccount(newUser, np) : { salt: cur.salt, hash: cur.hash };
+        config.account = {
+          user: newUser, salt: acc.salt, hash: acc.hash,
+          avatar: hasAvatar ? navatar : ((cur && cur.avatar) || '')
+        };
         saveConfig(config);
-        // 只让管理员会话失效，普通用户仍保持登录
-        SESSIONS.forEach((v, t) => { if (v.role === 'admin') SESSIONS.delete(t); });
-        saveSessions();
-        sendJSON(res, 200, { ok: true, role: 'admin' });
+        // 只有账号或密码变化才让管理员会话失效；仅换头像保持登录
+        if (relogin) {
+          SESSIONS.forEach((v, t) => { if (v.role === 'admin') SESSIONS.delete(t); });
+          saveSessions();
+        }
+        sendJSON(res, 200, { ok: true, role: 'admin', avatar: config.account.avatar, relogin: relogin });
         return;
       }
 
@@ -1369,13 +1468,17 @@ const server = http.createServer(async (req, res) => {
       if (!u) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const newUser = nu || u.user;
       if (taken(newUser, u.id)) { sendJSON(res, 400, { error: '用户名已被占用' }); return; }
+      const relogin = (newUser !== u.user) || !!np;
       u.user = newUser;
       if (np) { const acc = makeAccount(newUser, np); u.salt = acc.salt; u.hash = acc.hash; }
+      if (hasAvatar) u.avatar = navatar;
       saveConfig(config);
-      // 该用户的所有会话失效（含当前），需要重新登录
-      SESSIONS.forEach((v, t) => { if (v.role === 'user' && v.uid === u.id) SESSIONS.delete(t); });
-      saveSessions();
-      sendJSON(res, 200, { ok: true, role: 'user' });
+      // 该用户的所有会话失效（含当前），需要重新登录（仅改头像除外）
+      if (relogin) {
+        SESSIONS.forEach((v, t) => { if (v.role === 'user' && v.uid === u.id) SESSIONS.delete(t); });
+        saveSessions();
+      }
+      sendJSON(res, 200, { ok: true, role: 'user', avatar: u.avatar || '', relogin: relogin });
       return;
     }
 
@@ -1384,14 +1487,18 @@ const server = http.createServer(async (req, res) => {
       if (!isAdmin(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const brief = (u) => ({
         id: u.id, user: u.user, role: 'user', createdAt: u.createdAt,
+        avatar: u.avatar || '',
         pages: (u.pages || []).length,
         tabs: (u.pages || []).reduce((n, p) => n + (p.tabs || []).length, 0)
       });
       if (req.method === 'GET') {
         sendJSON(res, 200, {
           ok: true,
-          admin: { user: config.account.user, role: 'admin' },
-          users: (config.users || []).map(brief)
+          admin: { user: config.account.user, role: 'admin', avatar: config.account.avatar || '' },
+          users: (config.users || []).map(brief),
+          registrations: (config.registrations || []).map((r) => ({
+            id: r.id, user: r.user, note: r.note, createdAt: r.createdAt
+          }))
         });
         return;
       }
@@ -1411,14 +1518,17 @@ const server = http.createServer(async (req, res) => {
         if ((config.users || []).length >= 40) { sendJSON(res, 400, { ok: false, error: '用户数量已达上限（40）' }); return; }
         if (exists(name)) { sendJSON(res, 400, { ok: false, error: '用户名已存在' }); return; }
         const acc = makeAccount(name, pass);
-        // 新用户从「公开页」复制一份作为初始页面，登录后即可直接使用/修改
-        const starter = JSON.parse(JSON.stringify(normalizePages(config.pages, 12)));
+        // v0.8：新用户从「访客公开页」复制一份作为初始页面，登录后即可直接使用/修改
+        const starter = cloneJSON(normalizePages(
+          (config.guest && config.guest.pages && config.guest.pages.length) ? config.guest.pages : config.pages, 12));
         const u = {
           id: 'u' + crypto.randomBytes(6).toString('hex'),
           user: name, salt: acc.salt, hash: acc.hash, role: 'user',
-          createdAt: Date.now(), pages: starter
+          avatar: '', createdAt: Date.now(), pages: starter
         };
         config.users.push(u);
+        // 同名注册申请一并清掉，避免重复审批
+        config.registrations = (config.registrations || []).filter((r) => r.user !== name);
         saveConfig(config);
         sendJSON(res, 200, { ok: true, id: u.id, users: config.users.map(brief) });
         return;
@@ -1458,6 +1568,98 @@ const server = http.createServer(async (req, res) => {
         SESSIONS.forEach((v, t) => { if (v.role === 'user' && v.uid === id) SESSIONS.delete(t); });
         saveSessions();
         sendJSON(res, 200, { ok: true, users: config.users.map(brief) });
+        return;
+      }
+      sendJSON(res, 400, { ok: false, error: 'unknown action' });
+      return;
+    }
+
+    // v0.8：注册申请（登录页公开提交，需管理员审批后才创建账号）
+    if (pathname === '/api/register' && req.method === 'POST') {
+      const buf = await readBody(req, 32 * 1024);
+      let posted;
+      try { posted = JSON.parse(buf.toString('utf8')); }
+      catch { sendJSON(res, 200, { ok: false, error: 'invalid json' }); return; }
+      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      const now = Date.now();
+      const rate = REG_RATE.get(ip) || { n: 0, t: now };
+      if (now - rate.t > 10 * 60000) { rate.n = 0; rate.t = now; }
+      rate.n++;
+      REG_RATE.set(ip, rate);
+      if (rate.n > 5) { sendJSON(res, 200, { ok: false, error: '提交过于频繁，请稍后再试' }); return; }
+
+      const name = String((posted && posted.user) || '').trim();
+      const pass = String((posted && posted.pass) || '');
+      const note = String((posted && posted.note) || '').trim().slice(0, 200);
+      if (!/^[A-Za-z0-9_\u4e00-\u9fa5.\-]{2,40}$/.test(name)) {
+        sendJSON(res, 200, { ok: false, error: '用户名 2~40 位，仅支持中英文、数字、下划线、点、短横线' }); return;
+      }
+      if (pass.length < 6) { sendJSON(res, 200, { ok: false, error: '密码至少 6 位' }); return; }
+      if (pass.length > 200) { sendJSON(res, 200, { ok: false, error: '密码过长' }); return; }
+      const taken = name === (config.account && config.account.user) ||
+        (config.users || []).some((u) => u.user === name) ||
+        (config.registrations || []).some((r) => r.user === name);
+      if (taken) { sendJSON(res, 200, { ok: false, error: '用户名已被占用，换一个试试' }); return; }
+      if ((config.registrations || []).length >= 50) {
+        sendJSON(res, 200, { ok: false, error: '待审批申请已满，请稍后再试' }); return;
+      }
+      const acc = makeAccount(name, pass);
+      config.registrations.push({
+        id: 'r' + crypto.randomBytes(5).toString('hex'),
+        user: name, salt: acc.salt, hash: acc.hash, note: note, createdAt: Date.now()
+      });
+      saveConfig(config);
+      sendJSON(res, 200, { ok: true });
+      return;
+    }
+
+    // v0.8：审批注册申请（仅管理员）
+    if (pathname === '/api/registrations' && (req.method === 'GET' || req.method === 'POST')) {
+      if (!isAdmin(req)) { sendJSON(res, 401, { ok: false, error: 'unauthorized' }); return; }
+      const list = () => (config.registrations || []).map((r) => ({
+        id: r.id, user: r.user, note: r.note, createdAt: r.createdAt
+      }));
+      if (req.method === 'GET') { sendJSON(res, 200, { ok: true, registrations: list() }); return; }
+
+      const buf = await readBody(req, 64 * 1024);
+      let posted;
+      try { posted = JSON.parse(buf.toString('utf8')); }
+      catch { sendJSON(res, 400, { ok: false, error: 'invalid json' }); return; }
+      const action = String((posted && posted.action) || '');
+      const id = String((posted && posted.id) || '');
+      const idx = (config.registrations || []).findIndex((r) => r.id === id);
+      if (idx < 0) { sendJSON(res, 404, { ok: false, error: '申请不存在或已处理' }); return; }
+      const r = config.registrations[idx];
+
+      if (action === 'reject') {
+        config.registrations.splice(idx, 1);
+        saveConfig(config);
+        sendJSON(res, 200, { ok: true, registrations: list() });
+        return;
+      }
+      if (action === 'approve') {
+        if ((config.users || []).length >= 40) {
+          sendJSON(res, 400, { ok: false, error: '用户数量已达上限（40）' }); return;
+        }
+        const dup = r.user === config.account.user || (config.users || []).some((u) => u.user === r.user);
+        if (dup) { sendJSON(res, 400, { ok: false, error: '同名用户已存在，请先拒绝该申请' }); return; }
+        const starter = cloneJSON(normalizePages(
+          (config.guest && config.guest.pages && config.guest.pages.length) ? config.guest.pages : config.pages, 12));
+        config.users.push({
+          id: 'u' + crypto.randomBytes(6).toString('hex'),
+          user: r.user, salt: r.salt, hash: r.hash, role: 'user',
+          avatar: '', createdAt: Date.now(), pages: starter
+        });
+        config.registrations.splice(idx, 1);
+        saveConfig(config);
+        sendJSON(res, 200, {
+          ok: true, registrations: list(),
+          users: config.users.map((u) => ({
+            id: u.id, user: u.user, role: 'user', createdAt: u.createdAt, avatar: u.avatar || '',
+            pages: (u.pages || []).length,
+            tabs: (u.pages || []).reduce((n, p) => n + (p.tabs || []).length, 0)
+          }))
+        });
         return;
       }
       sendJSON(res, 400, { ok: false, error: 'unknown action' });

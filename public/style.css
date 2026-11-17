@@ -32,6 +32,9 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* v0.8：通用隐藏工具类（首页左上角按钮 / 头像图片依赖它，之前缺失导致按钮全部常显） */
+.hidden { display: none !important; }
+
 html, body { height: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 body {
@@ -189,12 +192,16 @@ a { color: inherit; text-decoration: none; }
 .search .search-go svg { width: 19px; height: 19px; fill: none; stroke: currentColor;
   stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
+/* v0.8：已登录时避免「登录」按钮闪一下（boot 完成后改为精确控制） */
+html.has-session #loginBtn { display: none !important; }
+
 /* ---------- v0.6 左上角竖排圆形按钮（仅图标，无文字） ---------- */
 .corner-actions {
   position: fixed; left: 14px; top: 14px; z-index: 60;
   display: flex; flex-direction: column; gap: 9px; align-items: center;
   transform: translateX(-150%); opacity: 0; pointer-events: none;
-  transition: transform .26s cubic-bezier(.2,.8,.25,1), opacity .2s;
+  /* v0.8：与左侧分页栏同一套动效（时长/缓动一致） */
+  transition: transform .32s cubic-bezier(.22,.8,.24,1), opacity .28s ease;
 }
 .corner-actions.show { transform: translateX(0); opacity: 1; pointer-events: auto; }
 .ca-btn {
@@ -205,10 +212,15 @@ a { color: inherit; text-decoration: none; }
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 8px 22px rgba(0,0,0,0.26);
   transition: background .16s, transform .16s, border-color .16s;
+  overflow: hidden;
 }
 .ca-btn:hover { background: rgba(59,130,246,0.72); border-color: rgba(255,255,255,0.7); transform: scale(1.06); }
 .ca-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor;
   stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
+/* v0.8：已登录头像按钮（图片 / 用户名首字） */
+.ca-avatar { padding: 0; }
+.ca-avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ca-avatar-ch { font-size: 15px; font-weight: 700; letter-spacing: .2px; text-transform: uppercase; }
 /* 编辑中：按钮高亮，指示当前处于编辑模式 */
 .ca-btn.on { background: linear-gradient(135deg, #3B82F6, #22D3EE); border-color: rgba(255,255,255,0.8); }
 /* 触屏设备没有 hover，常驻显示，否则无法进入编辑 / 切换分页 */
@@ -233,7 +245,7 @@ a { color: inherit; text-decoration: none; }
   max-height: 74vh; overflow-y: auto; scrollbar-width: none;
   /* v0.7：和左上角按钮一样，鼠标靠近左侧才滑出 */
   transform: translate(-16px, -50%); opacity: 0; pointer-events: none;
-  transition: transform .26s cubic-bezier(.2,.8,.25,1), opacity .2s;
+  transition: transform .32s cubic-bezier(.22,.8,.24,1), opacity .28s ease;
 }
 .page-rail.show { transform: translate(0, -50%); opacity: 1; pointer-events: auto; }
 .page-rail.show:hover { opacity: 1; }
@@ -301,11 +313,11 @@ a { color: inherit; text-decoration: none; }
   border: 2px solid transparent; background-clip: content-box;
 }
 .board-wrap::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.5); background-clip: content-box; }
-/* v0.7：滚轮翻页时的滑入反馈 */
-.board.pg-next { animation: pgNext .34s cubic-bezier(.2,.8,.25,1); }
-.board.pg-prev { animation: pgPrev .34s cubic-bezier(.2,.8,.25,1); }
-@keyframes pgNext { from { opacity: .15; transform: translateY(28px); } to { opacity: 1; transform: none; } }
-@keyframes pgPrev { from { opacity: .15; transform: translateY(-28px); } to { opacity: 1; transform: none; } }
+/* v0.7：滚轮翻页时的滑入反馈（v0.8：放慢到 .68s，位移更明显） */
+.board.pg-next { animation: pgNext .68s cubic-bezier(.22,.8,.24,1); }
+.board.pg-prev { animation: pgPrev .68s cubic-bezier(.22,.8,.24,1); }
+@keyframes pgNext { from { opacity: 0; transform: translateY(46px) scale(.985); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes pgPrev { from { opacity: 0; transform: translateY(-46px) scale(.985); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
 .board {
   margin: 22px auto 6px;
   width: var(--content-w);
@@ -661,6 +673,7 @@ body.editing .g-label[contenteditable="true"] { opacity: 1; pointer-events: auto
   .corner-actions { left: 10px; top: 10px; gap: 7px; }
   .ca-btn { width: 34px; height: 34px; }
   .ca-btn svg { width: 17px; height: 17px; }
+  .ca-avatar-ch { font-size: 13px; }
 
   .board-wrap { padding: 0; }
   .board {

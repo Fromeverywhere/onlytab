@@ -3,7 +3,13 @@
 var TOKEN = sessionStorage.getItem('onlytab_admin_token') || localStorage.getItem('onlytab_admin_token') || '';
 var CURRENT_USER = '';
 var MY_ROLE = 'admin'; // v0.7：admin | user
+var MY_AVATAR = '';    // v0.8：当前账号头像
 var CONFIG = null;
+// v0.8：管理员自己的分页面与访客公开页是两套独立数据
+var MINE_PAGES = [];
+var GUEST_PAGES = [];
+var SCOPE = 'mine'; // mine | guest
+var REGS = [];      // v0.8：待审批注册
 
 // 背景预设（5 个渐变方案）
 var BG_PRESETS = [
@@ -181,26 +187,86 @@ function goLogin() {
 // v0.7：登录由 /login 页面完成，控制台只负责校验会话
 async function doLogin() { goLogin(); }
 
-// ---------- 修改账号 ----------
+// ---------- 修改账号 / 头像 ----------
+function renderAccAvatar() {
+  var box = document.getElementById('accAvatarPrev');
+  if (!box) return;
+  if (MY_AVATAR) {
+    box.innerHTML = '<img src="' + escapeAttr(MY_AVATAR) + '" alt="" onerror="this.style.display=\'none\'">';
+  } else {
+    box.textContent = String(CURRENT_USER || '?').trim().charAt(0).toUpperCase();
+  }
+  var inp = document.getElementById('accAvatar');
+  if (inp && document.activeElement !== inp) inp.value = MY_AVATAR;
+}
+
 document.getElementById('accBtn').onclick = async function () {
   var nu = document.getElementById('accUser').value.trim();
   var np = document.getElementById('accPass').value;
+  var av = document.getElementById('accAvatar').value.trim();
   var status = document.getElementById('accStatus');
   status.style.color = '#dc2626';
   if (!nu) { status.textContent = '用户名不能为空'; return; }
   if (np && np.length < 6) { status.textContent = '密码至少 6 位'; return; }
   try {
-    var j = await (await api('/api/account', 'POST', { user: nu, pass: np })).json();
+    var j = await (await api('/api/account', 'POST', { user: nu, pass: np, avatar: av })).json();
     if (j.ok) {
-      status.style.color = '#16a34a'; status.textContent = '已修改，请重新登录';
-      TOKEN = ''; CURRENT_USER = '';
-      sessionStorage.removeItem('onlytab_admin_token');
-      localStorage.removeItem('onlytab_admin_token');
+      MY_AVATAR = j.avatar || '';
+      CURRENT_USER = nu;
+      renderAccAvatar();
       document.getElementById('accPass').value = '';
-      setTimeout(function () { showLogin(true); }, 800);
+      if (j.relogin) {
+        status.style.color = '#16a34a'; status.textContent = '已修改，请重新登录';
+        TOKEN = '';
+        try { sessionStorage.removeItem('onlytab_admin_token'); localStorage.removeItem('onlytab_admin_token'); } catch (e) {}
+        setTimeout(function () { goLogin(); }, 900);
+      } else {
+        status.style.color = '#16a34a'; status.textContent = '账号设置已保存 ✓';
+      }
     } else status.textContent = j.error || '修改失败';
   } catch (e) { status.textContent = '修改失败：' + e.message; }
 };
+
+(function bindAccAvatar() {
+  var up = document.getElementById('accAvatarUp');
+  var clr = document.getElementById('accAvatarClear');
+  var file = document.getElementById('accAvatarFile');
+  var inp = document.getElementById('accAvatar');
+  if (inp) inp.oninput = function () { MY_AVATAR = inp.value.trim(); renderAccAvatarVisualOnly(); };
+  function renderAccAvatarVisualOnly() {
+    var box = document.getElementById('accAvatarPrev');
+    if (!box) return;
+    if (MY_AVATAR) box.innerHTML = '<img src="' + escapeAttr(MY_AVATAR) + '" alt="" onerror="this.style.display=\'none\'">';
+    else box.textContent = String(CURRENT_USER || '?').trim().charAt(0).toUpperCase();
+  }
+  if (up && file) {
+    up.onclick = function () { file.click(); };
+    file.onchange = function () {
+      var f = file.files && file.files[0];
+      file.value = '';
+      if (!f) return;
+      up.textContent = '上传中…';
+      uploadFile(f).then(function (url) {
+        MY_AVATAR = url;
+        if (inp) inp.value = url;
+        renderAccAvatarVisualOnly();
+        up.textContent = '⬆ 上传图片';
+        var st = document.getElementById('accStatus');
+        if (st) { st.style.color = '#16a34a'; st.textContent = '头像已上传，点「保存账号设置」生效'; }
+      }).catch(function (e) {
+        up.textContent = '⬆ 上传图片';
+        alert('上传失败：' + e.message);
+      });
+    };
+  }
+  if (clr) clr.onclick = function () {
+    MY_AVATAR = '';
+    if (inp) inp.value = '';
+    renderAccAvatarVisualOnly();
+    var st = document.getElementById('accStatus');
+    if (st) { st.style.color = '#16a34a'; st.textContent = '已改为用户名首字，点「保存账号设置」生效'; }
+  };
+})();
 
 // ---------- 上传 ----------
 function uploadFile(file) {
@@ -321,11 +387,13 @@ document.getElementById('logoutBtn').onclick = async function () {
     await fetch('/api/logout', { method: 'POST', headers: { 'x-admin-token': TOKEN } });
   } catch (e) { /* 离线也允许本地退出 */ }
   TOKEN = ''; CURRENT_USER = '';
-  sessionStorage.removeItem('onlytab_admin_token');
-  localStorage.removeItem('onlytab_admin_token');
+  try {
+    sessionStorage.removeItem('onlytab_admin_token');
+    localStorage.removeItem('onlytab_admin_token');
+  } catch (e) {}
   clearDirty();
-  showLogin(true);
-  toastCenter('已退出登录', '下次进入控制台需要重新输入密码');
+  // v0.8：退出登录回到主页（不再停留在控制台）
+  window.location.replace('/');
 };
 
 // ---------- v0.5：分组 ----------
@@ -1069,9 +1137,13 @@ function exportGlobal() {
   readSite();
   rebuildOrder();
   var out = {};
-  ['site', 'search', 'weather', 'style', 'pages'].forEach(function (k) {
+  ['site', 'search', 'weather', 'style'].forEach(function (k) {
     if (CONFIG[k] !== undefined) out[k] = JSON.parse(JSON.stringify(CONFIG[k]));
   });
+  // v0.8：同时导出「我的分页面」与「访客公开页」，直接导出哪个作用域都不会丢数据
+  out.pages = JSON.parse(JSON.stringify(MINE_PAGES.length ? MINE_PAGES : (CONFIG.pages || [])));
+  out.guest = { pages: JSON.parse(JSON.stringify(GUEST_PAGES || [])) };
+  if (!out.guest.pages.length) delete out.guest;
   if (out.weather) { delete out.weather.qweatherPrivateKey; delete out.weather.qweatherKey; }
   downloadJSON('onlytab-global-' + stamp() + '.json', out);
   setStatus('全局设置已导出', true);
@@ -1105,22 +1177,31 @@ function importGlobal() {
     });
     if (Array.isArray(data.pages) && data.pages.length) {
       // v0.6：新版备份带分页面
-      CONFIG.pages = JSON.parse(JSON.stringify(data.pages));
+      MINE_PAGES = JSON.parse(JSON.stringify(data.pages));
     } else if (data.tabs || data.widgets || data.groups || data.layout) {
       // v0.5 及更早的扁平备份：整包塞进第一个分页面
-      var first = (CONFIG.pages && CONFIG.pages[0]) || { id: 'p1', name: '首页' };
+      var first = (MINE_PAGES && MINE_PAGES[0]) || { id: 'p1', name: '首页' };
       first.tabs = data.tabs || [];
       first.widgets = data.widgets || [];
       first.groups = data.groups || [];
       first.layout = data.layout || { order: [] };
-      CONFIG.pages = [first];
+      MINE_PAGES = [first];
     }
+    // v0.8：访客公开页（旧备份没有则保持现状）
+    if (data.guest && Array.isArray(data.guest.pages) && data.guest.pages.length) {
+      GUEST_PAGES = JSON.parse(JSON.stringify(data.guest.pages));
+    }
+    SCOPE = 'mine';
+    CONFIG.pages = MINE_PAGES;
     var have = CONFIG.pages.filter(function (p) { return p.id === (EP && EP.id); })[0];
     EP = have || CONFIG.pages[0];
     normalizeEP();
     // 账号/私钥保持当前值
     renderAll();
-    api('/api/config', 'POST', CONFIG).then(function (r) {
+    var payload = JSON.parse(JSON.stringify(CONFIG));
+    payload.pages = MINE_PAGES;
+    payload.guest = { pages: GUEST_PAGES };
+    api('/api/config', 'POST', payload).then(function (r) {
       if (r.ok) setStatus('全局设置已导入并保存 ✓', true); else setStatus('导入后保存失败', false);
     }).catch(function (e) { setStatus('导入失败：' + e.message, false); });
   });
@@ -1148,13 +1229,18 @@ function importTabs() {
 function setAsDefault() {
   readSite();
   rebuildOrder();
-  if (!confirm('把当前的样式、所有分页面（标签/组件/分组）保存为「全局默认」？之后「恢复默认」与新设备将以此为准。')) return;
-  api('/api/default', 'POST', CONFIG).then(function (r) {
+  if (!confirm('把当前的样式、所有分页面（标签/组件/分组）与访客公开页保存为「全局默认」？之后「恢复默认」与新设备将以此为准。')) return;
+  var payload = JSON.parse(JSON.stringify(CONFIG));
+  payload.pages = MINE_PAGES;
+  payload.guest = { pages: GUEST_PAGES };
+  api('/api/default', 'POST', payload).then(function (r) {
     if (r.ok) {
       // 同步本地 DEFAULTS，供「恢复默认」使用
-      ['site', 'style', 'pages', 'search'].forEach(function (k) {
+      ['site', 'style', 'pages', 'guest', 'search'].forEach(function (k) {
         if (CONFIG[k] !== undefined) DEFAULTS[k] = JSON.parse(JSON.stringify(CONFIG[k]));
       });
+      DEFAULTS.pages = JSON.parse(JSON.stringify(MINE_PAGES));
+      DEFAULTS.guest = { pages: JSON.parse(JSON.stringify(GUEST_PAGES)) };
       setStatus('已保存为全局默认 ✓', true);
     } else setStatus('保存失败', false);
   }).catch(function (e) { setStatus('保存失败：' + e.message, false); });
@@ -1164,7 +1250,14 @@ function setAsDefault() {
 document.getElementById('saveBtn').onclick = function () {
   readSite();
   rebuildOrder();
-  api('/api/config', 'POST', CONFIG).then(function (r) {
+  // v0.8：管理员保存时需要同时提交「我的分页面」与「访客公开页」两套数据
+  var payload = CONFIG;
+  if (MY_ROLE === 'admin') {
+    payload = JSON.parse(JSON.stringify(CONFIG));
+    payload.pages = MINE_PAGES;
+    payload.guest = { pages: GUEST_PAGES };
+  }
+  api('/api/config', 'POST', payload).then(function (r) {
     if (r.ok) {
       clearDirty();
       setStatus('已保存 ✓', true);
@@ -1179,16 +1272,24 @@ document.getElementById('saveBtn').onclick = function () {
   });
 };
 document.getElementById('resetBtn').onclick = function () {
-  if (!confirm('将恢复为默认配置（含所有分页面）并保存，确定？')) return;
+  if (!confirm('将恢复为默认配置（含所有分页面与访客公开页）并保存，确定？')) return;
   CONFIG = JSON.parse(JSON.stringify(DEFAULTS));
   if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
     CONFIG.pages = [{ id: 'p1', name: '首页', tabs: [], widgets: [], groups: [], layout: { order: [] } }];
   }
+  MINE_PAGES = CONFIG.pages;
+  GUEST_PAGES = (CONFIG.guest && CONFIG.guest.pages && CONFIG.guest.pages.length)
+    ? CONFIG.guest.pages : JSON.parse(JSON.stringify(CONFIG.pages));
+  SCOPE = 'mine';
+  CONFIG.pages = MINE_PAGES;
   EP = CONFIG.pages[0];
   normalizeEP();
   rebuildOrder();
   renderAll();
-  api('/api/config', 'POST', CONFIG).then(function (r) {
+  var payload = JSON.parse(JSON.stringify(CONFIG));
+  payload.pages = MINE_PAGES;
+  payload.guest = { pages: GUEST_PAGES };
+  api('/api/config', 'POST', payload).then(function (r) {
     if (r.ok) { clearDirty(); setStatus('已恢复默认 ✓', true); toastCenter('已恢复默认', '刷新首页即可看到默认布局'); }
     else toastCenter('恢复失败', '请重新登录后再试', true);
   });
@@ -1208,7 +1309,7 @@ function currentOrder() {
   return order;
 }
 async function saveOrder(order) {
-  return (await api('/api/order', 'POST', { order: order, pageId: (EP && EP.id) || '' })).json();
+  return (await api('/api/order', 'POST', { order: order, pageId: (EP && EP.id) || '', scope: SCOPE })).json();
 }
 function orderLSKey() { return 'onlytab_order:' + ((EP && EP.id) || 'p1'); }
 document.getElementById('resetLayoutBtn').onclick = async function () {
@@ -1315,17 +1416,20 @@ function renderAll() {
 // v0.6：控制台编辑的是「某一个分页面」，EP 指向它
 var EP = null;
 var EP_KEY = 'onlytab_edit_page';
+// v0.8：我的分页面 / 访客公开页各自记住上次编辑的那一页
+function epKey() { return EP_KEY + ':' + SCOPE; }
 // 内置默认页（把上面的扁平默认包装成单页）
 DEFAULTS.pages = [{
-  id: 'p1', name: '首页',
+  id: 'p1', name: '首页', icon: 'preset:home',
   tabs: DEFAULTS.tabs, widgets: DEFAULTS.widgets,
   groups: DEFAULTS.groups, layout: DEFAULTS.layout
 }];
+DEFAULTS.guest = { pages: JSON.parse(JSON.stringify(DEFAULTS.pages)) };
 
 function pickEditPage() {
   var ps = CONFIG.pages || [];
   var want = '';
-  try { want = sessionStorage.getItem(EP_KEY) || ''; } catch (e) {}
+  try { want = sessionStorage.getItem(epKey()) || ''; } catch (e) {}
   var p = ps.filter(function (x) { return x.id === want; })[0];
   return p || ps[0];
 }
@@ -1337,6 +1441,35 @@ function normalizeEP() {
   if (!EP.layout) EP.layout = { order: [] };
   EP.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
   EP.widgets.forEach(function (w) { if (!Array.isArray(w.images)) w.images = []; ensureWStyle(w); });
+}
+
+// ---------- v0.8：作用域（我的分页面 / 访客公开页） ----------
+function scopePages() { return SCOPE === 'guest' ? GUEST_PAGES : MINE_PAGES; }
+function syncScopeUI() {
+  var sw = document.getElementById('scopeSwitch');
+  if (sw) {
+    Array.prototype.forEach.call(sw.querySelectorAll('button'), function (b) {
+      b.classList.toggle('on', b.dataset.scope === SCOPE);
+    });
+  }
+  var d = document.getElementById('scopeDesc');
+  if (d) {
+    d.innerHTML = SCOPE === 'guest'
+      ? '这是<b>未登录访客</b>看到的公开页，和「我的分页面」完全独立：在这里改标签 / 组件 / 分组 / 顺序，只影响访客；管理员的个人页保持不变。最多 12 页，至少保留 1 页。'
+      : '像浏览器标签页一样把图标分成多屏：首页左侧分页栏就是切换入口（鼠标靠近左边缘才滑出，滚轮也能上下翻页）。下面「小组件」「标签」两个子页编辑的是<b>当前选中的这一页</b>（蓝色高亮那张）。最多 12 页，至少保留 1 页。';
+  }
+}
+function switchScope(s) {
+  s = (s === 'guest') ? 'guest' : 'mine';
+  if (s === SCOPE) return;
+  readSite();
+  SCOPE = s;
+  CONFIG.pages = scopePages();
+  EP = pickEditPage() || CONFIG.pages[0];
+  normalizeEP();
+  syncScopeUI();
+  renderAll();
+  setStatus(SCOPE === 'guest' ? '正在编辑「访客公开页」' : '正在编辑「我的分页面」', true);
 }
 
 // ---------- v0.6：分页面管理 ----------
@@ -1353,7 +1486,7 @@ function selectEditPage(pid) {
   readSite(); // 先把当前页面上正在编辑的输入落回 EP
   EP = p;
   normalizeEP();
-  try { sessionStorage.setItem(EP_KEY, p.id); } catch (e) {}
+  try { sessionStorage.setItem(epKey(), p.id); } catch (e) {}
   renderAll();
   setStatus('正在编辑「' + (p.name || p.id) + '」', true);
 }
@@ -1422,7 +1555,7 @@ function renderPageList() {
       var still = CONFIG.pages.filter(function (x) { return x.id === (EP && EP.id); })[0];
       EP = still || CONFIG.pages[0];
       normalizeEP();
-      try { sessionStorage.setItem(EP_KEY, EP.id); } catch (e) {}
+      try { sessionStorage.setItem(epKey(), EP.id); } catch (e) {}
       renderAll();
       markDirty();
       setStatus('分页面已删除，点「保存」生效', true);
@@ -1430,10 +1563,20 @@ function renderPageList() {
   });
   var addBtn = document.getElementById('addPageBtn');
   if (addBtn) addBtn.disabled = ps.length >= 12;
+  syncScopeUI();
 }
+(function bindScopeSwitch() {
+  var sw = document.getElementById('scopeSwitch');
+  if (!sw) return;
+  sw.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-scope]');
+    if (b) switchScope(b.dataset.scope);
+  });
+})();
 
 function addPage() {
-  var ps = CONFIG.pages || (CONFIG.pages = []);
+  var ps = scopePages();
+  CONFIG.pages = ps;
   if (ps.length >= 12) { alert('最多 12 个分页面'); return; }
   readSite();
   var id = nextPageId();
@@ -1445,11 +1588,13 @@ function addPage() {
   ps.push(p);
   EP = p;
   normalizeEP();
-  try { sessionStorage.setItem(EP_KEY, id); } catch (e) {}
+  try { sessionStorage.setItem(epKey(), id); } catch (e) {}
   renderAll();
   markDirty();
   switchPage('pages');
-  setStatus('已新增「' + p.name + '」，到「标签」页加图标，点「保存」生效', true);
+  setStatus(SCOPE === 'guest'
+    ? '已新增访客公开页「' + p.name + '」，点「保存」生效'
+    : '已新增「' + p.name + '」，到「标签」页加图标，点「保存」生效', true);
 }
 
 // ---------- v0.7：分页面图标 ----------
@@ -1542,17 +1687,24 @@ function userStatus(msg, ok) {
   el.style.color = ok ? '#16a34a' : '#dc2626';
   el.textContent = msg || '';
 }
+function uavatarHTML(name, avatar) {
+  var ch = escapeHtml(String(name || '?').trim().charAt(0).toUpperCase());
+  if (avatar) return '<span class="uavatar"><img src="' + escapeAttr(avatar) + '" alt="" onerror="this.style.display=\'none\'"></span>';
+  return '<span class="uavatar ch">' + ch + '</span>';
+}
 function renderUsers() {
   var box = document.getElementById('userList');
   if (!box) return;
   var admin = '<div class="uitem">' +
-    '<div class="uhd"><span class="uname">' + escapeHtml(CURRENT_USER || 'admin') + '</span><span class="ubadge admin">管理员</span></div>' +
-    '<div class="umeta">可以管理公开页、全局样式、全局默认与所有用户</div></div>';
+    '<div class="uhd">' + uavatarHTML(CURRENT_USER || 'admin', MY_AVATAR) +
+      '<span class="uname">' + escapeHtml(CURRENT_USER || 'admin') + '</span><span class="ubadge admin">管理员</span></div>' +
+    '<div class="umeta">可以管理我的分页面、访客公开页、全局样式、全局默认与所有用户</div></div>';
   var items = (USERS || []).map(function (u) {
     var d = '';
     try { d = new Date(u.createdAt || Date.now()).toLocaleDateString('zh-CN'); } catch (e) {}
     return '<div class="uitem">' +
-      '<div class="uhd"><span class="uname">' + escapeHtml(u.user) + '</span><span class="ubadge">用户</span></div>' +
+      '<div class="uhd">' + uavatarHTML(u.user, u.avatar) +
+        '<span class="uname">' + escapeHtml(u.user) + '</span><span class="ubadge">用户</span></div>' +
       '<div class="umeta">' + (u.pages || 0) + ' 个分页面 · ' + (u.tabs || 0) + ' 个标签' + (d ? ' · ' + escapeHtml(d) + ' 创建' : '') + '</div>' +
       '<div class="ubtns">' +
         '<button class="btn ghost sm" type="button" data-upass="' + escapeAttr(u.id) + '">重置密码</button>' +
@@ -1600,9 +1752,66 @@ function renderUsers() {
     };
   });
 }
+// v0.8：待审批注册申请
+function renderRegs() {
+  var box = document.getElementById('regList');
+  var empty = document.getElementById('regEmpty');
+  if (!box) return;
+  if (!REGS || !REGS.length) {
+    box.innerHTML = '';
+    if (empty) empty.classList.remove('hidden');
+    return;
+  }
+  if (empty) empty.classList.add('hidden');
+  box.innerHTML = REGS.map(function (r) {
+    var d = '';
+    try { d = new Date(r.createdAt || Date.now()).toLocaleString('zh-CN'); } catch (e) {}
+    return '<div class="uitem pending">' +
+      '<div class="uhd">' + uavatarHTML(r.user, '') +
+        '<span class="uname">' + escapeHtml(r.user) + '</span><span class="ubadge wait">待审批</span></div>' +
+      '<div class="umeta">' + (r.note ? '备注：' + escapeHtml(r.note) + ' · ' : '') + escapeHtml(d) + '</div>' +
+      '<div class="ubtns">' +
+        '<button class="btn sm" type="button" data-regok="' + escapeAttr(r.id) + '">✓ 通过</button>' +
+        '<button class="btn danger sm" type="button" data-regno="' + escapeAttr(r.id) + '">拒绝</button>' +
+      '</div></div>';
+  }).join('');
+  box.querySelectorAll('[data-regok]').forEach(function (b) {
+    b.onclick = function () {
+      var r = REGS.filter(function (x) { return x.id === b.dataset.regok; })[0];
+      if (!r) return;
+      if (!confirm('通过「' + r.user + '」的注册申请？会立即创建一个普通用户，初始分页面复制自访客公开页。')) return;
+      b.disabled = true;
+      api('/api/registrations', 'POST', { action: 'approve', id: r.id }).then(function (res) { return res.json(); }).then(function (j) {
+        if (j.ok) {
+          REGS = j.registrations || [];
+          if (Array.isArray(j.users)) USERS = j.users;
+          renderRegs(); renderUsers();
+          userStatus('已通过「' + r.user + '」，他可以直接登录了', true);
+        } else userStatus(j.error || '审批失败', false);
+        b.disabled = false;
+      }).catch(function (e) { b.disabled = false; userStatus('审批失败：' + e.message, false); });
+    };
+  });
+  box.querySelectorAll('[data-regno]').forEach(function (b) {
+    b.onclick = function () {
+      var r = REGS.filter(function (x) { return x.id === b.dataset.regno; })[0];
+      if (!r) return;
+      if (!confirm('拒绝「' + r.user + '」的注册申请？')) return;
+      api('/api/registrations', 'POST', { action: 'reject', id: r.id }).then(function (res) { return res.json(); }).then(function (j) {
+        if (j.ok) { REGS = j.registrations || []; renderRegs(); userStatus('已拒绝该申请', true); }
+        else userStatus(j.error || '操作失败', false);
+      }).catch(function (e) { userStatus('操作失败：' + e.message, false); });
+    };
+  });
+}
 function loadUsers() {
   return api('/api/users', 'GET').then(function (r) { return r.json(); }).then(function (j) {
-    if (j && j.ok) { USERS = j.users || []; renderUsers(); }
+    if (j && j.ok) {
+      USERS = j.users || [];
+      REGS = j.registrations || [];
+      renderUsers();
+      renderRegs();
+    }
   }).catch(function () {});
 }
 (function bindUsers() {
@@ -1634,13 +1843,14 @@ async function load() {
     var me = await (await api('/api/me', 'GET')).json();
     CURRENT_USER = me.user || '';
     MY_ROLE = me.role === 'user' ? 'user' : 'admin';
+    MY_AVATAR = me.avatar || '';
     applyRoleUI();
     // v0.4：加载管理员保存的「全局默认」用于「恢复默认」；失败则保留内置 DEFAULTS
     if (MY_ROLE === 'admin') {
       try {
         var def = await (await api('/api/default', 'GET')).json();
         if (def && typeof def === 'object') {
-          ['site', 'style', 'search', 'pages'].forEach(function (k) {
+          ['site', 'style', 'search', 'pages', 'guest'].forEach(function (k) {
             if (def[k] !== undefined) DEFAULTS[k] = JSON.parse(JSON.stringify(def[k]));
           });
         }
@@ -1648,10 +1858,21 @@ async function load() {
     }
     CONFIG = await (await api('/api/config')).json();
     if (MY_ROLE === 'user') {
-      if (Array.isArray(me.pages) && me.pages.length) CONFIG.pages = me.pages;
+      MINE_PAGES = (Array.isArray(me.pages) && me.pages.length)
+        ? me.pages : JSON.parse(JSON.stringify(DEFAULTS.pages));
+      GUEST_PAGES = [];
+    } else {
+      // v0.8：管理员拿到「我的分页面」+「访客公开页」两套
+      MINE_PAGES = (Array.isArray(CONFIG.pages) && CONFIG.pages.length)
+        ? CONFIG.pages : JSON.parse(JSON.stringify(DEFAULTS.pages));
+      GUEST_PAGES = (CONFIG.guest && Array.isArray(CONFIG.guest.pages) && CONFIG.guest.pages.length)
+        ? CONFIG.guest.pages : JSON.parse(JSON.stringify(MINE_PAGES));
     }
+    SCOPE = 'mine';
+    CONFIG.pages = MINE_PAGES;
     if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
       CONFIG.pages = JSON.parse(JSON.stringify(DEFAULTS.pages));
+      MINE_PAGES = CONFIG.pages;
     }
     EP = pickEditPage();
     normalizeEP();
@@ -1659,8 +1880,10 @@ async function load() {
     if (CONFIG.site.customCss == null) CONFIG.site.customCss = '';
     var accUser = document.getElementById('accUser');
     if (accUser) accUser.value = CURRENT_USER;
+    renderAccAvatar();
     showLogin(false);
     renderAll();
+    syncScopeUI();
     if (MY_ROLE === 'admin') loadUsers();
   } catch (e) {
     if (e.message !== 'unauthorized') alert('加载失败：' + e.message);
@@ -1682,7 +1905,7 @@ function applyRoleUI() {
   var lo = document.getElementById('logoutBtn');
   if (lo) lo.classList.remove('hidden');
   var an = document.getElementById('accountNav');
-  if (an) an.textContent = isAdmin ? '登录账号' : '我的账号';
+  if (an) an.textContent = isAdmin ? '账号与用户' : '我的账号';
   var rb = document.getElementById('resetBtn');
   if (rb) rb.classList.toggle('hidden', !isAdmin);
   var h1 = document.querySelector('.admin h1');

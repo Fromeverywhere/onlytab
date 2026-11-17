@@ -9,14 +9,14 @@
   <style>
     :root { --brand: #3B82F6; --brand-2: #22D3EE; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; }
+    html, body { min-height: 100%; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
         "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
       color: #fff;
       min-height: 100vh;
-      display: flex; align-items: center; justify-content: center;
-      padding: 24px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 32px 24px 26px;
       background: linear-gradient(135deg, #1e3c72 0%, #2a5298 50%, #6dd5ed 100%);
       background-attachment: fixed;
       overflow-y: auto;
@@ -27,41 +27,50 @@
         radial-gradient(60% 60% at 15% 10%, rgba(34,211,238,0.22), transparent 60%),
         radial-gradient(55% 55% at 88% 92%, rgba(59,130,246,0.28), transparent 65%);
     }
-    .wrap { position: relative; width: min(420px, 100%); }
-    .brand {
-      display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 22px;
-      text-shadow: 0 2px 18px rgba(0,0,0,0.3);
+    .wrap { position: relative; width: min(430px, 100%); }
+
+    /* v0.8：品牌区（logo 复用站点图标 favicon.svg） */
+    .brand { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 20px; }
+    .logo-img {
+      width: 66px; height: 66px; display: block; border-radius: 18px;
+      filter: drop-shadow(0 12px 26px rgba(11, 35, 70, 0.42));
+      animation: logoIn .7s cubic-bezier(.2,.8,.25,1) both;
     }
-    .logo {
-      width: 52px; height: 52px; border-radius: 16px;
-      background: linear-gradient(135deg, #3B82F6, #22D3EE);
-      display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 10px 28px rgba(34,211,238,0.35);
-    }
-    .logo svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .brand h1 { font-size: 22px; font-weight: 700; letter-spacing: .4px; }
+    @keyframes logoIn { from { opacity: 0; transform: translateY(-8px) scale(.92); } to { opacity: 1; transform: none; } }
+    .brand h1 { font-size: 22px; font-weight: 700; letter-spacing: .4px; text-shadow: 0 2px 18px rgba(0,0,0,0.3); }
     .brand p { font-size: 13px; color: rgba(255,255,255,0.76); }
 
     .card {
       background: rgba(255,255,255,0.14);
       border: 1px solid rgba(255,255,255,0.3);
       border-radius: 20px;
-      padding: 24px 22px;
+      padding: 20px 22px 22px;
       backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
       box-shadow: 0 24px 60px rgba(3, 12, 26, 0.35);
     }
+    /* 登录 / 注册 切换 */
+    .tabs { display: flex; gap: 6px; padding: 4px; margin-bottom: 16px;
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); border-radius: 12px; }
+    .tabs button {
+      flex: 1; height: 36px; border: none; border-radius: 9px; cursor: pointer;
+      background: transparent; color: rgba(255,255,255,0.82);
+      font-size: 13.5px; font-weight: 600; letter-spacing: .3px;
+      transition: background .18s, color .18s, box-shadow .18s;
+    }
+    .tabs button.on { background: rgba(255,255,255,0.92); color: #1e3c72; box-shadow: 0 4px 14px rgba(3,12,26,.2); }
+
+    .field { margin-bottom: 13px; }
     label { display: block; font-size: 12.5px; color: rgba(255,255,255,0.8); margin: 0 0 6px 2px; }
-    .field { margin-bottom: 14px; }
     input {
-      width: 100%; height: 46px; padding: 0 14px;
+      width: 100%; height: 45px; padding: 0 14px;
       border-radius: 12px; border: 1px solid rgba(255,255,255,0.32);
       background: rgba(255,255,255,0.12); color: #fff; font-size: 15px; outline: none;
       transition: border-color .16s, background .16s, box-shadow .16s;
     }
-    input::placeholder { color: rgba(255,255,255,0.55); }
+    input::placeholder { color: rgba(255,255,255,0.5); }
     input:focus { border-color: rgba(255,255,255,0.75); background: rgba(255,255,255,0.18); box-shadow: 0 0 0 3px rgba(59,130,246,0.3); }
     .btn {
-      width: 100%; height: 46px; margin-top: 4px;
+      width: 100%; height: 46px; margin-top: 6px;
       border: none; border-radius: 12px; cursor: pointer;
       background: linear-gradient(135deg, #3B82F6, #22D3EE);
       color: #fff; font-size: 15px; font-weight: 700; letter-spacing: .5px;
@@ -71,53 +80,121 @@
     .btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
     .btn:active { transform: translateY(0); }
     .btn[disabled] { opacity: .7; cursor: default; transform: none; }
-    .err { min-height: 18px; margin-top: 10px; font-size: 12.5px; color: #fecaca; text-align: center; }
-    .foot { margin-top: 18px; display: flex; justify-content: center; gap: 16px; font-size: 12.5px; }
-    .foot a { color: rgba(255,255,255,0.78); text-decoration: none; }
-    .foot a:hover { color: #fff; text-decoration: underline; }
-    .tip { margin-top: 16px; text-align: center; font-size: 11.5px; color: rgba(255,255,255,0.5); line-height: 1.7; }
+    .err { min-height: 18px; margin-top: 10px; font-size: 12.5px; color: #fecaca; text-align: center; line-height: 1.6; }
+    .okmsg { min-height: 18px; margin-top: 10px; font-size: 12.5px; color: #bbf7d0; text-align: center; line-height: 1.6; }
+
+    /* 注册成功视图 */
+    .done { text-align: center; padding: 6px 2px 2px; }
+    .done .ico { width: 54px; height: 54px; margin: 0 auto 12px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg,#22c55e,#16a34a); box-shadow: 0 10px 26px rgba(22,163,74,.4); }
+    .done .ico svg { width: 27px; height: 27px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    .done h2 { font-size: 17px; margin-bottom: 8px; }
+    .done p { font-size: 12.5px; color: rgba(255,255,255,0.78); line-height: 1.8; }
+
+    .foot { margin-top: 16px; display: flex; justify-content: center; gap: 18px; font-size: 12.5px; }
+    .foot a, .foot button { color: rgba(255,255,255,0.8); text-decoration: none; background: none; border: none;
+      font: inherit; cursor: pointer; padding: 0; }
+    .foot a:hover, .foot button:hover { color: #fff; text-decoration: underline; }
+    .tip { margin-top: 14px; text-align: center; font-size: 11.5px; color: rgba(255,255,255,0.5); line-height: 1.7; }
+    /* v0.8：与主页一致的版权作者信息（不含备案） */
+    .copy { margin-top: 22px; text-align: center; font-size: 12px; color: rgba(255,255,255,0.62); line-height: 1.8; }
+    .copy span + span::before { content: ' · '; opacity: .55; }
+    .hidden { display: none !important; }
+
+    @media (max-width: 480px) {
+      body { padding: 24px 16px 20px; }
+      .brand { margin-bottom: 16px; }
+      .brand h1 { font-size: 19px; }
+      .logo-img { width: 58px; height: 58px; border-radius: 16px; }
+      .card { padding: 16px 16px 18px; border-radius: 16px; }
+      input { font-size: 16px; }
+      .foot { gap: 14px; font-size: 12px; }
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="brand">
-      <div class="logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <rect x="3.5" y="4.5" width="17" height="15" rx="3"/>
-          <path d="M3.5 9.5h17M9 9.5V19.5"/>
-        </svg>
-      </div>
+      <img class="logo-img" src="/favicon.svg" alt="OnlyTab" width="66" height="66" />
       <h1>OnlyTab控制台登录</h1>
-      <p>登录后进入你的专属标签页</p>
+      <p id="brandSub">登录后进入你的专属标签页</p>
     </div>
 
-    <form class="card" id="loginForm" autocomplete="off">
-      <div class="field">
-        <label for="user">用户名</label>
-        <input id="user" type="text" placeholder="请输入用户名" autocomplete="username" />
+    <div class="card">
+      <div class="tabs" id="tabs">
+        <button type="button" data-tab="login" class="on">登录</button>
+        <button type="button" data-tab="reg">注册</button>
       </div>
-      <div class="field">
-        <label for="pass">密码</label>
-        <input id="pass" type="password" placeholder="请输入密码" autocomplete="current-password" />
+
+      <!-- 登录 -->
+      <form id="loginForm" autocomplete="off">
+        <div class="field">
+          <label for="user">用户名</label>
+          <input id="user" type="text" placeholder="请输入用户名" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="pass">密码</label>
+          <input id="pass" type="password" placeholder="请输入密码" autocomplete="current-password" />
+        </div>
+        <button class="btn" id="submitBtn" type="submit">登 录</button>
+        <div class="err" id="err"></div>
+      </form>
+
+      <!-- 注册 -->
+      <form id="regForm" autocomplete="off" class="hidden">
+        <div class="field">
+          <label for="rUser">用户名</label>
+          <input id="rUser" type="text" placeholder="2~40 位，中英文 / 数字 / _ . -" autocomplete="username" maxlength="40" />
+        </div>
+        <div class="field">
+          <label for="rPass">密码（至少 6 位）</label>
+          <input id="rPass" type="password" placeholder="设置登录密码" autocomplete="new-password" />
+        </div>
+        <div class="field">
+          <label for="rPass2">确认密码</label>
+          <input id="rPass2" type="password" placeholder="再输入一次" autocomplete="new-password" />
+        </div>
+        <div class="field">
+          <label for="rNote">备注（可选，方便管理员识别你）</label>
+          <input id="rNote" type="text" placeholder="例如：家里的 NAS 用户" maxlength="200" />
+        </div>
+        <button class="btn" id="regBtn" type="submit">提交注册申请</button>
+        <div class="err" id="regErr"></div>
+      </form>
+
+      <!-- 注册成功 -->
+      <div class="done hidden" id="regDone">
+        <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></div>
+        <h2>申请已提交</h2>
+        <p>管理员审批通过后即可登录。<br />账号密码就是你刚刚填写的内容。</p>
+        <button class="btn" type="button" id="backLogin">返回登录</button>
       </div>
-      <button class="btn" id="submitBtn" type="submit">登 录</button>
-      <div class="err" id="err"></div>
-    </form>
+    </div>
 
     <div class="foot">
       <a href="/">返回首页</a>
-      <a href="/admin">直接进入控制台</a>
+      <button type="button" id="toReg">注册账号（需管理员审批）</button>
     </div>
-    <div class="tip">未登录时首页展示的是公开标签页；登录后自动切换到你的个人标签页。</div>
+    <div class="tip" id="tip">未登录时首页展示的是访客公开页；登录后自动切换到你的个人标签页。</div>
+    <div class="copy" id="copy"></div>
   </div>
 
   <script>
     (function () {
-      var form = document.getElementById('loginForm');
+      var loginForm = document.getElementById('loginForm');
+      var regForm = document.getElementById('regForm');
+      var regDone = document.getElementById('regDone');
+      var tabs = document.getElementById('tabs');
       var btn = document.getElementById('submitBtn');
+      var regBtn = document.getElementById('regBtn');
       var err = document.getElementById('err');
+      var regErr = document.getElementById('regErr');
       var uEl = document.getElementById('user');
       var pEl = document.getElementById('pass');
+      var brandSub = document.getElementById('brandSub');
+      var tip = document.getElementById('tip');
+      var footReg = document.getElementById('toReg');
 
       function nextUrl() {
         var n = '';
@@ -126,6 +203,36 @@
         if (!n || n.charAt(0) !== '/' || n.charAt(1) === '/') return '/';
         return n;
       }
+
+      // 登录 / 注册切换
+      function setTab(name) {
+        Array.prototype.forEach.call(tabs.querySelectorAll('button'), function (b) {
+          b.classList.toggle('on', b.dataset.tab === name);
+        });
+        var isReg = name === 'reg';
+        loginForm.classList.toggle('hidden', isReg);
+        regForm.classList.toggle('hidden', !isReg);
+        regDone.classList.add('hidden');
+        tabs.classList.remove('hidden');
+        err.textContent = ''; regErr.textContent = '';
+        brandSub.textContent = isReg ? '提交申请，管理员审批后即可登录' : '登录后进入你的专属标签页';
+        tip.textContent = isReg
+          ? '注册需要管理员在控制台「账号与用户」里审批，通过后才能登录。'
+          : '未登录时首页展示的是访客公开页；登录后自动切换到你的个人标签页。';
+        footReg.textContent = isReg ? '已有账号？去登录' : '注册账号（需管理员审批）';
+        if (isReg) document.getElementById('rUser').focus(); else uEl.focus();
+      }
+      tabs.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-tab]');
+        if (b) setTab(b.dataset.tab);
+      });
+      footReg.addEventListener('click', function () {
+        // 成功页 / 注册页 → 回登录；登录页 → 去注册
+        var done = !regDone.classList.contains('hidden');
+        var onLogin = !done && tabs.querySelector('button[data-tab="login"]').classList.contains('on');
+        setTab(onLogin ? 'reg' : 'login');
+      });
+      document.getElementById('backLogin').onclick = function () { setTab('login'); };
 
       // 已有有效会话就直接进去，避免重复登录
       var t = '';
@@ -137,7 +244,17 @@
         }).catch(function () {});
       }
 
-      form.addEventListener('submit', function (e) {
+      // 版权 / 作者信息（与主页一致，不显示备案）
+      fetch('/api/config').then(function (r) { return r.json(); }).then(function (cfg) {
+        var c = (cfg && cfg.site && cfg.site.copyright) || '';
+        if (!c) return;
+        var parts = String(c).split(/\s*[|｜]\s*/).filter(Boolean);
+        document.getElementById('copy').innerHTML = parts.map(function (p) {
+          return '<span>' + p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span>';
+        }).join('');
+      }).catch(function () {});
+
+      loginForm.addEventListener('submit', function (e) {
         e.preventDefault();
         var u = uEl.value.trim();
         var p = pEl.value;
@@ -170,6 +287,47 @@
           btn.textContent = '登 录';
         });
       });
+
+      regForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var name = document.getElementById('rUser').value.trim();
+        var p1 = document.getElementById('rPass').value;
+        var p2 = document.getElementById('rPass2').value;
+        var note = document.getElementById('rNote').value.trim();
+        regErr.textContent = '';
+        if (!/^[A-Za-z0-9_\u4e00-\u9fa5.\-]{2,40}$/.test(name)) {
+          regErr.textContent = '用户名 2~40 位，仅支持中英文、数字、下划线、点、短横线';
+          return;
+        }
+        if (p1.length < 6) { regErr.textContent = '密码至少 6 位'; return; }
+        if (p1 !== p2) { regErr.textContent = '两次输入的密码不一致'; return; }
+        regBtn.disabled = true;
+        regBtn.textContent = '提交中…';
+        fetch('/api/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user: name, pass: p1, note: note })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          regBtn.disabled = false;
+          regBtn.textContent = '提交注册申请';
+          if (j && j.ok) {
+            regForm.classList.add('hidden');
+            tabs.classList.add('hidden');
+            regDone.classList.remove('hidden');
+            brandSub.textContent = '等待管理员审批';
+            tip.textContent = '管理员审批通过后，用同一组用户名和密码即可登录。';
+          } else {
+            regErr.textContent = (j && j.error) || '提交失败，请稍后再试';
+          }
+        }).catch(function (e) {
+          regBtn.disabled = false;
+          regBtn.textContent = '提交注册申请';
+          regErr.textContent = '提交失败：' + e.message;
+        });
+      });
+
+      // 默认聚焦
+      uEl.focus();
     })();
   </script>
 </body>
