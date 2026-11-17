@@ -4,7 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OnlyTab</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="alternate icon" href="/favicon.svg" />
+  <meta name="theme-color" content="#3B82F6" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -12,25 +14,35 @@
   <div class="bg-fx" id="bgFx" aria-hidden="true"></div>
   <div class="rain-fx" id="rainFx" aria-hidden="true"></div>
 
+  <!-- v0.5：左上角浮出按钮（只在鼠标移到左上角时滑出） -->
+  <div class="corner-actions" id="cornerActions">
+    <a class="ca-btn" id="consoleBtn" href="/admin" target="_blank" rel="noopener" title="打开控制台（新标签页）">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg><span>控制台</span>
+    </a>
+    <button class="ca-btn hidden" id="editBtn" type="button" title="进入编辑模式">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4z"/></svg><span>编辑</span>
+    </button>
+  </div>
+
   <!-- 顶部：时钟 + 搜索 -->
   <div class="top">
     <div class="clock" id="clock">--:--:--</div>
     <div class="date" id="date">加载中…</div>
     <form class="search glass" id="searchForm">
-      <select id="engineSelect" aria-label="搜索引擎"></select>
+      <div class="engines" id="engineBar" role="radiogroup" aria-label="搜索引擎"></div>
       <span class="divider"></span>
       <input id="searchInput" type="text" placeholder="输入关键词搜索…" autocomplete="off" />
       <button type="submit" title="搜索">🔍</button>
     </form>
   </div>
 
-  <!-- 混排面板：天气/日历小组件 + 标签，可在首页直接拖动排序 -->
+  <!-- 混排面板：小组件 / 分组 / 标签，登录后进入编辑模式可直接拖动排序 -->
   <div class="board" id="board"></div>
 
   <!-- 底部 -->
   <div class="footer" id="footer"></div>
 
-  <!-- 排序提示 -->
+  <!-- 提示 -->
   <div class="toast" id="toast"></div>
 
   <script src="lunar.js"></script>

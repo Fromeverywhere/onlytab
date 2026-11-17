@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OnlyTab 管理</title>
+  <title>OnlyTab 控制台</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="style.css" />
   <style>
     body { background: linear-gradient(135deg,#eaf2fc 0%,#dbe9fb 100%); display: block; align-items: unset; color: #1f2d3d; min-height: 100vh; }
@@ -44,6 +45,39 @@
     .savebar { position: sticky; bottom: 0; background: rgba(234,242,252,0.94); border-top: 1px solid #cdd9e8; padding: 14px 0; margin-top: 10px; backdrop-filter: blur(8px); z-index: 45; }
     .savebar .inner { max-width: 980px; margin: 0 auto; padding: 0 18px; display: flex; gap: 10px; justify-content: flex-end; }
     .status { font-size: 13px; color: #16a34a; margin-right: auto; }
+    /* v0.5 顶栏（右上角退出登录 / 返回首页按钮） */
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .topbar .who { font-size: 12px; color: #5b6b82; font-weight: 600; letter-spacing: .3px; }
+    .tb-actions { display: flex; gap: 8px; }
+    /* v0.5 居中保存提示 */
+    .toast-center {
+      position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.94);
+      min-width: 220px; max-width: min(460px, 90vw); padding: 20px 26px; text-align: center;
+      background: rgba(255,255,255,0.97); border: 1px solid #cfe0f5; border-radius: 16px;
+      box-shadow: 0 22px 60px rgba(15,36,64,0.28); z-index: 300;
+      opacity: 0; pointer-events: none; transition: opacity .2s, transform .22s cubic-bezier(.2,.8,.25,1);
+    }
+    .toast-center.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    .toast-center .tc-ico { width: 46px; height: 46px; margin: 0 auto 10px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg,#22c55e,#16a34a); }
+    .toast-center .tc-ico svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    .toast-center.err .tc-ico { background: linear-gradient(135deg,#f87171,#dc2626); }
+    .toast-center .tc-title { font-size: 16px; font-weight: 700; color: #0f2440; }
+    .toast-center .tc-sub { font-size: 12.5px; color: #5b6b82; margin-top: 4px; line-height: 1.6; }
+    /* v0.5 小组件独立样式编辑 */
+    .wstyle { margin-top: 8px; border-top: 1px dashed #cdd9e8; padding-top: 8px; }
+    .wstyle .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+    .wstyle .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    .wstyle .wlabel { margin: 6px 0 3px; }
+    .wstyle .mini-row { display: flex; align-items: center; gap: 6px; }
+    .wstyle .mini-row input[type=range] { flex: 1; min-width: 60px; accent-color: #3b82f6; height: 20px; padding: 0; border: none; background: transparent; box-shadow: none; }
+    .wstyle .mini-row input[type=number] { flex: 0 0 60px; width: 60px; padding: 5px 6px; }
+    /* v0.5 分组编辑 */
+    .glist { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 8px; }
+    .gedit { background: #f4f9ff; border: 1px solid #dbe7f5; border-radius: 10px; padding: 10px 12px; }
+    .gedit .ghd { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .gedit .gtag { font-size: 10px; font-weight: 700; color: #1f4d8f; background: #dbeafe; border-radius: 999px; padding: 2px 7px; }
+    .gedit .gmems { font-size: 11.5px; color: #5b6b82; line-height: 1.7; word-break: break-all; }
     .backlink { color: #2563eb; font-size: 13px; text-decoration: none; }
     /* 登录遮罩 */
     .mask { position: fixed; inset: 0; background: rgba(234,242,252,0.94); display: flex; align-items: center; justify-content: center; z-index: 100; }
@@ -156,19 +190,27 @@
   <!-- 登录遮罩 -->
   <div class="mask" id="loginMask">
     <div class="box">
-      <h3>管理登录</h3>
+      <h3>控制台登录</h3>
       <label>用户名</label>
       <input type="text" id="loginUser" placeholder="admin" autocomplete="off" />
       <label style="margin-top:10px;">密码</label>
       <input type="password" id="loginPass" placeholder="请输入密码" autocomplete="off" />
       <div style="margin-top:14px; text-align:right;"><button class="btn" id="loginBtn">进入</button></div>
       <div id="loginErr" style="color:#dc2626; font-size:12px; margin-top:8px;"></div>
+      <div class="hint" style="font-size:11.5px; margin-top:10px;">登录后浏览器会记住登录状态，除非点右上角「退出登录」。</div>
     </div>
   </div>
 
   <div class="admin">
-    <h1>OnlyTab 管理后台</h1>
-    <div class="sub">所有修改点击「保存」后即时生效（写入 data/config.json）。<a class="backlink" href="/">← 返回首页</a></div>
+    <div class="topbar">
+      <span class="who" id="whoami">控制台</span>
+      <div class="tb-actions">
+        <button class="btn ghost sm" type="button" id="homeBtn">← 返回首页</button>
+        <button class="btn ghost sm" type="button" id="logoutBtn">退出登录</button>
+      </div>
+    </div>
+    <h1>OnlyTab 控制台</h1>
+    <div class="sub">修改后点底部「保存」即写入 data/config.json；未保存就离开会提示。</div>
 
     <nav class="nav" id="nav">
       <button type="button" data-page="site" class="active">站点与样式</button>
@@ -276,6 +318,19 @@
           <div class="row">
             <div><label>手机端 最多显示标签数量（0 = 全部显示）</label><input type="number" id="styleMobileMaxTabs" min="0" max="200" step="1" /></div>
           </div>
+        </div>
+      </div>
+
+      <!-- v0.5：整体样式自定义 CSS -->
+      <div class="card">
+        <h2><span class="dot"></span>自定义 CSS（整体样式入口）</h2>
+        <div class="desc">这里写的 CSS 会注入首页 &lt;head&gt;，可覆盖任何样式。下面列出可直接改的全局变量，写 <code>:root{...}</code> 即可整体调节。</div>
+        <textarea id="siteCustomCss" rows="8" spellcheck="false"
+          placeholder="/* 例：整体更通透、图标更大 */&#10;:root{&#10;  --glass: rgba(255,255,255,0.10);&#10;  --icon-size: 54px;&#10;  --radius: 20px;&#10;}&#10;.board{ row-gap: 20px; }"></textarea>
+        <div class="steps" style="margin-top:8px;">
+          可用变量：<code>--content-w</code> 内容宽度 · <code>--glass</code> 面板底色 · <code>--glass-blur</code> 毛玻璃 · <code>--radius</code> 圆角 ·
+          <code>--icon-size</code> 图标大小 · <code>--tab-color</code> 名称颜色 · <code>--time-size</code> 时钟字号 · <code>--time-color</code> 时钟颜色 ·
+          <code>--spread</code> 分散程度（1~6）· <code>--cell-h</code> 图标格高度。
         </div>
       </div>
     </section>
@@ -473,9 +528,15 @@
 
       <div class="card">
         <h2><span class="dot"></span>布局与排序</h2>
-        <div class="desc">首页的小组件与所有标签在同一个面板里，可直接拖动混排：鼠标按住拖动，手机长按后拖动。<b>v0.3 起排序需先登录</b>：未登录访客无法拖动，登录后即可调整并保存到服务端，所有设备同步。</div>
-        <button class="btn ghost" type="button" id="resetLayoutBtn">恢复默认顺序（小组件在前）</button>
-        <span class="status" id="layoutStatus" style="margin-left:10px;"></span>
+        <div class="desc">首页的小组件、分组与所有标签在同一个面板里混排。<b>排序需先登录并进入编辑模式</b>（首页左上角「编辑」按钮），未登录访客无法拖动。</div>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;margin:6px 0 10px;">
+          <input type="checkbox" id="layoutAutoCompact" style="width:auto;" />
+          拖动排序时自动补位（关闭后只与被拖到的图标交换位置）
+        </label>
+        <div>
+          <button class="btn ghost" type="button" id="resetLayoutBtn">恢复默认顺序（小组件在前）</button>
+          <span class="status" id="layoutStatus" style="margin-left:10px;"></span>
+        </div>
       </div>
     </section>
 
@@ -489,7 +550,15 @@
           <button class="btn ghost sm" id="addTab">+ 添加标签</button>
           <button class="btn ghost sm" type="button" id="syncOrderBtn">同步本机排序到服务器</button>
         </div>
-        <div class="hint" style="font-size:12px; margin-top:8px;">标签顺序以首页拖动结果为准；此处 ↑/↓ 仍可调整列表顺序。</div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">标签顺序以首页拖动结果为准；此处 ↑/↓ 仍可调整列表顺序。每个标签可指定所属分组。</div>
+      </div>
+
+      <!-- v0.5：分组管理 -->
+      <div class="card">
+        <h2><span class="dot"></span>分组</h2>
+        <div class="desc">首页编辑模式下把两个图标拖到重叠会自动新建分组（默认名「新建分组」），双击分组名可直接改名；分组右上角小按钮可一键打开组内全部页面。这里可以改名、改名后点保存生效，也可以解散分组。</div>
+        <div id="groupList" class="glist"></div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">分组内的标签不再单独排在首页，而是收在分组卡片里。</div>
       </div>
     </section>
 
@@ -552,6 +621,13 @@
       <div class="topbar"><b>选择预设图标（本地内置 · /icons）</b><span class="pickbtn" id="iconPickClose">关闭 ✕</span></div>
       <div class="grid" id="iconPickGrid"></div>
     </div>
+  </div>
+
+  <!-- v0.5：居中保存提示 -->
+  <div class="toast-center" id="toastCenter">
+    <div class="tc-ico"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></div>
+    <div class="tc-title" id="tcTitle">保存成功</div>
+    <div class="tc-sub" id="tcSub"></div>
   </div>
 
   <script src="admin.js"></script>

@@ -19,7 +19,8 @@ var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 var SHOW_SECONDS = true;
 var MOBILE_MAX_TABS = 0;
 var CONFIG = null;
-var CAN_EDIT = false; // v0.3：是否已登录（可拖动排序/调整大小）
+var CAN_EDIT = false;   // v0.3：是否已登录（管理员）
+var EDIT_MODE = false;  // v0.5：是否处于编辑模式（登录后由左上角「编辑」按钮切换）
 var WX_CACHE_KEY = 'onlytab_weather_cache';
 
 function esc(s) {
@@ -80,29 +81,118 @@ function tickClock() {
   if (d) d.textContent = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 星期' + WEEK[now.getDay()];
 }
 
-// ---------- 搜索 ----------
+// ---------- 搜索（v0.5：引擎用图标按钮） ----------
 function initSearch(cfg) {
-  var sel = document.getElementById('engineSelect');
-  sel.innerHTML = '';
-  (cfg.search.engines || []).forEach(function (e) {
-    var o = document.createElement('option');
-    o.value = e.key; o.textContent = e.name;
-    sel.appendChild(o);
-  });
+  var bar = document.getElementById('engineBar');
+  var list = (cfg.search && cfg.search.engines) || [];
+  if (!bar) return;
+  bar.innerHTML = list.map(function (e) {
+    var hasIcon = e.icon && /^(http|\/|data:)/.test(e.icon);
+    var inner = hasIcon
+      ? '<img src="' + esc(e.icon) + '" alt="" draggable="false">'
+      : '<span class="eng-letter">' + esc((e.name || '?').trim().charAt(0)) + '</span>';
+    return '<button type="button" class="engine-btn" data-key="' + esc(e.key) + '" title="' + esc(e.name || '') +
+      '" role="radio" aria-checked="false">' + inner + '</button>';
+  }).join('');
+
   var saved = localStorage.getItem('onlytab_engine');
-  var def = cfg.search.defaultEngine || (cfg.search.engines[0] && cfg.search.engines[0].key);
-  sel.value = (saved && cfg.search.engines.some(function (e) { return e.key === saved; })) ? saved : def;
-  sel.onchange = function () { localStorage.setItem('onlytab_engine', sel.value); };
-  document.getElementById('searchForm').onsubmit = function (ev) {
+  var def = (cfg.search && cfg.search.defaultEngine) || (list[0] && list[0].key) || '';
+  var cur = (saved && list.some(function (e) { return e.key === saved; })) ? saved : def;
+
+  function select(key) {
+    cur = key;
+    localStorage.setItem('onlytab_engine', key);
+    Array.prototype.forEach.call(bar.querySelectorAll('.engine-btn'), function (b) {
+      var on = b.dataset.key === key;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+  Array.prototype.forEach.call(bar.querySelectorAll('.engine-btn'), function (b) {
+    b.onclick = function () { select(b.dataset.key); };
+  });
+  select(cur);
+
+  var form = document.getElementById('searchForm');
+  if (form) form.onsubmit = function (ev) {
     ev.preventDefault();
     var q = document.getElementById('searchInput').value.trim();
     if (!q) return;
-    var eng = (cfg.search.engines || []).filter(function (e) { return e.key === sel.value; })[0] || cfg.search.engines[0];
+    var eng = list.filter(function (e) { return e.key === cur; })[0] || list[0];
     if (!eng) return;
-    var url = eng.url.replace('{q}', encodeURIComponent(q));
+    var url = String(eng.url || '').replace('{q}', encodeURIComponent(q));
     if (url.indexOf(encodeURIComponent(q)) === -1) url = url + encodeURIComponent(q);
     window.location.href = url;
   };
+}
+
+// ---------- v0.5：基础样式变量（写入 #baseVars 样式块，便于被自定义 CSS 覆盖） ----------
+function setBaseVars(map) {
+  var el = document.getElementById('baseVars');
+  if (!el) {
+    el = document.createElement('style');
+    el.id = 'baseVars';
+    document.head.appendChild(el);
+  }
+  var lines = [];
+  for (var k in map) {
+    if (!Object.prototype.hasOwnProperty.call(map, k)) continue;
+    if (map[k] === '' || map[k] === null || map[k] === undefined) continue;
+    lines.push('  ' + k + ':' + map[k] + ';');
+  }
+  el.textContent = ':root{\n' + lines.join('\n') + '\n}';
+  // 保证基础变量块始终排在自定义 CSS 之前，用户样式才能覆盖
+  var custom = document.getElementById('customCss');
+  if (custom && custom.previousElementSibling !== el) {
+    el.parentNode.insertBefore(el, custom);
+  }
+  return el;
+}
+
+// ---------- v0.5：自定义整体样式（控制台「站点与样式」里的 CSS） ----------
+function applyCustomCss(cfg) {
+  var css = (cfg.site && cfg.site.customCss) || '';
+  var el = document.getElementById('customCss');
+  if (!css) { if (el) el.parentNode.removeChild(el); return; }
+  if (!el) {
+    el = document.createElement('style');
+    el.id = 'customCss';
+    var base = document.getElementById('baseVars');
+    if (base && base.parentNode) base.parentNode.insertBefore(el, base.nextSibling);
+    else document.head.appendChild(el);
+  }
+  el.textContent = css;
+}
+
+// ---------- v0.5：单个小组件的独立样式 ----------
+function hexToRgba(hex, a) {
+  var h = String(hex || '').replace('#', '');
+  if (h.length !== 6) return '';
+  var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+}
+function widgetStyleAttr(w) {
+  var st = (w && w.style) || {};
+  var css = [];
+  if (st.color) css.push('--w-color:' + st.color);
+  if (st.fontFamily) css.push('--w-font:' + st.fontFamily);
+  var fs = parseInt(st.fontSize, 10);
+  if (fs >= 10) { css.push('--w-fs:' + fs + 'px'); css.push('--w-fs-scale:' + (fs / 14).toFixed(3)); }
+  if (st.fontWeight) css.push('--w-fw:' + st.fontWeight);
+  if (st.bg) {
+    var op = (st.bgOpacity == null ? 14 : st.bgOpacity) / 100;
+    var rgba = hexToRgba(st.bg, op);
+    if (rgba) css.push('--w-bg:' + rgba);
+  }
+  var blur = parseInt(st.blur, 10);
+  if (blur >= 0) css.push('--w-blur:' + blur + 'px');
+  var radius = parseInt(st.radius, 10);
+  if (radius >= 0) css.push('--w-radius:' + radius + 'px');
+  return css.length ? ' style="' + esc(css.join(';')) + '"' : '';
+}
+function effectClass(w) {
+  var e = (w && w.style && w.style.effect) || 'none';
+  return (e && e !== 'none') ? ' fx-' + e : '';
 }
 
 // ---------- 天气（v0.3：本地缓存秒开 + 服务端持久化缓存） ----------
@@ -191,39 +281,43 @@ function renderWeather() {
 // ---------- 样式应用 ----------
 function applyStyle(cfg) {
   var s = cfg.style || {};
-  var root = document.documentElement.style;
-  root.setProperty('--cols', s.columns || 8);
-  root.setProperty('--icon-size', (s.iconSize || 46) + 'px');
-  root.setProperty('--tab-weight', s.fontWeight || 400);
-  root.setProperty('--time-weight', s.timeFontWeight || 400);
-  root.setProperty('--time-size', (s.timeFontSize || 76) + 'px');
-  root.setProperty('--time-color', s.timeColor || '#ffffff');
-  root.setProperty('--tab-color', s.tabColor || '#ffffff');
-  root.setProperty('--mcols', s.mobileColumns || 4);
-  root.setProperty('--micon', (s.mobileIconSize || 38) + 'px');
-  root.setProperty('--mtime-size', (s.mobileTimeSize || 40) + 'px');
-  root.setProperty('--mtab-font', (s.mobileTabFontSize || 12) + 'px');
-  var blur = parseInt((cfg.site && cfg.site.bgBlur), 10);
-  root.setProperty('--glass-blur', (isNaN(blur) ? 14 : blur) + 'px');
+  var site = cfg.site || {};
+  // v0.5：改为注入 #baseVars 样式块，而非 <html> 内联样式，
+  // 这样用户在「自定义 CSS」里写 :root{--icon-size:54px} 才能覆盖这些默认值。
+  var v = {};
+  v['--cols'] = s.columns || 8;
+  v['--icon-size'] = (s.iconSize || 46) + 'px';
+  v['--tab-weight'] = s.fontWeight || 400;
+  v['--time-weight'] = s.timeFontWeight || 400;
+  v['--time-size'] = (s.timeFontSize || 76) + 'px';
+  v['--time-color'] = s.timeColor || '#ffffff';
+  v['--tab-color'] = s.tabColor || '#ffffff';
+  v['--mcols'] = s.mobileColumns || 4;
+  v['--micon'] = (s.mobileIconSize || 38) + 'px';
+  v['--mtime-size'] = (s.mobileTimeSize || 40) + 'px';
+  v['--mtab-font'] = (s.mobileTabFontSize || 12) + 'px';
+  var blur = parseInt(site.bgBlur, 10);
+  v['--glass-blur'] = (isNaN(blur) ? 14 : blur) + 'px';
   // v0.4 图标分散程度 1~6：写入 --spread（影响格子间距）
   var spread = parseInt(s.iconSpread, 10); if (!spread || spread < 1) spread = 3; if (spread > 6) spread = 6;
-  root.setProperty('--spread', spread);
+  v['--spread'] = spread;
   // 一个图标格高度：图标 + 名称 + 留白，随图标大小与分散度微调；小组件跨行据此对齐
   var iconH = parseInt(s.iconSize, 10) || 46;
-  root.setProperty('--cell-h', Math.round(iconH + 34 + spread * 2) + 'px');
+  v['--cell-h'] = Math.round(iconH + 34 + spread * 2) + 'px';
   var miconH = parseInt(s.mobileIconSize, 10) || 38;
-  root.setProperty('--cell-h-m', Math.round(miconH + 30 + spread * 2) + 'px');
+  v['--cell-h-m'] = Math.round(miconH + 30 + spread * 2) + 'px';
   // v0.4 背景整图特效
-  var site = cfg.site || {};
   var fx = site.bgFxMode || 'none';
   var intensity = parseInt(site.bgFxIntensity, 10); if (isNaN(intensity)) intensity = 8;
   intensity = Math.max(0, Math.min(20, intensity));
+  v['--bg-fx-blur'] = (fx === 'blur' ? intensity : 0) + 'px';
+  v['--bg-fx-rain'] = (fx === 'rain' ? intensity : 0);
+  setBaseVars(v);
+  // 背景特效层类名（不受变量影响，单独处理）
   var bgFx = document.getElementById('bgFx');
   var rainFx = document.getElementById('rainFx');
   if (bgFx) { bgFx.classList.toggle('on', fx === 'blur'); }
   if (rainFx) { rainFx.classList.toggle('on', fx === 'rain'); }
-  root.setProperty('--bg-fx-blur', (fx === 'blur' ? intensity : 0) + 'px');
-  root.setProperty('--bg-fx-rain', (fx === 'rain' ? intensity : 0));
   MOBILE_MAX_TABS = Math.max(0, parseInt(s.mobileMaxTabs, 10) || 0);
   SHOW_SECONDS = s.showSeconds !== false;
   applyWidgetSpans();
@@ -243,7 +337,7 @@ function applyWidgetSpans() {
   if (!board || !CONFIG) return;
   var cols = currentCols();
   var rowMax = currentRowMax();
-  Array.prototype.forEach.call(board.querySelectorAll('.board-item.widget'), function (el) {
+  Array.prototype.forEach.call(board.querySelectorAll('.board-item.widget, .board-item.group'), function (el) {
     var span = parseInt(el.dataset.span, 10) || 4;
     if (span < 1) span = 1; if (span > cols) span = cols;
     var rowSpan = parseInt(el.dataset.rowspan, 10) || 2;
@@ -319,7 +413,7 @@ function iconHTML(icon, name) {
 }
 
 function resizeControls(w) {
-  if (!CAN_EDIT) return '';
+  if (!CAN_EDIT || !EDIT_MODE) return '';
   return '<div class="widget-resize" title="拖动调整大小（宽高均对齐网格）">' +
     '<span class="rz-wminus" title="缩小一列">−</span>' +
     '<span class="rz-grip" title="左右拖动调宽度">⋮⋮</span>' +
@@ -335,9 +429,13 @@ function widgetHTML(w) {
   var span = parseInt(w.span, 10) || 4;
   var rowSpan = parseInt(w.rowSpan, 10) || 2;
   var ctrl = resizeControls(w);
+  var stAttr = widgetStyleAttr(w);
+  var fx = effectClass(w);
+  var open = '<div class="board-item widget' + (w.type === 'image' ? ' image-widget' : '') + '" data-id="' + esc(id) +
+    '" data-type="' + esc(w.type) + '" data-span="' + span + '" data-rowspan="' + rowSpan + '">' +
+    '<div class="panel glass' + fx + '"' + stAttr + '>';
   if (w.type === 'weather') {
-    return '<div class="board-item widget" data-id="' + esc(id) + '" data-type="weather" data-span="' + span + '" data-rowspan="' + rowSpan + '">' +
-      '<div class="panel glass"><div class="weather-head">' +
+    return open + '<div class="weather-head">' +
         '<span class="weather-city">天气</span>' +
         '<span class="hint weather-status"></span></div>' +
       '<div class="weather-temp">--°</div>' +
@@ -353,7 +451,7 @@ function widgetHTML(w) {
     var singleLink = String(w.link || '').trim();
     var body = '';
     if (!imgs.length && !singleImg) {
-      body = '<div class="wimg-link"><div class="wimg-ph">图片组件<br><small>在管理页设置图片</small></div></div>';
+      body = '<div class="wimg-link"><div class="wimg-ph">图片组件<br><small>在控制台设置图片</small></div></div>';
     } else if (scroll && imgs.length > 1) {
       // 多图滚动轮播：每张图独立跳转
       var slides = imgs.map(function (im) {
@@ -376,12 +474,10 @@ function widgetHTML(w) {
         ? '<a class="wimg-link" href="' + esc(l) + '" target="_blank" rel="noopener noreferrer" draggable="false">' + imTag2 + '</a>'
         : '<div class="wimg-link">' + imTag2 + '</div>';
     }
-    return '<div class="board-item widget image-widget" data-id="' + esc(id) + '" data-type="image" data-span="' + span + '" data-rowspan="' + rowSpan + '">' +
-      '<div class="panel glass">' + body + '</div>' + ctrl + '</div>';
+    return open + body + '</div>' + ctrl + '</div>';
   }
   // calendar（默认）
-  return '<div class="board-item widget" data-id="' + esc(id) + '" data-type="calendar" data-span="' + span + '" data-rowspan="' + rowSpan + '">' +
-    '<div class="panel glass"><div class="calendar-head">' +
+  return open + '<div class="calendar-head">' +
       '<span class="calendar-title"></span>' +
       '<span class="hint calendar-lunar"></span></div>' +
     '<div class="calendar-big"></div>' +
@@ -392,7 +488,7 @@ function widgetHTML(w) {
 function tabHTML(t, id) {
   var url = esc(t.url || '#');
   var title = esc(t.name + (t.url ? '  •  ' + t.url : ''));
-  return '<div class="board-item tab" data-id="' + esc(id) + '">' +
+  return '<div class="board-item tab" data-id="' + esc(id) + '" data-tab="' + esc(t.id) + '">' +
     '<a class="hit icon-hit" href="' + url + '" target="_blank" rel="noopener noreferrer" draggable="false" title="' + title + '">' +
       '<div class="icon">' + iconHTML(t.icon, t.name) + '</div></a>' +
     '<a class="hit name-hit" href="' + url + '" target="_blank" rel="noopener noreferrer" draggable="false" title="' + title + '">' +
@@ -400,9 +496,45 @@ function tabHTML(t, id) {
     '</div>';
 }
 
+// ---------- v0.5：分组 ----------
+function groupMembers(gid) {
+  return (CONFIG.tabs || []).filter(function (t) { return t.group === gid; });
+}
+function groupShape(g) {
+  var n = groupMembers(g.id).length || 1;
+  var cols = n <= 2 ? 2 : (n <= 9 ? 3 : 4);
+  var rows = Math.max(1, Math.min(4, Math.ceil(n / cols)));
+  return { cols: cols, rows: rows };
+}
+function groupHTML(g) {
+  var mem = groupMembers(g.id);
+  var sp = groupShape(g);
+  var icons = mem.map(function (t) {
+    return '<a class="group-item" href="' + esc(t.url || '#') + '" target="_blank" rel="noopener noreferrer" draggable="false" title="' +
+      esc(t.name + (t.url ? '  •  ' + t.url : '')) + '">' +
+      '<span class="icon">' + iconHTML(t.icon, t.name) + '</span>' +
+      '<span class="name">' + esc(t.name || '') + '</span></a>';
+  }).join('');
+  return '<div class="board-item group" data-id="g:' + esc(g.id) + '" data-group="' + esc(g.id) +
+    '" data-span="' + sp.cols + '" data-rowspan="' + sp.rows + '">' +
+    '<div class="panel glass">' +
+      '<div class="group-head">' +
+        '<span class="group-name" data-gname="' + esc(g.id) + '" title="编辑模式下双击可改名">' + esc(g.name) + '</span>' +
+        '<button class="group-open" type="button" data-opengroup="' + esc(g.id) + '" title="一键打开分组内全部页面">' +
+          '<svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5"/></svg>' +
+        '</button>' +
+      '</div>' +
+      '<div class="group-grid" style="grid-template-columns:repeat(' + sp.cols + ',minmax(0,1fr))">' + icons + '</div>' +
+    '</div></div>';
+}
+
+// 顶层顺序：分组 / 小组件 / 未分组标签（分组内的标签不占顶层位置）
 function validIds() {
-  return (CONFIG.widgets || []).map(function (w) { return 'w:' + w.id; })
-    .concat((CONFIG.tabs || []).map(function (t) { return 't:' + t.id; }));
+  var ids = [];
+  (CONFIG.groups || []).forEach(function (g) { ids.push('g:' + g.id); });
+  (CONFIG.widgets || []).forEach(function (w) { ids.push('w:' + w.id); });
+  (CONFIG.tabs || []).forEach(function (t) { if (!t.group) ids.push('t:' + t.id); });
+  return ids;
 }
 
 function getOrder() {
@@ -424,11 +556,20 @@ function applyOrderToDOM(order) {
   });
 }
 
+function refreshBoard() {
+  renderBoard();
+  applyMobileLimit();
+  renderWeather();
+  renderCalendar();
+  initCarousels();
+}
+
 function renderBoard() {
   var board = document.getElementById('board');
   var html = '';
+  (CONFIG.groups || []).forEach(function (g) { html += groupHTML(g); });
   (CONFIG.widgets || []).forEach(function (w) { html += widgetHTML(w); });
-  (CONFIG.tabs || []).forEach(function (t) { html += tabHTML(t, 't:' + t.id); });
+  (CONFIG.tabs || []).forEach(function (t) { if (!t.group) html += tabHTML(t, 't:' + t.id); });
   board.innerHTML = html;
   applyOrderToDOM(getOrder());
   applyWidgetSpans();
@@ -450,8 +591,8 @@ var _resize = null;
 function itemFrom(node) { return node && node.closest ? node.closest('.board-item') : null; }
 function clearDropMarks() {
   Array.prototype.forEach.call(
-    document.querySelectorAll('.board-item.drop-before,.board-item.drop-after'),
-    function (el) { el.classList.remove('drop-before', 'drop-after'); });
+    document.querySelectorAll('.board-item.drop-before,.board-item.drop-after,.board-item.drop-overlap,.board-item.drop-into'),
+    function (el) { el.classList.remove('drop-before', 'drop-after', 'drop-overlap', 'drop-into'); });
 }
 function toast(msg) {
   var el = document.getElementById('toast');
@@ -488,12 +629,78 @@ function commitMove(id, targetId, after) {
   var order = getOrder().slice();
   var from = order.indexOf(id);
   if (from < 0) return;
-  order.splice(from, 1);
   var to = order.indexOf(targetId);
+  if (to < 0) return;
+  // v0.5：控制台可关闭「自动补位」——关闭时与目标位置直接交换，其余图标不动
+  var auto = !(CONFIG.layout && CONFIG.layout.autoCompact === false);
+  if (!auto) {
+    var t = order[from]; order[from] = order[to]; order[to] = t;
+    setOrder(order);
+    return;
+  }
+  order.splice(from, 1);
+  to = order.indexOf(targetId);
   if (to < 0) return;
   if (after) to++;
   order.splice(to, 0, id);
   setOrder(order);
+}
+
+// ---------- v0.5：分组操作（保存到 /api/groups） ----------
+function saveGroups(payload) {
+  var groups = (CONFIG.groups || []).map(function (g) { return { id: g.id, name: g.name }; });
+  var tabs = (CONFIG.tabs || []).map(function (t) { return { id: t.id, group: t.group || '' }; });
+  return fetch('/api/groups', {
+    method: 'POST', headers: adminHeaders(),
+    body: JSON.stringify({
+      groups: (payload && payload.groups) || groups,
+      tabs: (payload && payload.tabs) || tabs,
+      order: (payload && payload.order) || getOrder()
+    })
+  }).then(function (r) { return r.json(); });
+}
+
+function afterGroupsChanged(j) {
+  if (!j || !j.ok) { toast('分组未保存（请重新登录）'); return; }
+  CONFIG.groups = j.groups;
+  CONFIG.layout.order = j.order;
+  refreshBoard();
+  toast('分组已保存');
+}
+
+// 把若干标签并成一个新分组（拖动重叠时触发）
+function createGroupWith(tabIds, insertAfterId) {
+  var used = (CONFIG.groups || []).map(function (g) { return g.id; });
+  var seq = 1; while (used.indexOf('g' + seq) > -1) seq++;
+  var gid = 'g' + seq;
+  var before = getOrder();
+  var pos = insertAfterId ? before.indexOf(insertAfterId) : -1;
+  CONFIG.groups = (CONFIG.groups || []).concat([{ id: gid, name: '新建分组' }]);
+  CONFIG.tabs.forEach(function (t) { if (tabIds.indexOf(t.id) > -1) t.group = gid; });
+  var order = before.filter(function (x) { return tabIds.indexOf(x.replace(/^t:/, '')) < 0 && x !== 'g:' + gid; });
+  if (pos < 0) order.push('g:' + gid);
+  else order.splice(Math.min(pos, order.length), 0, 'g:' + gid);
+  saveGroups({ order: order }).then(afterGroupsChanged).catch(function () { toast('分组未保存（网络错误）'); });
+}
+
+// 把标签拖进已有分组
+function joinGroup(tabId, gid) {
+  CONFIG.tabs.forEach(function (t) { if (t.id === tabId) t.group = gid; });
+  var order = getOrder().filter(function (x) { return x !== 't:' + tabId; });
+  saveGroups({ order: order }).then(afterGroupsChanged).catch(function () { toast('分组未保存（网络错误）'); });
+}
+
+// 双击改名 / 一键打开整组
+function renameGroup(gid, name) {
+  CONFIG.groups.forEach(function (g) { if (g.id === gid) g.name = name; });
+  saveGroups().then(afterGroupsChanged).catch(function () { toast('改名未保存'); });
+}
+function openGroup(gid) {
+  var mem = groupMembers(gid).filter(function (t) { return /^https?:/i.test(t.url || ''); });
+  mem.forEach(function (t, i) {
+    setTimeout(function () { window.open(t.url, '_blank', 'noopener'); }, i * 260);
+  });
+  if (!mem.length) toast('分组里没有可打开的链接');
 }
 
 // 保存小组件实例（增删改/大小）到服务端
@@ -536,8 +743,10 @@ function initBoardInteractions() {
     if (!item) return;
     // 大小控件区域不触发拖动
     if (e.target.closest('.widget-resize')) return;
-    if (!CAN_EDIT) {
-      toast('请先在管理页登录，才能调整排序');
+    // v0.5：只有「已登录 + 编辑模式」才能拖动；点击链接/分组按钮时不进入拖动
+    if (!EDIT_MODE) {
+      if (e.target.closest('a,button')) return;
+      toast(CAN_EDIT ? '点左上角「编辑」进入编辑模式后再拖动' : '请先在控制台登录，才能调整排序');
       return;
     }
     if (e.button !== undefined && e.button !== 0) return;
@@ -569,12 +778,29 @@ function initBoardInteractions() {
     var under = document.elementFromPoint(e.clientX, e.clientY);
     var over = itemFrom(under);
     clearDropMarks();
+    _drag.target = null; _drag.overlap = false;
     if (over && over !== _drag.el && over.parentNode === board) {
       var r = over.getBoundingClientRect();
-      _drag.target = over.dataset.id;
-      _drag.after = (e.clientX > r.left + r.width / 2);
-      over.classList.add(_drag.after ? 'drop-after' : 'drop-before');
-    } else { _drag.target = null; }
+      var dragIsTab = _drag.id.indexOf('t:') === 0;
+      var overId = over.dataset.id || '';
+      var overIsTab = overId.indexOf('t:') === 0;
+      var overIsGroup = overId.indexOf('g:') === 0;
+      var relX = (e.clientX - r.left) / Math.max(1, r.width);
+      var relY = (e.clientY - r.top) / Math.max(1, r.height);
+      _drag.target = overId;
+      if (dragIsTab && overIsGroup) {
+        // 拖进已有分组
+        over.classList.add('drop-into');
+        _drag.overlap = true;
+      } else if (dragIsTab && overIsTab && relY > 0.28 && relY < 0.72 && relX > 0.1 && relX < 0.9) {
+        // 两个图标重叠 -> 新建分组
+        over.classList.add('drop-overlap');
+        _drag.overlap = true;
+      } else {
+        _drag.after = (e.clientX > r.left + r.width / 2);
+        over.classList.add(_drag.after ? 'drop-after' : 'drop-before');
+      }
+    }
   }, { passive: false });
 
   window.addEventListener('touchmove', function (e) {
@@ -589,7 +815,19 @@ function initBoardInteractions() {
       clearDropMarks();
       _drag.el.classList.remove('dragging', 'drag-ready');
       document.body.classList.remove('dragging-active');
-      if (_drag.target && _drag.target !== _drag.id) commitMove(_drag.id, _drag.target, _drag.after);
+      if (_drag.target && _drag.target !== _drag.id) {
+        var dragId = _drag.id, tid = _drag.target;
+        var dragIsTab = dragId.indexOf('t:') === 0;
+        var tidIsTab = tid.indexOf('t:') === 0;
+        var tidIsGroup = tid.indexOf('g:') === 0;
+        if (dragIsTab && tidIsGroup && _drag.overlap) {
+          joinGroup(dragId.slice(2), tid.slice(2));
+        } else if (dragIsTab && tidIsTab && _drag.overlap) {
+          createGroupWith([dragId.slice(2), tid.slice(2)], tid);
+        } else {
+          commitMove(dragId, tid, _drag.after);
+        }
+      }
     } else if (_drag.armed) {
       _drag.el.classList.remove('drag-ready');
     }
@@ -627,7 +865,7 @@ function initBoardInteractions() {
   board.addEventListener('pointerdown', function (e) {
     var gripW = e.target.closest('.rz-grip');
     var gripH = e.target.closest('.rz-grip-v');
-    if ((!gripW && !gripH) || !CAN_EDIT) return;
+    if ((!gripW && !gripH) || !EDIT_MODE) return;
     var item = gripW ? gripW.closest('.board-item.widget') : gripH.closest('.board-item.widget');
     if (!item) return;
     e.preventDefault(); e.stopPropagation();
@@ -664,34 +902,97 @@ function initBoardInteractions() {
     if (el) setWidgetSize(_resize.wid, parseInt(el.dataset.span, 10) || 4, parseInt(el.dataset.rowspan, 10) || 2);
     _resize = null;
   });
-}
+  // v0.5：分组右上角「一键打开整组」+ 双击分组名改名
+  board.addEventListener('click', function (e) {
+    var ob = e.target.closest('[data-opengroup]');
+    if (!ob) return;
+    e.preventDefault(); e.stopPropagation();
+    openGroup(ob.dataset.opengroup);
+  });
+  board.addEventListener('dblclick', function (e) {
+    var nm = e.target.closest('[data-gname]');
+    if (!nm || !EDIT_MODE) return;
+    e.preventDefault(); e.stopPropagation();
+    var gid = nm.dataset.gname;
+    var old = (nm.textContent || '').trim();
+    nm.setAttribute('contenteditable', 'true');
+    nm.focus();
+    try {
+      var sel = window.getSelection(); var rg = document.createRange();
+      rg.selectNodeContents(nm); sel.removeAllRanges(); sel.addRange(rg);
+    } catch (err) {}
+    function done(save) {
+      nm.removeAttribute('contenteditable');
+      var v = (nm.textContent || '').trim().slice(0, 40) || old;
+      nm.textContent = v;
+      nm.removeEventListener('blur', onBlur);
+      nm.removeEventListener('keydown', onKey);
+      if (save && v !== old) renameGroup(gid, v);
+    }
+    function onBlur() { done(true); }
+    function onKey(ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); nm.blur(); }
+      if (ev.key === 'Escape') { ev.preventDefault(); done(false); }
+    }
+    nm.addEventListener('blur', onBlur);
+    nm.addEventListener('keydown', onKey);
+  });
 
-// ---------- 底部 / 管理入口 ----------
-var POLICE_ICON = 'data:image/svg+xml,' + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23fff"><path d="M12 1.6 3.5 5v6.2c0 5.3 3.6 9.7 8.5 11.2 4.9-1.5 8.5-5.9 8.5-11.2V5L12 1.6zm0 2.3 6.3 2.6v5C18.3 14.9 15.6 18.6 12 19.9 8.4 18.6 5.7 14.9 5.7 11.4V6.5L12 3.9zm-1 4.1v6.3h2V8H11z"/></svg>'
-);
+  // 编辑模式下不响应链接跳转（避免拖动时误开页面）
+  board.addEventListener('click', function (e) {
+    if (!EDIT_MODE) return;
+    if (e.target.closest('[data-opengroup]')) return;
+    var a = e.target.closest('a');
+    if (a) e.preventDefault();
+  }, true);
+}
+// ---------- 底部 / 控制台入口 ----------
+// v0.5：改为内联 SVG（原 data URI 的 %23 被二次编码，fill 变黑、图标发暗且基线错位）
+var POLICE_SVG = '<svg class="beian-ico" viewBox="0 0 24 24" aria-hidden="true">' +
+  '<path d="M12 1.7 4 5.1v6.2c0 5.1 3.4 9.4 8 10.9 4.6-1.5 8-5.8 8-10.9V5.1L12 1.7zm0 2.4 6 2.55v5.25c0 3.9-2.5 7.2-6 8.5-3.5-1.3-6-4.6-6-8.5V6.65L12 4.1z"/>' +
+  '<path d="M11.15 7.7h1.7v5.6h-1.7zM11.15 14.9h1.7v1.7h-1.7z"/>' +
+  '</svg>';
+
 function renderFooter(cfg) {
   var s = cfg.site || {};
   var parts = [];
   if (s.copyright) parts.push('<span>' + esc(s.copyright) + '</span>');
   if (s.icp) parts.push('<a href="https://beian.miit.gov.cn" target="_blank" rel="noopener">' + esc(s.icp) + '</a>');
   if (s.police) {
-    var ico = (s.policeIcon !== false)
-      ? '<img src="' + POLICE_ICON + '" alt="" style="width:14px;height:14px;vertical-align:-2px;">'
-      : '';
-    parts.push('<a class="beian-link" href="https://www.beian.gov.cn" target="_blank" rel="noopener">' + ico + esc(s.police) + '</a>');
+    var ico = (s.policeIcon !== false) ? POLICE_SVG : '';
+    parts.push('<a class="beian-link" href="https://www.beian.gov.cn" target="_blank" rel="noopener">' +
+      ico + '<span>' + esc(s.police) + '</span></a>');
   }
   document.getElementById('footer').innerHTML = parts.join('<span class="sep">|</span>');
 }
 
-function addAdminLink() {
-  var a = document.createElement('a');
-  a.href = '/admin'; a.title = '管理'; a.textContent = '⚙';
-  a.style.cssText = 'position:fixed;left:14px;top:14px;width:38px;height:38px;' +
-    'display:flex;align-items:center;justify-content:center;border-radius:50%;' +
-    'background:var(--glass);border:1px solid var(--glass-border);color:#fff;' +
-    'backdrop-filter:blur(10px);font-size:18px;cursor:pointer;z-index:50;';
-  document.body.appendChild(a);
+// v0.5：左上角浮出按钮（控制台 / 编辑），只在鼠标移到左上角时出现
+function initCornerActions() {
+  var box = document.getElementById('cornerActions');
+  var edit = document.getElementById('editBtn');
+  if (!box) return;
+  if (CAN_EDIT && edit) edit.classList.remove('hidden');
+  document.addEventListener('mousemove', function (e) {
+    var near = (e.clientX < 90 && e.clientY < 90) || box.contains(e.target);
+    box.classList.toggle('show', near);
+  }, { passive: true });
+  document.addEventListener('mouseleave', function () { box.classList.remove('show'); });
+  if (edit) edit.onclick = function (e) { e.preventDefault(); toggleEdit(); };
+}
+
+function toggleEdit() {
+  if (!CAN_EDIT) { toast('请先在控制台登录'); return; }
+  EDIT_MODE = !EDIT_MODE;
+  document.body.classList.toggle('editing', EDIT_MODE);
+  var edit = document.getElementById('editBtn');
+  if (edit) {
+    edit.classList.toggle('on', EDIT_MODE);
+    var sp = edit.querySelector('span');
+    if (sp) sp.textContent = EDIT_MODE ? '锁定' : '编辑';
+    edit.title = EDIT_MODE ? '退出编辑模式' : '进入编辑模式（可拖动排序 / 调整大小 / 重叠建组）';
+  }
+  refreshBoard();
+  toast(EDIT_MODE ? '编辑模式：拖动排序、调整大小，两个图标重叠可建分组' : '已锁定，链接可正常点击');
 }
 
 // ---------- 启动 ----------
@@ -705,15 +1006,16 @@ async function boot() {
   CONFIG.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
   if (!CONFIG.style) CONFIG.style = {};
   if (!CONFIG.layout) CONFIG.layout = { order: [] };
+  if (!Array.isArray(CONFIG.groups)) CONFIG.groups = [];
   if (!Array.isArray(CONFIG.widgets) || !CONFIG.widgets.length) {
     CONFIG.widgets = [
-      { id: 'weather', type: 'weather', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 },
-      { id: 'calendar', type: 'calendar', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 },
-      { id: 'image', type: 'image', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 }
+      { id: 'weather', type: 'weather', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
+      { id: 'calendar', type: 'calendar', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
+      { id: 'image', type: 'image', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} }
     ];
   }
 
-  // 判断登录态：决定是否可以拖动排序 / 调整大小（v0.3 排序需登录）
+  // 判断登录态：登录后才会出现「编辑」按钮（v0.3 排序需登录，v0.5 还需进入编辑模式）
   var token = sessionStorage.getItem('onlytab_admin_token') || localStorage.getItem('onlytab_admin_token') || '';
   if (token) {
     try {
@@ -723,17 +1025,18 @@ async function boot() {
   }
   if (CAN_EDIT) document.body.classList.add('can-edit');
 
+  applyCustomCss(CONFIG);
   applyBackground(CONFIG);
   applyStyle(CONFIG);
   initSearch(CONFIG);
   renderBoard();
   applyMobileLimit();
   initBoardInteractions();
+  initCornerActions();
   renderWeather();
   renderCalendar();
   initCarousels();
   renderFooter(CONFIG);
-  addAdminLink();
 
   var t = null;
   window.addEventListener('resize', function () {

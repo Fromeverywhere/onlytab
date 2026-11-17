@@ -18,6 +18,9 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 const DEFAULT_FILE = path.join(DATA_DIR, 'global-default.json'); // v0.4：管理员保存的「全局默认」覆盖
+// v0.5：登录会话持久化（重启容器 / 关闭页面后仍然保持登录，直到主动退出）
+const SESSION_FILE = path.join(DATA_DIR, 'sessions.json');
+const SESSION_TTL = 180 * 24 * 3600 * 1000; // 180 天
 const ADMIN_USER = process.env.ADMIN_USER || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 
@@ -38,16 +41,19 @@ const DEFAULT_CONFIG = {
     // v0.4：整张背景的特效（与小组件毛玻璃 bgBlur 完全独立）
     // bgFxMode: none | blur(毛玻璃) | rain(雨天水玻璃)
     bgFxMode: 'none',
-    bgFxIntensity: 8   // 特效强度：blur 的 px / rain 的水珠密度与模糊强度，拖动条 0~20
+    bgFxIntensity: 8,   // 特效强度：blur 的 px / rain 的水珠密度与模糊强度，拖动条 0~20
+    // v0.5：整体样式自定义 CSS（注入首页 <style>，可用下方 :root 变量覆盖整体样式）
+    customCss: ''
   },
   search: {
     defaultEngine: 'baidu',
+    // v0.5：引擎用图标展示（icon 为空时退化为文字首字）
     engines: [
-      { key: 'baidu', name: '百度', url: 'https://www.baidu.com/s?wd={q}' },
-      { key: 'bing', name: '必应', url: 'https://www.bing.com/search?q={q}' },
-      { key: 'google', name: 'Google', url: 'https://www.google.com/search?q={q}' },
-      { key: 'sogou', name: '搜狗', url: 'https://www.sogou.com/web?query={q}' },
-      { key: 'so', name: '360', url: 'https://www.so.com/s?q={q}' }
+      { key: 'baidu', name: '百度', url: 'https://www.baidu.com/s?wd={q}', icon: '/icons/baidu.png' },
+      { key: 'bing', name: '必应', url: 'https://www.bing.com/search?q={q}', icon: '/icons/engine-bing.svg' },
+      { key: 'google', name: 'Google', url: 'https://www.google.com/search?q={q}', icon: '/icons/google.png' },
+      { key: 'sogou', name: '搜狗', url: 'https://www.sogou.com/web?query={q}', icon: '/icons/engine-sogou.svg' },
+      { key: 'so', name: '360', url: 'https://www.so.com/s?q={q}', icon: '/icons/engine-360.svg' }
     ]
   },
   weather: {
@@ -87,17 +93,22 @@ const DEFAULT_CONFIG = {
       't:t13','t:t14','t:t15','t:t16','t:t17','t:t18','t:t19','t:t20','t:t21','t:t22','t:t23','t:t24',
       'w:weather','w:calendar','w:image'
     ],
-    publicReorder: false // v0.3 起固定 false：排序必须先登录（服务端 /api/order 强制鉴权）
+    publicReorder: false, // v0.3 起固定 false：排序必须先登录（服务端 /api/order 强制鉴权）
+    // v0.5：拖动排序时是否自动补位（其他图标顺延）。false = 仅与目标交换位置
+    autoCompact: true
   },
+  // v0.5 分组：'g:<id>' 参与首页混排；分组内的标签不再出现在顶层 order 中
+  groups: [],
   // v0.4 小组件实例：可重复添加、各自独立大小与内容
   // type: weather | calendar | image；span: 占用列数（1~cols）；rowSpan: 占用行数（默认 2，对齐图标网格）
   // image/link: 单图兼容字段；images:[{url,link}] + scroll/scrollInterval: image 类型的多图滚动模式
+  // v0.5 style: 每个实例独立的字体/字号/颜色/背景/特效
   widgets: [
-    { id: 'weather', type: 'weather', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 },
-    { id: 'calendar', type: 'calendar', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4 },
+    { id: 'weather', type: 'weather', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
+    { id: 'calendar', type: 'calendar', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
     { id: 'image', type: 'image', span: 4, rowSpan: 2,
       image: 'https://picsum.photos/seed/onlytab-widget/800/420', link: '',
-      images: [], scroll: false, scrollInterval: 4 }
+      images: [], scroll: false, scrollInterval: 4, style: {} }
   ],
   // 图标托管（xg-icons-hub）地址，仅用于自定义外链图标代理；内置预设图标已本地化到 public/icons
   iconHub: 'http://192.168.9.126:28080',
@@ -189,6 +200,36 @@ let config = loadConfig();
 // 1) 给历史标签补稳定 id（拖动排序依赖 id）
 // 2) 生成首页混排顺序（旧版本没有 layout 时：两个小组件在前，标签按原顺序在后）
 // 3) 旧版默认 timeFontWeight=200 太细且日期行未联动，首次升级时提升为 400
+// v0.5：单个小组件的独立样式归一化（空值 = 跟随全局）
+const WIDGET_EFFECTS = ['none', 'glow', 'shadow', 'neon'];
+function hex6(v) {
+  v = String(v == null ? '' : v).trim();
+  return /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : '';
+}
+function normWidgetStyle(s) {
+  s = s || {};
+  let fw = parseInt(s.fontWeight, 10); if (!fw || fw < 100) fw = 0; if (fw > 900) fw = 900;
+  let fs = parseInt(s.fontSize, 10); if (!fs || fs < 10) fs = 0; if (fs > 40) fs = 40;
+  let op = parseInt(s.bgOpacity, 10); if (isNaN(op) || op < 0) op = 14; if (op > 100) op = 100;
+  let blur = parseInt(s.blur, 10); if (isNaN(blur) || blur < 0) blur = -1; if (blur > 40) blur = 40;
+  let radius = parseInt(s.radius, 10); if (isNaN(radius) || radius < 0) radius = -1; if (radius > 40) radius = 40;
+  const fam = String(s.fontFamily || '').slice(0, 120);
+  return {
+    fontFamily: /^[a-zA-Z0-9 ,'"\u4e00-\u9fa5_-]*$/.test(fam) ? fam : '',
+    fontWeight: fw, fontSize: fs,
+    color: hex6(s.color), bg: hex6(s.bg), bgOpacity: op,
+    blur: blur, radius: radius,
+    effect: WIDGET_EFFECTS.indexOf(s.effect) > -1 ? s.effect : 'none'
+  };
+}
+// 分组内标签不参与顶层排序
+function topLevelValid(cfg) {
+  const widgetIds = cfg.widgets.map((w) => 'w:' + w.id);
+  const groupIds = (cfg.groups || []).map((g) => 'g:' + g.id);
+  const tabIds = cfg.tabs.filter((t) => !t.group).map((t) => 't:' + t.id);
+  return groupIds.concat(widgetIds, tabIds);
+}
+
 function migrateConfig(cfg) {
   cfg.tabs = Array.isArray(cfg.tabs) ? cfg.tabs : [];
   const used = new Set();
@@ -223,11 +264,29 @@ function migrateConfig(cfg) {
     let scrollInterval = parseInt(w.scrollInterval, 10); if (!scrollInterval || scrollInterval < 1) scrollInterval = 4; if (scrollInterval > 60) scrollInterval = 60;
     return { id: id, type: type, span: span, rowSpan: rowSpan,
       image: String(w.image || ''), link: String(w.link || ''),
-      images: images, scroll: scroll, scrollInterval: scrollInterval };
+      images: images, scroll: scroll, scrollInterval: scrollInterval,
+      style: normWidgetStyle(w.style) };
   });
 
+  // v0.5：分组归一化。分组内标签只在 groups 内，不占顶层 order
+  cfg.groups = (Array.isArray(cfg.groups) ? cfg.groups : []).slice(0, 60).filter(Boolean).map((g, i) => {
+    const id = String((g && g.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('g' + (i + 1));
+    return { id: id, name: String((g && g.name) || '新建分组').slice(0, 40) };
+  });
+  const gidSet = new Set();
+  cfg.groups.forEach((g, i) => {
+    if (gidSet.has(g.id)) g.id = g.id + '_' + (i + 1);
+    gidSet.add(g.id);
+  });
+  cfg.tabs.forEach((t) => {
+    const g = String(t.group || '');
+    t.group = gidSet.has(g) ? g : '';
+  });
+  // 清掉空分组（分组内没有任何标签时自动消失）
+  cfg.groups = cfg.groups.filter((g) => cfg.tabs.some((t) => t.group === g.id));
+
   const widgetIds = cfg.widgets.map((w) => 'w:' + w.id);
-  const valid = widgetIds.concat(cfg.tabs.map((t) => 't:' + t.id));
+  const valid = topLevelValid(cfg);
   const posted = (cfg.layout && Array.isArray(cfg.layout.order)) ? cfg.layout.order : [];
   // 旧顺序里若引用了已不存在的固定组件 id，先做映射：默认两个组件 id 仍为 weather/calendar，天然兼容；
   // 新增组件实例按 widgets 顺序补到末尾。
@@ -235,7 +294,12 @@ function migrateConfig(cfg) {
   // 去重
   order = order.filter((x, i) => order.indexOf(x) === i);
   valid.forEach((x) => { if (order.indexOf(x) < 0) order.push(x); });
-  cfg.layout = { order: order, publicReorder: false }; // v0.3：无论旧配置如何，排序都需登录
+  // v0.3：无论旧配置如何，排序都需登录；v0.5：保留「自动补位」开关
+  cfg.layout = {
+    order: order,
+    publicReorder: false,
+    autoCompact: !(cfg.layout && cfg.layout.autoCompact === false)
+  };
 
   // 一次性升级字体粗细（内部标记不暴露给公开接口）
   if (!cfg._v02 && cfg.style && cfg.style.timeFontWeight === 200) {
@@ -262,6 +326,20 @@ function migrateConfig(cfg) {
     let fx = parseInt(cfg.site.bgFxIntensity, 10); if (isNaN(fx) || fx < 0) fx = 8; if (fx > 20) fx = 20;
     cfg.site.bgFxIntensity = fx;
     if (cfg.site.policeIcon === undefined) cfg.site.policeIcon = true;
+    cfg.site.customCss = String(cfg.site.customCss || '').slice(0, 20000); // v0.5
+  }
+  // v0.5：搜索引擎图标（老配置没有 icon 字段时按 key 补齐，保证首页用图标而非文字）
+  const ENGINE_ICONS = {
+    baidu: '/icons/baidu.png', bing: '/icons/engine-bing.svg',
+    google: '/icons/google.png', sogou: '/icons/engine-sogou.svg', so: '/icons/engine-360.svg'
+  };
+  if (cfg.search && Array.isArray(cfg.search.engines)) {
+    cfg.search.engines = cfg.search.engines.slice(0, 20).filter(Boolean).map((e) => ({
+      key: String(e.key || '').slice(0, 40) || ('e' + Date.now()),
+      name: String(e.name || '').slice(0, 40),
+      url: String(e.url || '').slice(0, 500),
+      icon: String(e.icon || ENGINE_ICONS[e.key] || '').slice(0, 500)
+    }));
   }
   return cfg;
 }
@@ -283,8 +361,40 @@ function publicConfig(cfg) {
 }
 
 // ---------- 账号 / 会话（用户名 + 密码；默认 admin / OnlyTab，可在管理页修改） ----------
-// 会话 token 存于内存，重启后需重新登录
-const SESSIONS = new Set();
+// v0.5：会话持久化到 DATA_DIR/sessions.json（180 天），容器重启 / 关闭标签页都不需要重新登录，
+// 只有调用 /api/logout（控制台右上角「退出登录」）才会失效。
+const SESSIONS = new Map(); // token -> 过期时间戳
+
+function loadSessions() {
+  try {
+    const arr = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
+    const now = Date.now();
+    (Array.isArray(arr) ? arr : []).forEach((o) => {
+      if (o && typeof o.t === 'string' && o.t.length >= 16 && o.exp > now) SESSIONS.set(o.t, o.exp);
+    });
+  } catch (e) { /* 首次运行没有文件，忽略 */ }
+}
+function saveSessions() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const now = Date.now();
+    const arr = [];
+    SESSIONS.forEach((exp, t) => { if (exp > now) arr.push({ t: t, exp: exp }); });
+    const tmp = SESSION_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(arr));
+    fs.renameSync(tmp, SESSION_FILE);
+  } catch (e) { /* 写盘失败不影响当前会话 */ }
+}
+function createSession() {
+  const token = crypto.randomBytes(24).toString('hex');
+  SESSIONS.set(token, Date.now() + SESSION_TTL);
+  saveSessions();
+  return token;
+}
+function destroySession(t) {
+  if (SESSIONS.delete(t)) saveSessions();
+}
+loadSessions();
 
 function sha256Hex(s) { return crypto.createHash('sha256').update(s, 'utf8').digest('hex'); }
 function makeAccount(user, pass) {
@@ -331,10 +441,14 @@ function readBody(req, limit = 12 * 1024 * 1024) {
   });
 }
 
-// 检查管理接口鉴权：需持有有效的登录会话 token
+// 检查管理接口鉴权：需持有有效且未过期的会话 token（v0.5：持久化，重启后依然有效）
 function authOK(req) {
-  const t = req.headers['x-admin-token'] || '';
-  return SESSIONS.has(t);
+  const t = String(req.headers['x-admin-token'] || '');
+  if (!t) return false;
+  const exp = SESSIONS.get(t);
+  if (!exp) return false;
+  if (exp < Date.now()) { destroySession(t); return false; }
+  return true;
 }
 
 const MIME = {
@@ -757,12 +871,18 @@ const server = http.createServer(async (req, res) => {
       const user = (posted && posted.user || '').toString();
       const pass = (posted && posted.pass || '').toString();
       if (verifyAccount(config.account, user, pass)) {
-        const token = crypto.randomBytes(16).toString('hex');
-        SESSIONS.add(token);
+        const token = createSession();
         sendJSON(res, 200, { ok: true, token: token, user: config.account.user });
       } else {
         sendJSON(res, 200, { ok: false });
       }
+      return;
+    }
+
+    // v0.5：退出登录（使当前 token 失效）
+    if (pathname === '/api/logout' && req.method === 'POST') {
+      destroySession(String(req.headers['x-admin-token'] || ''));
+      sendJSON(res, 200, { ok: true });
       return;
     }
 
@@ -781,12 +901,15 @@ const server = http.createServer(async (req, res) => {
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const prevAccount = config.account;
+      const prevGroups = config.groups;
       const oldPriv = (config.weather && config.weather.qweatherPrivateKey) || '';
       const wasMigrated = config._v02;
       const wasV03 = config._v03;
       config = deepMerge(DEFAULT_CONFIG, posted);
       // 账号只允许通过 /api/account 修改，普通保存不覆盖
       config.account = posted.account || prevAccount;
+      // 老客户端未提交 groups 时保留服务端已有分组，避免整组丢失
+      if (!posted || posted.groups === undefined) config.groups = prevGroups;
       // 保护 JWT 私钥：客户端未传（或传占位/清除令牌）时保留服务端已有值
       const newPriv = (posted.weather && posted.weather.qweatherPrivateKey) || '';
       if (newPriv === '__CLEAR__') config.weather.qweatherPrivateKey = '';
@@ -836,8 +959,8 @@ const server = http.createServer(async (req, res) => {
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const order = posted && posted.order;
-      const valid = config.widgets.map((w) => 'w:' + w.id).concat(config.tabs.map((t) => 't:' + t.id));
-      if (!Array.isArray(order) || order.length > 200 || order.length !== valid.length ||
+      const valid = topLevelValid(config); // v0.5：分组占一个位置，分组内标签不在顶层
+      if (!Array.isArray(order) || order.length > 400 || order.length !== valid.length ||
           !order.every((x) => typeof x === 'string' && valid.indexOf(x) > -1) ||
           !valid.every((x) => order.indexOf(x) > -1)) {
         sendJSON(res, 400, { error: 'invalid order' }); return;
@@ -877,17 +1000,55 @@ const server = http.createServer(async (req, res) => {
         if (scrollInterval > 60) scrollInterval = 60;
         return { id, type, span, rowSpan,
           image: String((w && w.image) || ''), link: String((w && w.link) || ''),
-          images, scroll, scrollInterval };
+          images, scroll, scrollInterval, style: normWidgetStyle(w && w.style) };
       });
       config.widgets = widgets;
       // 同步 order：保留仍存在的，移除已删除的，新增的补末尾（标签位置不动）
-      const valid = widgets.map((w) => 'w:' + w.id).concat(config.tabs.map((t) => 't:' + t.id));
+      const valid = topLevelValid(config);
       let order = (config.layout.order || []).filter((x) => valid.indexOf(x) > -1);
       order = order.filter((x, i) => order.indexOf(x) === i);
       valid.forEach((x) => { if (order.indexOf(x) < 0) order.push(x); });
       config.layout.order = order;
       saveConfig(config);
       sendJSON(res, 200, { ok: true, widgets: widgets, order: order });
+      return;
+    }
+
+    // v0.5：分组与成员关系保存（首页拖动图标重叠建组 / 控制台改分组 都走这里）
+    if (pathname === '/api/groups' && req.method === 'POST') {
+      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const buf = await readBody(req, 128 * 1024);
+      let posted;
+      try { posted = JSON.parse(buf.toString('utf8')); }
+      catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const glist = Array.isArray(posted && posted.groups) ? posted.groups.slice(0, 60) : [];
+      const tlist = Array.isArray(posted && posted.tabs) ? posted.tabs : [];
+      const gidSet = new Set();
+      const groups = [];
+      glist.forEach((g, i) => {
+        let id = String((g && g.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('g' + (i + 1));
+        if (gidSet.has(id)) id = id + '_' + (i + 1);
+        gidSet.add(id);
+        groups.push({ id: id, name: String((g && g.name) || '新建分组').slice(0, 40) });
+      });
+      const assign = {};
+      tlist.forEach((t) => {
+        if (!t || !t.id) return;
+        const g = String(t.group || '');
+        if (gidSet.has(g)) assign[String(t.id)] = g;
+      });
+      config.groups = groups;
+      config.tabs.forEach((t) => { t.group = assign[t.id] || ''; });
+      // 空分组清理 + 顺序重建
+      config.groups = groups.filter((g) => config.tabs.some((t) => t.group === g.id));
+      const postedOrder = Array.isArray(posted && posted.order) ? posted.order : null;
+      const valid = topLevelValid(config);
+      let order = (postedOrder || config.layout.order || []).filter((x) => valid.indexOf(x) > -1);
+      order = order.filter((x, i) => order.indexOf(x) === i);
+      valid.forEach((x) => { if (order.indexOf(x) < 0) order.push(x); });
+      config.layout.order = order;
+      saveConfig(config);
+      sendJSON(res, 200, { ok: true, groups: config.groups, order: order });
       return;
     }
 
@@ -911,7 +1072,7 @@ const server = http.createServer(async (req, res) => {
         config.account = { user: newUser, salt: cur.salt, hash: cur.hash };
       }
       saveConfig(config);
-      SESSIONS.clear(); // 改密后令所有会话失效，需重新登录
+      SESSIONS.clear(); saveSessions(); // 改密后令所有会话失效，需重新登录
       sendJSON(res, 200, { ok: true });
       return;
     }
