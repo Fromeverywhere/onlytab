@@ -2,6 +2,7 @@
 
 var TOKEN = sessionStorage.getItem('onlytab_admin_token') || localStorage.getItem('onlytab_admin_token') || '';
 var CURRENT_USER = '';
+var MY_ROLE = 'admin'; // v0.7：admin | user
 var CONFIG = null;
 
 // 背景预设（5 个渐变方案）
@@ -169,34 +170,16 @@ async function api(path, method, body) {
   return res;
 }
 function showLogin(show) {
-  document.getElementById('loginMask').classList.toggle('hidden', !show);
-  // v0.5：未登录时不显示账号名与「退出登录」，避免出现可点的空退出
-  var lo = document.getElementById('logoutBtn');
-  var who = document.getElementById('whoami');
-  if (lo) lo.classList.toggle('hidden', !!show);
-  if (who) who.classList.toggle('hidden', !!show);
+  // v0.7：控制台不再内置登录框，未登录统一跳转独立登录页
+  if (show) goLogin();
+}
+function goLogin() {
+  var next = '/admin';
+  try { location.replace('/login?next=' + encodeURIComponent(next)); } catch (e) { location.href = '/login'; }
 }
 
-document.getElementById('loginBtn').onclick = doLogin;
-document.getElementById('loginPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
-document.getElementById('loginUser').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
-async function doLogin() {
-  var u = document.getElementById('loginUser').value.trim();
-  var p = document.getElementById('loginPass').value;
-  document.getElementById('loginErr').textContent = '';
-  try {
-    var j = await (await fetch('/api/login', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user: u, pass: p })
-    })).json();
-    if (j.ok) {
-      TOKEN = j.token; CURRENT_USER = j.user;
-      sessionStorage.setItem('onlytab_admin_token', TOKEN);
-      localStorage.setItem('onlytab_admin_token', TOKEN);
-      load();
-    } else document.getElementById('loginErr').textContent = '用户名或密码错误';
-  } catch (e) { document.getElementById('loginErr').textContent = '登录失败：' + e.message; }
-}
+// v0.7：登录由 /login 页面完成，控制台只负责校验会话
+async function doLogin() { goLogin(); }
 
 // ---------- 修改账号 ----------
 document.getElementById('accBtn').onclick = async function () {
@@ -1383,6 +1366,7 @@ function renderPageList() {
     var nT = (p.tabs || []).length, nW = (p.widgets || []).length, nG = (p.groups || []).length;
     return '<div class="pedit' + (on ? ' on' : '') + '">' +
       '<div class="phd">' +
+        '<button class="pico" type="button" data-ppick="' + i + '" title="设置分页面图标">' + pageIconCell(p) + '</button>' +
         '<input type="text" class="p-name" data-i="' + i + '" value="' + escapeAttr(p.name || p.id) + '" ' +
           'style="padding:5px 8px;font-size:13px;font-weight:600;" maxlength="24" />' +
         (on ? '<span class="pbadge">正在编辑</span>' : '') +
@@ -1403,6 +1387,9 @@ function renderPageList() {
       if (!p.name || !p.name.trim()) p.name = p.id;
       inp.value = p.name;
     };
+  });
+  box.querySelectorAll('[data-ppick]').forEach(function (b) {
+    b.onclick = function () { openPageIcon(+b.dataset.ppick); };
   });
   box.querySelectorAll('[data-psel]').forEach(function (b) {
     b.onclick = function () { selectEditPage(CONFIG.pages[+b.dataset.psel].id); };
@@ -1465,21 +1452,204 @@ function addPage() {
   setStatus('已新增「' + p.name + '」，到「标签」页加图标，点「保存」生效', true);
 }
 
+// ---------- v0.7：分页面图标 ----------
+function pageIconCell(p) {
+  var html = (window.pageIconHTML ? window.pageIconHTML(p && p.icon) : '');
+  if (html) return html;
+  var ch = window.pageFallbackChar ? window.pageFallbackChar(p && p.name) : '页';
+  return '<span class="pch">' + escapeHtml(ch) + '</span>';
+}
+var _picIdx = -1;
+function openPageIcon(i) {
+  _picIdx = i;
+  var p = (CONFIG.pages || [])[i];
+  if (!p) return;
+  var grid = document.getElementById('pageIconGrid');
+  var order = window.PAGE_ICON_ORDER || [];
+  var icons = window.PAGE_ICONS || {};
+  grid.innerHTML = order.filter(function (k) { return icons[k]; }).map(function (k) {
+    var on = (p.icon === 'preset:' + k) ? ' style="border-color:#3b82f6;background:#e8f1fd;"' : '';
+    return '<div class="cell pg" data-pk="' + k + '"' + on + ' title="' + escapeAttr(icons[k].label) + '">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[k].svg + '</svg>' +
+      '<div class="n">' + escapeHtml(icons[k].label) + '</div></div>';
+  }).join('');
+  var now = document.getElementById('pageIconNow');
+  if (now) {
+    var cur = String(p.icon || '');
+    now.textContent = !cur ? '当前：名称首字「' + (window.pageFallbackChar ? window.pageFallbackChar(p.name) : '页') + '」'
+      : (cur.indexOf('preset:') === 0 ? '当前：预设图标 ' + cur.slice(7) : '当前：自定义图片');
+  }
+  document.getElementById('pageIconPick').classList.add('show');
+  grid.querySelectorAll('[data-pk]').forEach(function (c) {
+    c.onclick = function () {
+      var cur = CONFIG.pages[_picIdx];
+      if (!cur) return;
+      cur.icon = 'preset:' + c.dataset.pk;
+      markDirty();
+      renderPageList();
+      closePageIcon();
+      setStatus('分页面图标已更新，点「保存」生效', true);
+    };
+  });
+}
+function closePageIcon() {
+  var el = document.getElementById('pageIconPick');
+  if (el) el.classList.remove('show');
+  _picIdx = -1;
+}
+(function bindPageIconPicker() {
+  var close = document.getElementById('pageIconClose');
+  if (close) close.onclick = closePageIcon;
+  var pick = document.getElementById('pageIconPick');
+  if (pick) pick.addEventListener('click', function (e) { if (e.target === pick) closePageIcon(); });
+  var clear = document.getElementById('pageIconClear');
+  if (clear) clear.onclick = function () {
+    var p = CONFIG.pages[_picIdx];
+    if (!p) return;
+    p.icon = '';
+    markDirty();
+    renderPageList();
+    closePageIcon();
+    setStatus('已改为名称首字，点「保存」生效', true);
+  };
+  var up = document.getElementById('pageIconUpload');
+  var file = document.getElementById('pageIconFile');
+  if (up && file) {
+    up.onclick = function () { file.click(); };
+    file.onchange = function () {
+      var f = file.files && file.files[0];
+      file.value = '';
+      if (!f) return;
+      up.textContent = '上传中…';
+      uploadFile(f).then(function (url) {
+        var p = CONFIG.pages[_picIdx];
+        if (p) { p.icon = url; markDirty(); renderPageList(); closePageIcon(); }
+        up.textContent = '⬆ 上传图片';
+        setStatus('分页面图标已上传，点「保存」生效', true);
+      }).catch(function (e) {
+        up.textContent = '⬆ 上传图片';
+        alert('上传失败：' + e.message);
+      });
+    };
+  }
+})();
+
+// ---------- v0.7：用户管理（仅管理员） ----------
+var USERS = [];
+function userStatus(msg, ok) {
+  var el = document.getElementById('userStatus');
+  if (!el) return;
+  el.style.color = ok ? '#16a34a' : '#dc2626';
+  el.textContent = msg || '';
+}
+function renderUsers() {
+  var box = document.getElementById('userList');
+  if (!box) return;
+  var admin = '<div class="uitem">' +
+    '<div class="uhd"><span class="uname">' + escapeHtml(CURRENT_USER || 'admin') + '</span><span class="ubadge admin">管理员</span></div>' +
+    '<div class="umeta">可以管理公开页、全局样式、全局默认与所有用户</div></div>';
+  var items = (USERS || []).map(function (u) {
+    var d = '';
+    try { d = new Date(u.createdAt || Date.now()).toLocaleDateString('zh-CN'); } catch (e) {}
+    return '<div class="uitem">' +
+      '<div class="uhd"><span class="uname">' + escapeHtml(u.user) + '</span><span class="ubadge">用户</span></div>' +
+      '<div class="umeta">' + (u.pages || 0) + ' 个分页面 · ' + (u.tabs || 0) + ' 个标签' + (d ? ' · ' + escapeHtml(d) + ' 创建' : '') + '</div>' +
+      '<div class="ubtns">' +
+        '<button class="btn ghost sm" type="button" data-upass="' + escapeAttr(u.id) + '">重置密码</button>' +
+        '<button class="btn ghost sm" type="button" data-urname="' + escapeAttr(u.id) + '">改名</button>' +
+        '<button class="btn danger sm" type="button" data-udel="' + escapeAttr(u.id) + '">删除</button>' +
+      '</div></div>';
+  }).join('');
+  box.innerHTML = admin + items;
+  box.querySelectorAll('[data-upass]').forEach(function (b) {
+    b.onclick = function () {
+      var u = USERS.filter(function (x) { return x.id === b.dataset.upass; })[0];
+      if (!u) return;
+      var np = window.prompt('为「' + u.user + '」设置新密码（至少 6 位）', '');
+      if (np === null) return;
+      if (np.length < 6) { userStatus('密码至少 6 位', false); return; }
+      api('/api/users', 'POST', { action: 'pass', id: u.id, pass: np }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.ok) { USERS = j.users || []; renderUsers(); userStatus('密码已重置，该用户需重新登录', true); }
+        else userStatus(j.error || '重置失败', false);
+      }).catch(function (e) { userStatus('重置失败：' + e.message, false); });
+    };
+  });
+  box.querySelectorAll('[data-urname]').forEach(function (b) {
+    b.onclick = function () {
+      var u = USERS.filter(function (x) { return x.id === b.dataset.urname; })[0];
+      if (!u) return;
+      var nn = window.prompt('新的用户名', u.user);
+      if (nn === null) return;
+      nn = String(nn).trim();
+      if (!nn) return;
+      api('/api/users', 'POST', { action: 'rename', id: u.id, user: nn }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.ok) { USERS = j.users || []; renderUsers(); userStatus('已改名', true); }
+        else userStatus(j.error || '改名失败', false);
+      }).catch(function (e) { userStatus('改名失败：' + e.message, false); });
+    };
+  });
+  box.querySelectorAll('[data-udel]').forEach(function (b) {
+    b.onclick = function () {
+      var u = USERS.filter(function (x) { return x.id === b.dataset.udel; })[0];
+      if (!u) return;
+      if (!confirm('删除用户「' + u.user + '」？他的 ' + (u.pages || 0) + ' 个分页面与全部标签都会一起删除，且不可恢复。')) return;
+      api('/api/users', 'POST', { action: 'delete', id: u.id }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.ok) { USERS = j.users || []; renderUsers(); userStatus('用户已删除', true); }
+        else userStatus(j.error || '删除失败', false);
+      }).catch(function (e) { userStatus('删除失败：' + e.message, false); });
+    };
+  });
+}
+function loadUsers() {
+  return api('/api/users', 'GET').then(function (r) { return r.json(); }).then(function (j) {
+    if (j && j.ok) { USERS = j.users || []; renderUsers(); }
+  }).catch(function () {});
+}
+(function bindUsers() {
+  var btn = document.getElementById('addUserBtn');
+  if (!btn) return;
+  btn.onclick = function () {
+    var nEl = document.getElementById('newUserName');
+    var pEl = document.getElementById('newUserPass');
+    var name = (nEl.value || '').trim();
+    var pass = pEl.value || '';
+    if (!name) { userStatus('请输入用户名', false); nEl.focus(); return; }
+    if (pass.length < 6) { userStatus('密码至少 6 位', false); pEl.focus(); return; }
+    btn.disabled = true;
+    api('/api/users', 'POST', { action: 'add', user: name, pass: pass }).then(function (r) { return r.json(); }).then(function (j) {
+      btn.disabled = false;
+      if (j.ok) {
+        USERS = j.users || [];
+        renderUsers();
+        nEl.value = ''; pEl.value = '';
+        userStatus('已创建「' + name + '」，用该账号登录即可看到自己的标签页', true);
+      } else userStatus(j.error || '创建失败', false);
+    }).catch(function (e) { btn.disabled = false; userStatus('创建失败：' + e.message, false); });
+  };
+})();
+
 async function load() {
   try {
-    var aj = await (await api('/api/account', 'GET')).json();
-    CURRENT_USER = aj.user;
-    document.getElementById('accUser').value = CURRENT_USER;
+    // v0.7：先确认身份（管理员 / 普通用户），普通用户拿到的是自己的分页面
+    var me = await (await api('/api/me', 'GET')).json();
+    CURRENT_USER = me.user || '';
+    MY_ROLE = me.role === 'user' ? 'user' : 'admin';
+    applyRoleUI();
     // v0.4：加载管理员保存的「全局默认」用于「恢复默认」；失败则保留内置 DEFAULTS
-    try {
-      var def = await (await api('/api/default', 'GET')).json();
-      if (def && typeof def === 'object') {
-        ['site', 'style', 'search', 'pages'].forEach(function (k) {
-          if (def[k] !== undefined) DEFAULTS[k] = JSON.parse(JSON.stringify(def[k]));
-        });
-      }
-    } catch (e) {}
+    if (MY_ROLE === 'admin') {
+      try {
+        var def = await (await api('/api/default', 'GET')).json();
+        if (def && typeof def === 'object') {
+          ['site', 'style', 'search', 'pages'].forEach(function (k) {
+            if (def[k] !== undefined) DEFAULTS[k] = JSON.parse(JSON.stringify(def[k]));
+          });
+        }
+      } catch (e) {}
+    }
     CONFIG = await (await api('/api/config')).json();
+    if (MY_ROLE === 'user') {
+      if (Array.isArray(me.pages) && me.pages.length) CONFIG.pages = me.pages;
+    }
     if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
       CONFIG.pages = JSON.parse(JSON.stringify(DEFAULTS.pages));
     }
@@ -1487,13 +1657,38 @@ async function load() {
     normalizeEP();
     if (!CONFIG.site) CONFIG.site = {};
     if (CONFIG.site.customCss == null) CONFIG.site.customCss = '';
-    var who = document.getElementById('whoami');
-    if (who) who.textContent = CURRENT_USER ? ('已登录 · ' + CURRENT_USER) : '控制台';
+    var accUser = document.getElementById('accUser');
+    if (accUser) accUser.value = CURRENT_USER;
     showLogin(false);
     renderAll();
+    if (MY_ROLE === 'admin') loadUsers();
   } catch (e) {
     if (e.message !== 'unauthorized') alert('加载失败：' + e.message);
   }
+}
+
+// v0.7：按角色显示可用的控制台功能
+function applyRoleUI() {
+  var isAdmin = MY_ROLE === 'admin';
+  document.body.classList.toggle('role-user', !isAdmin);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-admin-only]'), function (el) {
+    el.classList.toggle('hidden', !isAdmin);
+  });
+  var who = document.getElementById('whoami');
+  if (who) {
+    who.classList.remove('hidden');
+    who.textContent = CURRENT_USER ? ((isAdmin ? '管理员 · ' : '用户 · ') + CURRENT_USER) : '控制台';
+  }
+  var lo = document.getElementById('logoutBtn');
+  if (lo) lo.classList.remove('hidden');
+  var an = document.getElementById('accountNav');
+  if (an) an.textContent = isAdmin ? '登录账号' : '我的账号';
+  var rb = document.getElementById('resetBtn');
+  if (rb) rb.classList.toggle('hidden', !isAdmin);
+  var h1 = document.querySelector('.admin h1');
+  if (h1) h1.textContent = isAdmin ? 'OnlyTab 控制台' : 'OnlyTab 控制台 · 我的标签页';
+  var active = document.querySelector('.nav button.active');
+  if (active && active.classList.contains('hidden')) switchPage('pages');
 }
 
 if (TOKEN) load(); else showLogin(true);

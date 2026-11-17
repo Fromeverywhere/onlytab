@@ -211,23 +211,32 @@ a { color: inherit; text-decoration: none; }
   stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
 /* 编辑中：按钮高亮，指示当前处于编辑模式 */
 .ca-btn.on { background: linear-gradient(135deg, #3B82F6, #22D3EE); border-color: rgba(255,255,255,0.8); }
-/* 触屏设备没有 hover，常驻显示，否则无法进入编辑 */
+/* 触屏设备没有 hover，常驻显示，否则无法进入编辑 / 切换分页 */
 @media (hover: none) {
   .corner-actions { transform: translateX(0); opacity: 1; pointer-events: auto; }
+  .page-rail { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+}
+/* 触屏平板 / 触屏笔记本：分页栏仍在左侧竖排 */
+@media (hover: none) and (min-width: 761px) {
+  .page-rail { transform: translate(0, -50%); }
 }
 
 /* ---------- v0.6 左侧分页面切换栏 ---------- */
 .page-rail {
-  position: fixed; left: 16px; top: 50%; transform: translateY(-50%); z-index: 55;
+  position: fixed; left: 14px; top: 50%; z-index: 55;
   display: flex; flex-direction: column; gap: 10px; align-items: center;
   padding: 10px 7px; border-radius: 999px;
-  background: rgba(15, 36, 64, 0.28);
-  border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(15, 36, 64, 0.34);
+  border: 1px solid rgba(255,255,255,0.2);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.22);
   max-height: 74vh; overflow-y: auto; scrollbar-width: none;
-  opacity: .72; transition: opacity .2s;
+  /* v0.7：和左上角按钮一样，鼠标靠近左侧才滑出 */
+  transform: translate(-16px, -50%); opacity: 0; pointer-events: none;
+  transition: transform .26s cubic-bezier(.2,.8,.25,1), opacity .2s;
 }
-.page-rail:hover { opacity: 1; }
+.page-rail.show { transform: translate(0, -50%); opacity: 1; pointer-events: auto; }
+.page-rail.show:hover { opacity: 1; }
 .page-rail::-webkit-scrollbar { display: none; }
 .page-rail:empty { display: none; }
 .pr-btn {
@@ -246,6 +255,12 @@ a { color: inherit; text-decoration: none; }
   box-shadow: 0 4px 14px rgba(59,130,246,0.5);
 }
 .pr-btn .pr-dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; opacity: .95; }
+/* v0.7：分页面图标（预设内联 SVG 跟随文字颜色 / 上传图片） */
+.pr-btn .pr-ico { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.pr-btn .pr-ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pr-btn .pr-ico img { width: 19px; height: 19px; object-fit: contain; border-radius: 5px; }
+.pr-btn .pr-ch { font-size: 12.5px; font-weight: 600; line-height: 1; }
 .pr-btn.pr-add { background: rgba(255,255,255,0.06); border-style: dashed; font-size: 17px; font-weight: 400; }
 /* 悬停显示页面名 */
 .pr-tip {
@@ -256,6 +271,18 @@ a { color: inherit; text-decoration: none; }
   opacity: 0; pointer-events: none; transition: opacity .16s, transform .16s;
 }
 .pr-btn:hover .pr-tip { opacity: 1; transform: translateY(-50%) translateX(0); }
+
+/* v0.7：时钟/日期固定在上方，混排面板独立滚动；向下滚动时头部收紧，给图标让出空间 */
+.top { transition: margin-top .3s ease; }
+.clock, .search { transition: font-size .3s ease, margin-top .3s ease, opacity .2s ease; }
+.date {
+  max-height: 44px; overflow: hidden;
+  transition: opacity .2s ease, max-height .3s ease, margin-top .3s ease;
+}
+.top.compact { margin-top: 10px; }
+.top.compact .clock { font-size: clamp(26px, 5vw, 42px); }
+.top.compact .date { opacity: 0; max-height: 0; margin-top: 0; }
+.top.compact .search { margin-top: 12px; }
 
 /* ---------- 混排面板：小组件 + 标签（可拖动排序） ---------- */
 /* v0.6：面板区域可竖向滚动，一屏放不下时出现细滚动条 */
@@ -274,6 +301,11 @@ a { color: inherit; text-decoration: none; }
   border: 2px solid transparent; background-clip: content-box;
 }
 .board-wrap::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.5); background-clip: content-box; }
+/* v0.7：滚轮翻页时的滑入反馈 */
+.board.pg-next { animation: pgNext .34s cubic-bezier(.2,.8,.25,1); }
+.board.pg-prev { animation: pgPrev .34s cubic-bezier(.2,.8,.25,1); }
+@keyframes pgNext { from { opacity: .15; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes pgPrev { from { opacity: .15; transform: translateY(-28px); } to { opacity: 1; transform: none; } }
 .board {
   margin: 22px auto 6px;
   width: var(--content-w);
@@ -571,8 +603,9 @@ body.editing .g-label[contenteditable="true"] { opacity: 1; pointer-events: auto
 .footer a:hover { color: var(--text); text-decoration: underline; }
 .footer .sep { opacity: 0.45; }
 /* v0.6：公安备案图标改用官方 ghs.png（20×20），官方写法是 img 与文字并排、间距 5px */
-.footer .beian-link { display: inline-flex; align-items: center; gap: 5px; }
-.footer .beian-ico { width: 20px; height: 20px; flex: 0 0 20px; display: block; object-fit: contain; }
+.footer .beian-link { display: inline-flex; align-items: center; gap: 4px; }
+/* v0.7：图标与备案文字等大（1em），不再用 20px 固定尺寸 */
+.footer .beian-ico { width: 1em; height: 1em; flex: 0 0 1em; display: block; object-fit: contain; }
 
 /* ---------- 排序提示 ---------- */
 .toast {
@@ -611,11 +644,14 @@ body.editing .g-label[contenteditable="true"] { opacity: 1; pointer-events: auto
   /* v0.6：手机端分页栏改到底部横排（左侧竖排会压住小组件内容） */
   .page-rail {
     left: 50%; right: auto; top: auto; bottom: 12px;
-    transform: translateX(-50%);
     flex-direction: row; gap: 8px; padding: 6px 10px;
     max-height: none; max-width: 86vw; overflow-x: auto; overflow-y: hidden;
+    transform: translate(-50%, 12px); opacity: 0;
   }
-  .pr-btn { width: 28px; height: 28px; flex-basis: 28px; font-size: 11px; }
+  .page-rail.show { transform: translate(-50%, 0); opacity: 1; }
+  .pr-btn { width: 30px; height: 30px; flex-basis: 30px; font-size: 11px; }
+  .pr-btn .pr-ico svg { width: 16px; height: 16px; }
+  .pr-btn .pr-ico img { width: 17px; height: 17px; }
   .pr-btn.pr-add { font-size: 15px; }
   .pr-tip {
     left: 50%; top: auto; bottom: calc(100% + 8px);
@@ -649,7 +685,7 @@ body.editing .g-label[contenteditable="true"] { opacity: 1; pointer-events: auto
   }
   .board-item.tab .name { font-size: var(--mtab-font, 12px); }
 
-  .footer { padding: 14px 12px 56px; font-size: 11.5px; line-height: 1.8; }
+  .footer { padding: 14px 12px 76px; font-size: 11.5px; line-height: 1.8; }
 }
 
 /* 超小屏（<= 360px）再收紧一点 */

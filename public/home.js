@@ -1162,7 +1162,7 @@ function renderFooter(cfg) {
   if (s.icp) parts.push('<a href="https://beian.miit.gov.cn" target="_blank" rel="noopener">' + esc(s.icp) + '</a>');
   if (s.police) {
     var ico = (s.policeIcon !== false)
-      ? '<img class="beian-ico" src="/icons/ghs.png" width="20" height="20" alt="" />'
+      ? '<img class="beian-ico" src="/icons/ghs.png" alt="" />'
       : '';
     parts.push('<a class="beian-link" href="https://www.beian.gov.cn/portal/registerSystemInfo" target="_blank" rel="noopener">' +
       ico + '<span>' + esc(s.police) + '</span></a>');
@@ -1170,16 +1170,22 @@ function renderFooter(cfg) {
   document.getElementById('footer').innerHTML = parts.join('<span class="sep">|</span>');
 }
 
-// ---------- v0.6：左侧分页面切换栏 ----------
+// ---------- v0.6：左侧分页面切换栏（v0.7：支持图标 + 靠近才滑出） ----------
+function pageIconCell(p) {
+  var html = (window.pageIconHTML ? window.pageIconHTML(p.icon) : '');
+  if (html) return '<span class="pr-ico">' + html + '</span>';
+  var ch = window.pageFallbackChar ? window.pageFallbackChar(p.name) : String(p.name || '页').charAt(0);
+  return '<span class="pr-ch">' + esc(ch) + '</span>';
+}
+
 function renderPageRail() {
   var rail = document.getElementById('pageRail');
   if (!rail) return;
   var ps = (CONFIG && CONFIG.pages) || [];
   var html = ps.map(function (p) {
-    var initial = String(p.name || '页').trim().charAt(0) || '页';
     return '<button class="pr-btn' + (PAGE && p.id === PAGE.id ? ' active' : '') + '" type="button" data-page="' +
       esc(p.id) + '" aria-label="' + esc(p.name) + '" aria-current="' + (PAGE && p.id === PAGE.id ? 'true' : 'false') + '">' +
-      esc(initial) + '<span class="pr-tip">' + esc(p.name) + '</span></button>';
+      pageIconCell(p) + '<span class="pr-tip">' + esc(p.name) + '</span></button>';
   }).join('');
   if (EDIT_MODE) html += '<button class="pr-btn pr-add" id="pageAdd" type="button" title="新建分页面">＋</button>';
   rail.innerHTML = html;
@@ -1196,7 +1202,23 @@ function renderPageRail() {
   if (add) add.onclick = addPage;
 }
 
-function switchPage(pid) {
+// v0.7：分页栏只在鼠标靠近左侧时滑出（与左上角按钮一致）；手机端常驻在底部
+function initPageRail() {
+  var rail = document.getElementById('pageRail');
+  if (!rail) return;
+  var narrow = window.innerWidth <= 760;
+  // 窄屏 / 触屏没有 hover：直接常驻显示，否则无法切换分页
+  if (narrow) rail.classList.add('show');
+  document.addEventListener('mousemove', function (e) {
+    var near = narrow || e.clientX <= 62 || rail.contains(e.target) || EDIT_MODE;
+    rail.classList.toggle('show', near);
+  }, { passive: true });
+  document.addEventListener('mouseleave', function () {
+    if (!EDIT_MODE) rail.classList.remove('show');
+  });
+}
+
+function switchPage(pid, dir) {
   if (!pid || (PAGE && pid === PAGE.id)) return;
   var p = (CONFIG.pages || []).filter(function (x) { return x.id === pid; })[0];
   if (!p) return;
@@ -1204,6 +1226,68 @@ function switchPage(pid) {
   try { localStorage.setItem(PAGE_KEY, pid); } catch (e) {}
   renderPageRail();
   refreshBoard();
+  // v0.7：切页回到顶部，并给一点竖向滑动反馈
+  var wrap = document.getElementById('boardWrap');
+  if (wrap) wrap.scrollTop = 0;
+  var b = document.getElementById('board');
+  if (b) {
+    b.classList.remove('pg-next', 'pg-prev');
+    void b.offsetWidth;
+    b.classList.add(dir === -1 ? 'pg-prev' : 'pg-next');
+    setTimeout(function () { b.classList.remove('pg-next', 'pg-prev'); }, 420);
+  }
+}
+
+// v0.7：滚轮翻页——面板还能滚就先滚内容，滚到顶/底后继续滚即切换分页面
+var _wheelAcc = 0, _wheelLock = 0, _wheelTimer = null;
+function stepPage(dir) {
+  var ps = (CONFIG && CONFIG.pages) || [];
+  var i = -1;
+  for (var k = 0; k < ps.length; k++) { if (PAGE && ps[k].id === PAGE.id) { i = k; break; } }
+  var j = i + dir;
+  if (i < 0 || j < 0 || j >= ps.length) return false;
+  switchPage(ps[j].id, dir);
+  return true;
+}
+function initPageWheel() {
+  var wrap = document.getElementById('boardWrap');
+  if (!wrap) return;
+  wrap.addEventListener('wheel', function (e) {
+    if (EDIT_MODE) return;
+    var ov = document.getElementById('groupOverlay');
+    if (ov && ov.classList.contains('show')) return;
+    var dy = e.deltaY || 0;
+    if (!dy || e.ctrlKey) return;
+    var max = wrap.scrollHeight - wrap.clientHeight;
+    if (max > 2) {
+      var atTop = wrap.scrollTop <= 0;
+      var atBot = wrap.scrollTop >= max - 1;
+      // 还能往这个方向滚：交给浏览器原生滚动
+      if ((dy > 0 && !atBot) || (dy < 0 && !atTop)) { _wheelAcc = 0; return; }
+    }
+    var now = Date.now();
+    if (now < _wheelLock) return;
+    if ((_wheelAcc > 0 && dy < 0) || (_wheelAcc < 0 && dy > 0)) _wheelAcc = 0;
+    _wheelAcc += dy;
+    clearTimeout(_wheelTimer);
+    _wheelTimer = setTimeout(function () { _wheelAcc = 0; }, 260);
+    if (Math.abs(_wheelAcc) < 108) return;
+    var dir = _wheelAcc > 0 ? 1 : -1;
+    _wheelAcc = 0;
+    if (stepPage(dir)) _wheelLock = now + 640;
+  }, { passive: true });
+}
+
+// v0.7：时间/日期固定在上方，面板向下滚动时头部收紧，给内容让空间
+function initScrollFx() {
+  var wrap = document.getElementById('boardWrap');
+  var top = document.querySelector('.top');
+  if (!wrap || !top) return;
+  var on = false;
+  wrap.addEventListener('scroll', function () {
+    var next = wrap.scrollTop > 56;
+    if (next !== on) { on = next; top.classList.toggle('compact', next); }
+  }, { passive: true });
 }
 
 function addPage() {
@@ -1244,8 +1328,10 @@ function renamePage(pid) {
 function initCornerActions() {
   var box = document.getElementById('cornerActions');
   var edit = document.getElementById('editBtn');
+  var login = document.getElementById('loginBtn');
   if (!box) return;
   if (CAN_EDIT && edit) edit.classList.remove('hidden');
+  if (!CAN_EDIT && login) login.classList.remove('hidden');
   document.addEventListener('mousemove', function (e) {
     var near = (e.clientX < 90 && e.clientY < 90) || box.contains(e.target);
     box.classList.toggle('show', near);
@@ -1264,6 +1350,8 @@ function toggleEdit() {
     edit.title = EDIT_MODE ? '退出编辑模式' : '编辑模式（拖动排序 / 调整大小 / 重叠建组）';
   }
   renderPageRail();
+  var rail = document.getElementById('pageRail');
+  if (rail) rail.classList.toggle('show', EDIT_MODE || rail.classList.contains('show'));
   refreshBoard();
   toast(EDIT_MODE ? '编辑模式：拖动排序、调整大小，两个图标重叠可建分组' : '已锁定，链接可正常点击');
 }
@@ -1272,12 +1360,31 @@ function toggleEdit() {
 async function boot() {
   tickClock();
   setInterval(tickClock, 1000);
+
+  // v0.7：先确认登录态。管理员看公开页，普通用户登录后换成自己的分页面
+  var me = null;
+  var token = '';
+  try { token = sessionStorage.getItem('onlytab_admin_token') || localStorage.getItem('onlytab_admin_token') || ''; } catch (e) {}
+  if (token) {
+    try {
+      var mr = await fetch('/api/me', { headers: { 'x-admin-token': token } });
+      if (mr.ok) { me = await mr.json(); CAN_EDIT = true; }
+      else if (mr.status === 401) {
+        try { sessionStorage.removeItem('onlytab_admin_token'); localStorage.removeItem('onlytab_admin_token'); } catch (e) {}
+      }
+    } catch (e) { CAN_EDIT = false; }
+  }
+
   try { CONFIG = await (await fetch('/api/config')).json(); }
   catch (e) { CONFIG = null; }
   if (!CONFIG) CONFIG = { site: {}, search: { engines: [] }, weather: {}, pages: [] };
   if (!CONFIG.style) CONFIG.style = {};
+  if (me && me.role === 'user' && Array.isArray(me.pages) && me.pages.length) {
+    CONFIG.pages = me.pages;
+    document.body.classList.add('role-user');
+  }
   if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
-    CONFIG.pages = [{ id: 'p1', name: '首页', tabs: [], widgets: [], groups: [], layout: { order: [] } }];
+    CONFIG.pages = [{ id: 'p1', name: '首页', icon: 'preset:home', tabs: [], widgets: [], groups: [], layout: { order: [] } }];
   }
   PAGE = pickPage(CONFIG);
   if (!Array.isArray(PAGE.tabs)) PAGE.tabs = [];
@@ -1286,14 +1393,6 @@ async function boot() {
   if (!PAGE.layout) PAGE.layout = { order: [] };
   PAGE.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
 
-  // 判断登录态：登录后才会出现「编辑」按钮（v0.3 排序需登录，v0.5 还需进入编辑模式）
-  var token = sessionStorage.getItem('onlytab_admin_token') || localStorage.getItem('onlytab_admin_token') || '';
-  if (token) {
-    try {
-      var r = await fetch('/api/account', { headers: { 'x-admin-token': token } });
-      CAN_EDIT = r.ok;
-    } catch (e) { CAN_EDIT = false; }
-  }
   if (CAN_EDIT) document.body.classList.add('can-edit');
 
   applyCustomCss(CONFIG);
@@ -1305,6 +1404,9 @@ async function boot() {
   applyMobileLimit();
   initBoardInteractions();
   initCornerActions();
+  initPageRail();
+  initPageWheel();
+  initScrollFx();
   initGroupOverlay();
   renderWeather();
   renderCalendar();
@@ -1314,7 +1416,11 @@ async function boot() {
   var t = null;
   window.addEventListener('resize', function () {
     clearTimeout(t);
-    t = setTimeout(function () { applyWidgetSpans(); applyMobileLimit(); relayoutGroups(); }, 140);
+    t = setTimeout(function () {
+      applyWidgetSpans(); applyMobileLimit(); relayoutGroups(); renderPageRail();
+      var rail = document.getElementById('pageRail');
+      if (rail && window.innerWidth <= 760) rail.classList.add('show');
+    }, 140);
   });
 }
 

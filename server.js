@@ -92,6 +92,7 @@ const DEFAULT_CONFIG = {
     {
       id: 'p1',
       name: '首页',
+      icon: 'preset:home', // v0.7：分页面图标（preset:xxx 内置线条图标 / 图片 URL / 空=首字）
       layout: {
         order: [
           't:t1','t:t2','t:t3','t:t4','t:t5','t:t6','t:t7','t:t8','t:t9','t:t10','t:t11','t:t12',
@@ -147,7 +148,10 @@ const DEFAULT_CONFIG = {
   ],
   // 图标托管（xg-icons-hub）地址，仅用于自定义外链图标代理；内置预设图标已本地化到 public/icons
   iconHub: 'http://192.168.9.126:28080',
-  account: null // 登录账号（运行时由 initAccount 填充：{user, salt, hash}）
+  account: null, // 管理员账号（运行时由 initAccount 填充：{user, salt, hash}）
+  // v0.7：普通用户。每人拥有独立的分页面（标签 / 组件 / 分组 / 顺序），
+  // 未登录访客看到的是 config.pages（管理员公开页），登录后看到自己的 pages。
+  users: []
 };
 // 默认页模板（归一化时作为小组件兜底）
 const DEFAULT_PAGE = DEFAULT_CONFIG.pages[0];
@@ -263,15 +267,19 @@ function topLevelValid(page) {
   return groupIds.concat(widgetIds, tabIds);
 }
 
-// v0.6：按 id 取页面，找不到时回退第一页
-function getPage(cfg, pageId) {
+// v0.6：按 id 取页面，找不到时回退第一页；v0.7 支持直接传 pages 数组
+function getPage(container, pageId) {
+  const ps = Array.isArray(container) ? container : ((container && container.pages) || []);
   const id = String(pageId || '');
-  const found = (cfg.pages || []).find((p) => p.id === id);
-  return found || (cfg.pages || [])[0];
+  const found = ps.find((p) => p.id === id);
+  return found || ps[0];
 }
 
-// 单个页面的归一化：标签 / 小组件 / 分组 / 排序
+// 单个页面的归一化：标签 / 小组件 / 分组 / 排序 / 图标
 function normalizePage(page) {
+  page.name = String(page.name || '').slice(0, 24);
+  // v0.7：分页面图标。preset:xxx = 内置线条图标；http(s)/uploads 开头 = 图片；空 = 显示名称首字
+  page.icon = String(page.icon || '').slice(0, 500);
   page.tabs = Array.isArray(page.tabs) ? page.tabs : [];
   const used = new Set();
   page.tabs.forEach((t) => { if (t && t.id) used.add(t.id); });
@@ -349,6 +357,26 @@ function normalizePage(page) {
   return page;
 }
 
+// v0.7：整组分页面归一化（个人页保存 / 新建用户时复用）
+function normalizePages(list, limit) {
+  const ids = new Set();
+  const cap = limit || 12;
+  let out = (Array.isArray(list) ? list : []).slice(0, cap).filter(Boolean).map((p, i) => {
+    let id = String((p && p.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('p' + (i + 1));
+    if (ids.has(id)) id = id + '_' + (i + 1);
+    ids.add(id);
+    return normalizePage({
+      id: id,
+      name: String((p && p.name) || ('页面' + (i + 1))).slice(0, 24),
+      icon: p && p.icon,
+      tabs: p && p.tabs, widgets: p && p.widgets,
+      groups: p && p.groups, layout: p && p.layout
+    });
+  });
+  if (!out.length) out = [normalizePage({ id: 'p1', name: '首页', icon: 'preset:home' })];
+  return out;
+}
+
 function migrateConfig(cfg) {
   // v0.6：把旧的扁平结构（tabs/widgets/groups/layout）迁移为单页 pages
   if (!Array.isArray(cfg.pages) || !cfg.pages.length) {
@@ -369,13 +397,40 @@ function migrateConfig(cfg) {
     return normalizePage({
       id: id,
       name: String((p && p.name) || ('页面' + (i + 1))).slice(0, 24),
+      icon: p && p.icon,
       tabs: p && p.tabs, widgets: p && p.widgets,
       groups: p && p.groups, layout: p && p.layout
     });
   });
-  if (!cfg.pages.length) cfg.pages = [normalizePage({ id: 'p1', name: '首页' })];
+  if (!cfg.pages.length) cfg.pages = [normalizePage({ id: 'p1', name: '首页', icon: 'preset:home' })];
   // 扁平字段已并入 pages，不再保留（避免控制台读到两套数据）
   delete cfg.tabs; delete cfg.widgets; delete cfg.groups; delete cfg.layout;
+
+  // v0.7：普通用户列表（管理员账号仍在 cfg.account）
+  if (!Array.isArray(cfg.users)) cfg.users = [];
+  const uids = new Set();
+  cfg.users = cfg.users.slice(0, 50).filter((u) => u && u.user && u.salt && u.hash).map((u) => {
+    let id = String(u.id || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('u' + crypto.randomBytes(4).toString('hex'));
+    if (uids.has(id)) id = id + '_' + crypto.randomBytes(2).toString('hex');
+    uids.add(id);
+    let pages = Array.isArray(u.pages) && u.pages.length ? u.pages.slice(0, 12) : [];
+    pages = pages.map((p, i) => normalizePage({
+      id: String((p && p.id) || ('p' + (i + 1))).replace(/[^a-zA-Z0-9_-]/g, '') || ('p' + (i + 1)),
+      name: String((p && p.name) || ('页面' + (i + 1))).slice(0, 24),
+      icon: p && p.icon,
+      tabs: p && p.tabs, widgets: p && p.widgets,
+      groups: p && p.groups, layout: p && p.layout
+    }));
+    if (!pages.length) pages = [normalizePage({ id: 'p1', name: '首页', icon: 'preset:home' })];
+    return {
+      id: id,
+      user: String(u.user).slice(0, 40),
+      salt: String(u.salt), hash: String(u.hash),
+      role: 'user',
+      createdAt: Number(u.createdAt) || Date.now(),
+      pages: pages
+    };
+  });
 
   // 一次性升级字体粗细（内部标记不暴露给公开接口）
   if (!cfg._v02 && cfg.style && cfg.style.timeFontWeight === 200) {
@@ -427,6 +482,7 @@ function publicConfig(cfg) {
   const out = {};
   Object.keys(cfg).forEach((k) => { if (k.charAt(0) !== '_') out[k] = cfg[k]; });
   delete out.account; // 账号 salt/hash 绝不公开
+  delete out.users;   // v0.7：普通用户（含 hash 与个人分页面）也不公开
   if (out.weather) {
     const w = Object.assign({}, out.weather);
     delete w.qweatherPrivateKey;
@@ -436,17 +492,25 @@ function publicConfig(cfg) {
   return out;
 }
 
-// ---------- 账号 / 会话（用户名 + 密码；默认 admin / OnlyTab，可在管理页修改） ----------
-// v0.5：会话持久化到 DATA_DIR/sessions.json（180 天），容器重启 / 关闭标签页都不需要重新登录，
-// 只有调用 /api/logout（控制台右上角「退出登录」）才会失效。
-const SESSIONS = new Map(); // token -> 过期时间戳
+// ---------- 账号 / 会话（v0.7：管理员 + 普通用户） ----------
+// 管理员账号仍是 config.account（默认 admin / OnlyTab，可在控制台修改）；
+// 普通用户存放在 config.users[]，每人拥有独立 pages。
+// 会话持久化到 DATA_DIR/sessions.json（180 天），并记录角色与用户 id。
+const SESSIONS = new Map(); // token -> { exp, role, user, uid }
 
 function loadSessions() {
   try {
     const arr = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
     const now = Date.now();
     (Array.isArray(arr) ? arr : []).forEach((o) => {
-      if (o && typeof o.t === 'string' && o.t.length >= 16 && o.exp > now) SESSIONS.set(o.t, o.exp);
+      if (!o || typeof o.t !== 'string' || o.t.length < 16 || !(o.exp > now)) return;
+      // 兼容 v0.6 及更早的 {t, exp} 纯过期时间格式：一律视为管理员会话
+      SESSIONS.set(o.t, {
+        exp: o.exp,
+        role: o.role === 'user' ? 'user' : 'admin',
+        user: String(o.user || 'admin'),
+        uid: String(o.uid || '')
+      });
     });
   } catch (e) { /* 首次运行没有文件，忽略 */ }
 }
@@ -455,15 +519,23 @@ function saveSessions() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const now = Date.now();
     const arr = [];
-    SESSIONS.forEach((exp, t) => { if (exp > now) arr.push({ t: t, exp: exp }); });
+    SESSIONS.forEach((s, t) => {
+      if (s && s.exp > now) arr.push({ t: t, exp: s.exp, role: s.role, user: s.user, uid: s.uid });
+    });
     const tmp = SESSION_FILE + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(arr));
     fs.renameSync(tmp, SESSION_FILE);
   } catch (e) { /* 写盘失败不影响当前会话 */ }
 }
-function createSession() {
+function createSession(meta) {
   const token = crypto.randomBytes(24).toString('hex');
-  SESSIONS.set(token, Date.now() + SESSION_TTL);
+  const m = meta || {};
+  SESSIONS.set(token, {
+    exp: Date.now() + SESSION_TTL,
+    role: m.role === 'user' ? 'user' : 'admin',
+    user: String(m.user || 'admin'),
+    uid: String(m.uid || '')
+  });
   saveSessions();
   return token;
 }
@@ -518,13 +590,31 @@ function readBody(req, limit = 12 * 1024 * 1024) {
 }
 
 // 检查管理接口鉴权：需持有有效且未过期的会话 token（v0.5：持久化，重启后依然有效）
-function authOK(req) {
+// v0.7：返回会话对象 { exp, role, user, uid }，未登录返回 null
+function authInfo(req) {
   const t = String(req.headers['x-admin-token'] || '');
-  if (!t) return false;
-  const exp = SESSIONS.get(t);
-  if (!exp) return false;
-  if (exp < Date.now()) { destroySession(t); return false; }
-  return true;
+  if (!t) return null;
+  const s = SESSIONS.get(t);
+  if (!s) return null;
+  if (s.exp < Date.now()) { destroySession(t); return null; }
+  return s;
+}
+function authOK(req) { return !!authInfo(req); }
+function isAdmin(req) { const s = authInfo(req); return !!s && s.role === 'admin'; }
+
+// v0.7：会话对应的「可编辑分页面容器」。管理员改公开页，普通用户改自己的 pages
+function findUser(uid) {
+  return (config.users || []).find((u) => u.id === String(uid || '')) || null;
+}
+function pagesOf(sess) {
+  if (!sess) return null;
+  if (sess.role === 'admin') return config.pages;
+  const u = findUser(sess.uid);
+  if (!u) return null;
+  if (!Array.isArray(u.pages) || !u.pages.length) {
+    u.pages = [normalizePage({ id: 'p1', name: '首页', icon: 'preset:home' })];
+  }
+  return u.pages;
 }
 
 const MIME = {
@@ -946,9 +1036,16 @@ const server = http.createServer(async (req, res) => {
       catch { sendJSON(res, 400, { ok: false, error: 'invalid json' }); return; }
       const user = (posted && posted.user || '').toString();
       const pass = (posted && posted.pass || '').toString();
+      let hit = null;
       if (verifyAccount(config.account, user, pass)) {
-        const token = createSession();
-        sendJSON(res, 200, { ok: true, token: token, user: config.account.user });
+        hit = { role: 'admin', user: config.account.user, uid: '' };
+      } else {
+        const u = (config.users || []).find((x) => verifyAccount(x, user, pass));
+        if (u) hit = { role: 'user', user: u.user, uid: u.id };
+      }
+      if (hit) {
+        const token = createSession(hit);
+        sendJSON(res, 200, { ok: true, token: token, user: hit.user, role: hit.role });
       } else {
         sendJSON(res, 200, { ok: false });
       }
@@ -962,22 +1059,51 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 当前登录账号查询（需鉴权）：返回用户名，供前端预填
+    // 当前登录账号查询（需鉴权）：返回用户名与角色，供前端预填
     if (pathname === '/api/account' && req.method === 'GET') {
-      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
-      sendJSON(res, 200, { user: config.account.user });
+      const sess = authInfo(req);
+      if (!sess) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      sendJSON(res, 200, { user: sess.user, role: sess.role });
       return;
     }
 
-    // 配置保存
+    // v0.7：当前会话的完整身份（含个人分页面）。首页登录后用它替换公开页
+    if (pathname === '/api/me' && req.method === 'GET') {
+      const sess = authInfo(req);
+      if (!sess) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const ps = pagesOf(sess) || [];
+      sendJSON(res, 200, {
+        ok: true,
+        user: sess.user,
+        role: sess.role,
+        pages: JSON.parse(JSON.stringify(ps))
+      });
+      return;
+    }
+
+    // 配置保存（v0.7：管理员保存全站；普通用户只保存自己的分页面）
     if (pathname === '/api/config' && req.method === 'POST') {
-      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const sess = authInfo(req);
+      if (!sess) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+
+      if (sess.role === 'user') {
+        const u = findUser(sess.uid);
+        if (!u) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+        if (Array.isArray(posted && posted.pages) && posted.pages.length) {
+          u.pages = normalizePages(posted.pages, 12);
+          saveConfig(config);
+        }
+        sendJSON(res, 200, { ok: true, scope: 'user', pages: u.pages });
+        return;
+      }
+
       const prevAccount = config.account;
       const prevPages = config.pages; // v0.6：分页数据（标签/组件/分组/顺序）都在这
+      const prevUsers = config.users; // v0.7：普通用户由 /api/users 维护，普通保存不覆盖
       const oldPriv = (config.weather && config.weather.qweatherPrivateKey) || '';
       const wasMigrated = config._v02;
       const wasV03 = config._v03;
@@ -986,6 +1112,7 @@ const server = http.createServer(async (req, res) => {
       config.account = posted.account || prevAccount;
       // 客户端未提交 pages 时保留服务端已有分页，避免整页数据丢失
       if (!posted || posted.pages === undefined || !Array.isArray(posted.pages)) config.pages = prevPages;
+      config.users = prevUsers;
       // 保护 JWT 私钥：客户端未传（或传占位/清除令牌）时保留服务端已有值
       const newPriv = (posted.weather && posted.weather.qweatherPrivateKey) || '';
       if (newPriv === '__CLEAR__') config.weather.qweatherPrivateKey = '';
@@ -996,19 +1123,19 @@ const server = http.createServer(async (req, res) => {
       config._v03 = wasV03 || true; // 保留迁移标记，避免覆盖用户已选定的天气源
       config = migrateConfig(config); // 新增标签补 id、补齐混排顺序、同步 widgets
       saveConfig(config);
-      sendJSON(res, 200, { ok: true });
+      sendJSON(res, 200, { ok: true, scope: 'admin' });
       return;
     }
 
     // v0.4：读取「全局默认」（恢复默认 / 设为全局默认用），需登录
     if (pathname === '/api/default' && req.method === 'GET') {
-      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      if (!isAdmin(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       sendJSON(res, 200, publicConfig(effectiveDefault()));
       return;
     }
     // v0.4：把当前配置存为「全局默认」（需登录）。只存公开字段，剔除账号/私钥/内部字段。
     if (pathname === '/api/default' && req.method === 'POST') {
-      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      if (!isAdmin(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
@@ -1029,13 +1156,15 @@ const server = http.createServer(async (req, res) => {
 
     // 首页混排排序保存：v0.3 起必须登录（管理员会话）才能调整；v0.6 按页保存
     if (pathname === '/api/order' && req.method === 'POST') {
-      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const sess = authInfo(req);
+      const myPages = pagesOf(sess);
+      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req, 128 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const order = posted && posted.order;
-      const page = getPage(config, posted && posted.pageId);
+      const page = getPage(myPages, posted && posted.pageId);
       const valid = topLevelValid(page); // 分组占一个位置，分组内标签不在顶层
       if (!Array.isArray(order) || order.length > 400 || order.length !== valid.length ||
           !order.every((x) => typeof x === 'string' && valid.indexOf(x) > -1) ||
@@ -1044,20 +1173,22 @@ const server = http.createServer(async (req, res) => {
       }
       page.layout.order = order;
       saveConfig(config);
-      sendJSON(res, 200, { ok: true, scope: 'admin', pageId: page.id });
+      sendJSON(res, 200, { ok: true, scope: sess.role, pageId: page.id });
       return;
     }
 
     // 小组件增删改/调整大小（需登录）：接收完整 widgets 数组，服务端校验并同步排序
     if (pathname === '/api/widgets' && req.method === 'POST') {
-      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const sess = authInfo(req);
+      const myPages = pagesOf(sess);
+      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req, 256 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const list = posted && posted.widgets;
       if (!Array.isArray(list) || list.length > 60) { sendJSON(res, 400, { error: 'invalid widgets' }); return; }
-      const page = getPage(config, posted && posted.pageId);
+      const page = getPage(myPages, posted && posted.pageId);
       const wids = new Set();
       const widgets = list.map((w, i) => {
         let id = String((w && w.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
@@ -1095,12 +1226,14 @@ const server = http.createServer(async (req, res) => {
     // v0.5：分组与成员关系保存（首页拖动图标重叠建组 / 控制台改分组 都走这里）
     // v0.6：支持分组卡片大小 span/rowSpan，并按页保存
     if (pathname === '/api/groups' && req.method === 'POST') {
-      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const sess = authInfo(req);
+      const myPages = pagesOf(sess);
+      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req, 128 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
-      const page = getPage(config, posted && posted.pageId);
+      const page = getPage(myPages, posted && posted.pageId);
       const glist = Array.isArray(posted && posted.groups) ? posted.groups.slice(0, 60) : [];
       const tlist = Array.isArray(posted && posted.tabs) ? posted.tabs : [];
       const gidSet = new Set();
@@ -1134,8 +1267,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     // v0.6：分页面管理（新增 / 改名 / 删除 / 调整位置）
+    // v0.7：管理员改公开页，普通用户改自己的页；支持改名、图标、排序
     if (pathname === '/api/pages' && req.method === 'POST') {
-      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const sess = authInfo(req);
+      const myPages = pagesOf(sess);
+      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req, 128 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
@@ -1144,79 +1280,187 @@ const server = http.createServer(async (req, res) => {
       const nameOf = (v, fb) => String(v || fb).trim().slice(0, 24) || fb;
 
       if (action === 'add') {
-        if (config.pages.length >= 12) { sendJSON(res, 400, { error: '页面数量已达上限（12）' }); return; }
-        let n = config.pages.length + 1, id;
-        do { id = 'p' + n++; } while (config.pages.some((p) => p.id === id));
+        if (myPages.length >= 12) { sendJSON(res, 400, { error: '页面数量已达上限（12）' }); return; }
+        let n = myPages.length + 1, id;
+        do { id = 'p' + n++; } while (myPages.some((p) => p.id === id));
         const page = normalizePage({
-          id: id, name: nameOf(posted && posted.name, '页面' + config.pages.length + 1),
+          id: id, name: nameOf(posted && posted.name, '页面' + myPages.length + 1),
+          icon: String((posted && posted.icon) || '') || 'preset:grid',
           tabs: [], widgets: [], groups: [], layout: { order: [], autoCompact: true }
         });
         // 新页面默认给两个小组件，避免空白
         page.widgets = JSON.parse(JSON.stringify(DEFAULT_PAGE.widgets)).slice(0, 2);
         page.layout.order = page.widgets.map((w) => 'w:' + w.id);
-        config.pages.push(page);
+        myPages.push(page);
         saveConfig(config);
-        sendJSON(res, 200, { ok: true, pages: config.pages, pageId: page.id });
+        sendJSON(res, 200, { ok: true, pages: myPages, pageId: page.id });
         return;
       }
-      if (action === 'rename') {
-        const p = config.pages.find((x) => x.id === String((posted && posted.pageId) || ''));
+      if (action === 'rename' || action === 'update') {
+        const p = myPages.find((x) => x.id === String((posted && posted.pageId) || ''));
         if (!p) { sendJSON(res, 404, { error: 'page not found' }); return; }
-        p.name = nameOf(posted && posted.name, p.name);
+        if (posted && posted.name !== undefined) p.name = nameOf(posted.name, p.name);
+        if (posted && posted.icon !== undefined) p.icon = String(posted.icon || '').slice(0, 500);
         saveConfig(config);
-        sendJSON(res, 200, { ok: true, pages: config.pages });
+        sendJSON(res, 200, { ok: true, pages: myPages });
         return;
       }
       if (action === 'delete') {
-        if (config.pages.length <= 1) { sendJSON(res, 400, { error: '至少保留一个页面' }); return; }
+        if (myPages.length <= 1) { sendJSON(res, 400, { error: '至少保留一个页面' }); return; }
         const id = String((posted && posted.pageId) || '');
-        const idx = config.pages.findIndex((x) => x.id === id);
+        const idx = myPages.findIndex((x) => x.id === id);
         if (idx < 0) { sendJSON(res, 404, { error: 'page not found' }); return; }
-        config.pages.splice(idx, 1);
+        myPages.splice(idx, 1);
         saveConfig(config);
-        sendJSON(res, 200, { ok: true, pages: config.pages });
+        sendJSON(res, 200, { ok: true, pages: myPages });
         return;
       }
       if (action === 'move') {
         const id = String((posted && posted.pageId) || '');
         const dir = parseInt(posted && posted.dir, 10) === -1 ? -1 : 1;
-        const idx = config.pages.findIndex((x) => x.id === id);
+        const idx = myPages.findIndex((x) => x.id === id);
         const to = idx + dir;
-        if (idx < 0 || to < 0 || to >= config.pages.length) {
+        if (idx < 0 || to < 0 || to >= myPages.length) {
           sendJSON(res, 400, { error: '无法移动' }); return;
         }
-        const [p] = config.pages.splice(idx, 1);
-        config.pages.splice(to, 0, p);
+        const [p] = myPages.splice(idx, 1);
+        myPages.splice(to, 0, p);
         saveConfig(config);
-        sendJSON(res, 200, { ok: true, pages: config.pages });
+        sendJSON(res, 200, { ok: true, pages: myPages });
         return;
       }
       sendJSON(res, 400, { error: 'unknown action' });
       return;
     }
 
-    // 修改登录账号 / 密码（需登录；改成功后强制重新登录）
+    // 修改登录账号 / 密码（需登录）。管理员改管理员账号；普通用户改自己的账号
     if (pathname === '/api/account' && req.method === 'POST') {
-      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const sess = authInfo(req);
+      if (!sess) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req, 1 * 1024 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
-      const nu = (posted && posted.user || '').toString().trim();
+      const nu = (posted && posted.user || '').toString().trim().slice(0, 40);
       const np = (posted && posted.pass || '').toString();
-      const cur = config.account;
-      const newUser = nu || (cur && cur.user) || 'admin';
-      if (!newUser) { sendJSON(res, 400, { error: '用户名不能为空' }); return; }
-      if (np) {
-        if (np.length < 6) { sendJSON(res, 400, { error: '密码至少 6 位' }); return; }
-        config.account = makeAccount(newUser, np);
-      } else {
-        // 仅修改用户名，保留原密码
-        config.account = { user: newUser, salt: cur.salt, hash: cur.hash };
+      if (np && np.length < 6) { sendJSON(res, 400, { error: '密码至少 6 位' }); return; }
+
+      const taken = (name, selfId) => {
+        if (name === (config.account && config.account.user) && selfId !== 'admin') return true;
+        return (config.users || []).some((u) => u.user === name && u.id !== selfId);
+      };
+
+      if (sess.role === 'admin') {
+        const cur = config.account;
+        const newUser = nu || (cur && cur.user) || 'admin';
+        if (!newUser) { sendJSON(res, 400, { error: '用户名不能为空' }); return; }
+        if (taken(newUser, 'admin')) { sendJSON(res, 400, { error: '用户名已被占用' }); return; }
+        if (np) config.account = makeAccount(newUser, np);
+        else config.account = { user: newUser, salt: cur.salt, hash: cur.hash };
+        saveConfig(config);
+        // 只让管理员会话失效，普通用户仍保持登录
+        SESSIONS.forEach((v, t) => { if (v.role === 'admin') SESSIONS.delete(t); });
+        saveSessions();
+        sendJSON(res, 200, { ok: true, role: 'admin' });
+        return;
       }
+
+      const u = findUser(sess.uid);
+      if (!u) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const newUser = nu || u.user;
+      if (taken(newUser, u.id)) { sendJSON(res, 400, { error: '用户名已被占用' }); return; }
+      u.user = newUser;
+      if (np) { const acc = makeAccount(newUser, np); u.salt = acc.salt; u.hash = acc.hash; }
       saveConfig(config);
-      SESSIONS.clear(); saveSessions(); // 改密后令所有会话失效，需重新登录
-      sendJSON(res, 200, { ok: true });
+      // 该用户的所有会话失效（含当前），需要重新登录
+      SESSIONS.forEach((v, t) => { if (v.role === 'user' && v.uid === u.id) SESSIONS.delete(t); });
+      saveSessions();
+      sendJSON(res, 200, { ok: true, role: 'user' });
+      return;
+    }
+
+    // v0.7：普通用户管理（仅管理员）
+    if (pathname === '/api/users' && (req.method === 'GET' || req.method === 'POST')) {
+      if (!isAdmin(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const brief = (u) => ({
+        id: u.id, user: u.user, role: 'user', createdAt: u.createdAt,
+        pages: (u.pages || []).length,
+        tabs: (u.pages || []).reduce((n, p) => n + (p.tabs || []).length, 0)
+      });
+      if (req.method === 'GET') {
+        sendJSON(res, 200, {
+          ok: true,
+          admin: { user: config.account.user, role: 'admin' },
+          users: (config.users || []).map(brief)
+        });
+        return;
+      }
+      const buf = await readBody(req, 256 * 1024);
+      let posted;
+      try { posted = JSON.parse(buf.toString('utf8')); }
+      catch { sendJSON(res, 400, { ok: false, error: 'invalid json' }); return; }
+      const action = String((posted && posted.action) || '');
+      const name = String((posted && posted.user) || '').trim().slice(0, 40);
+      const pass = String((posted && posted.pass) || '');
+      const exists = (n, selfId) => n === config.account.user ||
+        (config.users || []).some((u) => u.user === n && u.id !== selfId);
+
+      if (action === 'add') {
+        if (!name) { sendJSON(res, 400, { ok: false, error: '用户名不能为空' }); return; }
+        if (pass.length < 6) { sendJSON(res, 400, { ok: false, error: '密码至少 6 位' }); return; }
+        if ((config.users || []).length >= 40) { sendJSON(res, 400, { ok: false, error: '用户数量已达上限（40）' }); return; }
+        if (exists(name)) { sendJSON(res, 400, { ok: false, error: '用户名已存在' }); return; }
+        const acc = makeAccount(name, pass);
+        // 新用户从「公开页」复制一份作为初始页面，登录后即可直接使用/修改
+        const starter = JSON.parse(JSON.stringify(normalizePages(config.pages, 12)));
+        const u = {
+          id: 'u' + crypto.randomBytes(6).toString('hex'),
+          user: name, salt: acc.salt, hash: acc.hash, role: 'user',
+          createdAt: Date.now(), pages: starter
+        };
+        config.users.push(u);
+        saveConfig(config);
+        sendJSON(res, 200, { ok: true, id: u.id, users: config.users.map(brief) });
+        return;
+      }
+      if (action === 'pass') {
+        const u = findUser(posted && posted.id);
+        if (!u) { sendJSON(res, 404, { ok: false, error: '用户不存在' }); return; }
+        if (pass.length < 6) { sendJSON(res, 400, { ok: false, error: '密码至少 6 位' }); return; }
+        const acc = makeAccount(u.user, pass);
+        u.salt = acc.salt; u.hash = acc.hash;
+        if (name && name !== u.user) {
+          if (exists(name, u.id)) { sendJSON(res, 400, { ok: false, error: '用户名已存在' }); return; }
+          u.user = name;
+        }
+        saveConfig(config);
+        SESSIONS.forEach((v, t) => { if (v.role === 'user' && v.uid === u.id) SESSIONS.delete(t); });
+        saveSessions();
+        sendJSON(res, 200, { ok: true, users: config.users.map(brief) });
+        return;
+      }
+      if (action === 'rename') {
+        const u = findUser(posted && posted.id);
+        if (!u) { sendJSON(res, 404, { ok: false, error: '用户不存在' }); return; }
+        if (!name) { sendJSON(res, 400, { ok: false, error: '用户名不能为空' }); return; }
+        if (exists(name, u.id)) { sendJSON(res, 400, { ok: false, error: '用户名已存在' }); return; }
+        u.user = name;
+        saveConfig(config);
+        sendJSON(res, 200, { ok: true, users: config.users.map(brief) });
+        return;
+      }
+      if (action === 'delete') {
+        const id = String((posted && posted.id) || '');
+        const idx = (config.users || []).findIndex((u) => u.id === id);
+        if (idx < 0) { sendJSON(res, 404, { ok: false, error: '用户不存在' }); return; }
+        config.users.splice(idx, 1);
+        saveConfig(config);
+        SESSIONS.forEach((v, t) => { if (v.role === 'user' && v.uid === id) SESSIONS.delete(t); });
+        saveSessions();
+        sendJSON(res, 200, { ok: true, users: config.users.map(brief) });
+        return;
+      }
+      sendJSON(res, 400, { ok: false, error: 'unknown action' });
       return;
     }
 
@@ -1327,6 +1571,11 @@ const server = http.createServer(async (req, res) => {
     // 管理页
     if (pathname === '/admin' || pathname === '/admin.html') {
       serveStatic(res, path.join(PUBLIC_DIR, 'admin.html'));
+      return;
+    }
+    // v0.7：独立登录页
+    if (pathname === '/login' || pathname === '/login.html') {
+      serveStatic(res, path.join(PUBLIC_DIR, 'login.html'));
       return;
     }
 

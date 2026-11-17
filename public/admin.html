@@ -7,17 +7,19 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="style.css" />
   <style>
-    body { background: linear-gradient(135deg,#eaf2fc 0%,#dbe9fb 100%); display: block; align-items: unset; color: #1f2d3d; min-height: 100vh; }
+    body { background: linear-gradient(135deg,#eaf2fc 0%,#dbe9fb 100%); display: block; align-items: unset; color: #1f2d3d; min-height: 100vh; height: auto; overflow-x: hidden; overflow-y: auto; }
     .admin { max-width: 980px; margin: 0 auto; padding: 28px 18px 80px; }
     .admin h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; color: #0f2440; }
     .admin .sub { color: #5b6b82; font-size: 13px; margin-bottom: 16px; }
     /* 子页面导航 */
-    .nav { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px; margin-bottom: 18px;
-      background: rgba(255,255,255,0.75); border: 1px solid #dbe7f5; border-radius: 14px;
-      box-shadow: 0 2px 12px rgba(31,77,140,0.06); position: sticky; top: 8px; z-index: 40;
-      backdrop-filter: blur(8px); }
-    .nav button { flex: 1 1 auto; min-width: 108px; border: none; background: transparent;
-      color: #48607d; font-size: 13px; font-weight: 600; padding: 9px 12px;
+    /* v0.7：导航固定单行（不再换行压住内容），窄屏可横向滚动 */
+    .nav { display: flex; gap: 4px; flex-wrap: nowrap; padding: 6px; margin-bottom: 16px;
+      background: #ffffff; border: 1px solid #dbe7f5; border-radius: 14px;
+      box-shadow: 0 2px 12px rgba(31,77,140,0.08); position: sticky; top: 8px; z-index: 40;
+      overflow-x: auto; scrollbar-width: none; }
+    .nav::-webkit-scrollbar { display: none; }
+    .nav button { flex: 1 1 0; min-width: 0; white-space: nowrap; border: none; background: transparent;
+      color: #48607d; font-size: 12.5px; font-weight: 600; padding: 9px 8px;
       border-radius: 10px; cursor: pointer; transition: background .18s, color .18s; }
     .nav button:hover { background: #e8f1fd; color: #1f4d8f; }
     .nav button.active { background: #3b82f6; color: #fff; box-shadow: 0 3px 10px rgba(59,130,246,.3); }
@@ -89,6 +91,25 @@
     .pedit .pmeta { font-size: 11.5px; color: #5b6b82; margin-top: 6px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .pedit .pbadge { font-size: 10px; font-weight: 700; color: #1f4d8f; background: #dbeafe; border-radius: 999px; padding: 2px 7px; }
     .pedit .pbtns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+    /* v0.7：分页面图标按钮 + 用户列表 */
+    .pedit .pico { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 9px; border: 1px solid #cfe0f5;
+      background: #eaf3ff; color: #1f4d8f; display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; padding: 0; overflow: hidden; transition: border-color .16s, background .16s; }
+    .pedit .pico:hover { border-color: #3b82f6; background: #dbeafe; }
+    .pedit .pico svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .pedit .pico img { width: 100%; height: 100%; object-fit: cover; }
+    .pedit .pico .pch { font-size: 13px; font-weight: 700; }
+    .pgpick-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 2px; }
+    .iconpick .cell.pg svg { width: 34px; height: 34px; fill: none; stroke: #334e68; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .iconpick .cell.pg:hover svg { stroke: #1f4d8f; }
+    .ulist { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 8px; }
+    .uitem { background: #f4f9ff; border: 1px solid #dbe7f5; border-radius: 10px; padding: 10px 12px; }
+    .uitem .uhd { display: flex; align-items: center; gap: 8px; }
+    .uitem .uname { font-size: 14px; font-weight: 700; color: #17395f; }
+    .uitem .ubadge { font-size: 10px; font-weight: 700; border-radius: 999px; padding: 2px 7px; background: #dbeafe; color: #1f4d8f; }
+    .uitem .ubadge.admin { background: #dcfce7; color: #15803d; }
+    .uitem .umeta { font-size: 11.5px; color: #5b6b82; margin-top: 6px; }
+    .uitem .ubtns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
     .backlink { color: #2563eb; font-size: 13px; text-decoration: none; }
     /* 登录遮罩 */
     .mask { position: fixed; inset: 0; background: rgba(234,242,252,0.94); display: flex; align-items: center; justify-content: center; z-index: 100; }
@@ -183,7 +204,7 @@
       input[type=text], input[type=password], input[type=url], input[type=number], select, textarea { font-size: 16px; }
       .tedit input { font-size: 16px; }
       .nav { top: 0; gap: 4px; padding: 4px; }
-      .nav button { min-width: 0; flex: 1 1 30%; font-size: 12px; padding: 8px 6px; }
+      .nav button { flex: 0 0 auto; font-size: 12px; padding: 8px 12px; }
       .tabs-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
       .iconpick .box { width: 96vw; padding: 12px; max-height: 88vh; }
       .iconpick .grid { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; }
@@ -198,20 +219,6 @@
   </style>
 </head>
 <body>
-  <!-- 登录遮罩 -->
-  <div class="mask" id="loginMask">
-    <div class="box">
-      <h3>控制台登录</h3>
-      <label>用户名</label>
-      <input type="text" id="loginUser" placeholder="admin" autocomplete="off" />
-      <label style="margin-top:10px;">密码</label>
-      <input type="password" id="loginPass" placeholder="请输入密码" autocomplete="off" />
-      <div style="margin-top:14px; text-align:right;"><button class="btn" id="loginBtn">进入</button></div>
-      <div id="loginErr" style="color:#dc2626; font-size:12px; margin-top:8px;"></div>
-      <div class="hint" style="font-size:11.5px; margin-top:10px;">登录后浏览器会记住登录状态，除非点右上角「退出登录」。</div>
-    </div>
-  </div>
-
   <div class="admin">
     <div class="topbar">
       <span class="who hidden" id="whoami">控制台</span>
@@ -224,14 +231,15 @@
     <div class="sub">修改后点底部「保存」即写入 data/config.json；未保存就离开会提示。</div>
 
     <nav class="nav" id="nav">
-      <button type="button" data-page="site" class="active">站点与样式</button>
-      <button type="button" data-page="bg">背景</button>
-      <button type="button" data-page="search">搜索引擎</button>
+      <button type="button" data-page="site" class="active" data-admin-only>站点与样式</button>
+      <button type="button" data-page="bg" data-admin-only>背景</button>
+      <button type="button" data-page="search" data-admin-only>搜索引擎</button>
       <button type="button" data-page="widgets">小组件</button>
       <button type="button" data-page="pages">分页面</button>
       <button type="button" data-page="tabs">标签</button>
-      <button type="button" data-page="backup">备份与恢复</button>
-      <button type="button" data-page="account">登录账号</button>
+      <button type="button" data-page="users" data-admin-only>用户</button>
+      <button type="button" data-page="backup" data-admin-only>备份与恢复</button>
+      <button type="button" data-page="account" id="accountNav">登录账号</button>
     </nav>
 
     <!-- ============ 站点与样式 ============ -->
@@ -556,12 +564,17 @@
     <section class="page hidden" data-page="pages">
       <div class="card">
         <h2><span class="dot"></span>分页面</h2>
-        <div class="desc">像浏览器标签页一样把图标分成多屏：首页左侧竖排圆点就是分页面切换。下面「小组件」「标签」「布局」三个子页编辑的是<b>当前选中的这一页</b>（蓝色高亮那张）。最多 12 页，至少保留 1 页。</div>
+        <div class="desc">像浏览器标签页一样把图标分成多屏：首页左侧分页栏就是切换入口（鼠标靠近左边缘才滑出，滚轮也能上下翻页）。下面「小组件」「标签」两个子页编辑的是<b>当前选中的这一页</b>（蓝色高亮那张）。最多 12 页，至少保留 1 页。</div>
         <div id="pageList" class="plist"></div>
         <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <button class="btn ghost sm" type="button" id="addPageBtn">+ 新增分页面</button>
           <span class="status" id="pageStatus" style="font-size:12px;"></span>
         </div>
+      </div>
+      <div class="card">
+        <h2><span class="dot"></span>分页面图标</h2>
+        <div class="desc">每页可以配一个图标，显示在首页左侧分页栏。内置 24 个纯线条图标（跟随文字颜色，深浅背景都清楚），也可以上传自己的图片；不设置时显示页面名称首字。</div>
+        <div class="hint" style="font-size:12px;">在上方某一页点「图标」按钮即可挑选或上传。</div>
       </div>
     </section>
 
@@ -618,6 +631,27 @@
       </div>
     </section>
 
+    <!-- ============ 用户（仅管理员） ============ -->
+    <section class="page hidden" data-page="users" data-admin-only>
+      <div class="card">
+        <h2><span class="dot"></span>用户</h2>
+        <div class="desc">可分发给家人 / 朋友各自的账号。未登录访客看到的是<b>公开页</b>（管理员的分页面与全局样式）；普通用户登录后只看到并编辑<b>自己的分页面</b>，不能改站点样式、搜索引擎与全局默认。</div>
+        <div id="userList" class="ulist"></div>
+      </div>
+      <div class="card">
+        <h2><span class="dot"></span>新增用户</h2>
+        <div class="row">
+          <div><label>用户名</label><input type="text" id="newUserName" placeholder="例如 alice" maxlength="40" autocomplete="off" /></div>
+          <div><label>密码（至少 6 位）</label><input type="password" id="newUserPass" placeholder="初始密码" autocomplete="new-password" /></div>
+        </div>
+        <div style="margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <button class="btn" id="addUserBtn" type="button">+ 创建用户</button>
+          <span class="status" id="userStatus" style="font-size:12px;"></span>
+        </div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">新用户会自动复制一份当前公开页作为初始内容，登录后可自行增删标签。</div>
+      </div>
+    </section>
+
     <!-- ============ 登录账号 ============ -->
     <section class="page hidden" data-page="account">
       <div class="card">
@@ -648,6 +682,20 @@
     </div>
   </div>
 
+  <!-- v0.7：分页面图标选择弹层（纯线条预设 + 上传） -->
+  <div class="iconpick" id="pageIconPick">
+    <div class="box">
+      <div class="topbar"><b>分页面图标</b><span class="pickbtn" id="pageIconClose">关闭 ✕</span></div>
+      <div class="pgpick-tools">
+        <button class="btn ghost sm" type="button" id="pageIconUpload">⬆ 上传图片</button>
+        <button class="btn ghost sm" type="button" id="pageIconClear">⌫ 用名称首字</button>
+        <span class="hint" id="pageIconNow" style="font-size:12px;"></span>
+      </div>
+      <input type="file" id="pageIconFile" accept="image/*" class="hidden" />
+      <div class="grid" id="pageIconGrid"></div>
+    </div>
+  </div>
+
   <!-- v0.5：居中保存提示 -->
   <div class="toast-center" id="toastCenter">
     <div class="tc-ico"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></div>
@@ -655,6 +703,7 @@
     <div class="tc-sub" id="tcSub"></div>
   </div>
 
+  <script src="pageicons.js"></script>
   <script src="admin.js"></script>
 </body>
 </html>
