@@ -1271,7 +1271,7 @@ function initPageWheel() {
     _wheelAcc += dy;
     clearTimeout(_wheelTimer);
     _wheelTimer = setTimeout(function () { _wheelAcc = 0; }, 260);
-    if (Math.abs(_wheelAcc) < 108) return;
+    if (Math.abs(_wheelAcc) < 150) return;
     var dir = _wheelAcc > 0 ? 1 : -1;
     _wheelAcc = 0;
     if (stepPage(dir)) _wheelLock = now + 640;
