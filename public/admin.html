@@ -78,6 +78,17 @@
     .gedit .ghd { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
     .gedit .gtag { font-size: 10px; font-weight: 700; color: #1f4d8f; background: #dbeafe; border-radius: 999px; padding: 2px 7px; }
     .gedit .gmems { font-size: 11.5px; color: #5b6b82; line-height: 1.7; word-break: break-all; }
+    .gedit .gsize { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+    .gedit .gsize select { width: auto; padding: 4px 6px; font-size: 12px; }
+    /* v0.6 分页面编辑 */
+    .plist { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; margin-top: 8px; }
+    .pedit { background: #f4f9ff; border: 2px solid #dbe7f5; border-radius: 10px; padding: 10px 12px; }
+    .pedit.on { border-color: #3b82f6; background: #eef6ff; box-shadow: 0 0 0 3px rgba(59,130,246,0.16); }
+    .pedit .phd { display: flex; align-items: center; gap: 8px; }
+    .pedit .phd input { flex: 1; }
+    .pedit .pmeta { font-size: 11.5px; color: #5b6b82; margin-top: 6px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .pedit .pbadge { font-size: 10px; font-weight: 700; color: #1f4d8f; background: #dbeafe; border-radius: 999px; padding: 2px 7px; }
+    .pedit .pbtns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
     .backlink { color: #2563eb; font-size: 13px; text-decoration: none; }
     /* 登录遮罩 */
     .mask { position: fixed; inset: 0; background: rgba(234,242,252,0.94); display: flex; align-items: center; justify-content: center; z-index: 100; }
@@ -217,6 +228,7 @@
       <button type="button" data-page="bg">背景</button>
       <button type="button" data-page="search">搜索引擎</button>
       <button type="button" data-page="widgets">小组件</button>
+      <button type="button" data-page="pages">分页面</button>
       <button type="button" data-page="tabs">标签</button>
       <button type="button" data-page="backup">备份与恢复</button>
       <button type="button" data-page="account">登录账号</button>
@@ -536,6 +548,19 @@
         <div>
           <button class="btn ghost" type="button" id="resetLayoutBtn">恢复默认顺序（小组件在前）</button>
           <span class="status" id="layoutStatus" style="margin-left:10px;"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 分页面 ============ -->
+    <section class="page hidden" data-page="pages">
+      <div class="card">
+        <h2><span class="dot"></span>分页面</h2>
+        <div class="desc">像浏览器标签页一样把图标分成多屏：首页左侧竖排圆点就是分页面切换。下面「小组件」「标签」「布局」三个子页编辑的是<b>当前选中的这一页</b>（蓝色高亮那张）。最多 12 页，至少保留 1 页。</div>
+        <div id="pageList" class="plist"></div>
+        <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button class="btn ghost sm" type="button" id="addPageBtn">+ 新增分页面</button>
+          <span class="status" id="pageStatus" style="font-size:12px;"></span>
         </div>
       </div>
     </section>

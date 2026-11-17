@@ -21,6 +21,17 @@ var MOBILE_MAX_TABS = 0;
 var CONFIG = null;
 var CAN_EDIT = false;   // v0.3：是否已登录（管理员）
 var EDIT_MODE = false;  // v0.5：是否处于编辑模式（登录后由左上角「编辑」按钮切换）
+// v0.6：分页面。CONFIG.pages 里每一项都是一套独立的 标签/小组件/分组/顺序
+var PAGE = null;
+var PAGE_KEY = 'onlytab_page';
+function pickPage(cfg) {
+  var ps = (cfg && cfg.pages) || [];
+  if (!ps.length) return { id: 'p1', name: '首页', tabs: [], widgets: [], groups: [], layout: { order: [] } };
+  var want = '';
+  try { want = localStorage.getItem(PAGE_KEY) || ''; } catch (e) {}
+  var p = ps.filter(function (x) { return x.id === want; })[0];
+  return p || ps[0];
+}
 var WX_CACHE_KEY = 'onlytab_weather_cache';
 
 function esc(s) {
@@ -82,43 +93,71 @@ function tickClock() {
 }
 
 // ---------- 搜索（v0.5：引擎用图标按钮） ----------
+// ---------- v0.6：搜索引擎下拉框 ----------
+function engineInner(e) {
+  var hasIcon = e.icon && /^(http|\/|data:)/.test(e.icon);
+  return hasIcon
+    ? '<img src="' + esc(e.icon) + '" alt="" draggable="false" onerror="this.style.display=\'none\'">'
+    : '<span class="eng-letter">' + esc((e.name || '?').trim().charAt(0)) + '</span>';
+}
 function initSearch(cfg) {
-  var bar = document.getElementById('engineBar');
   var list = (cfg.search && cfg.search.engines) || [];
-  if (!bar) return;
-  bar.innerHTML = list.map(function (e) {
-    var hasIcon = e.icon && /^(http|\/|data:)/.test(e.icon);
-    var inner = hasIcon
-      ? '<img src="' + esc(e.icon) + '" alt="" draggable="false">'
-      : '<span class="eng-letter">' + esc((e.name || '?').trim().charAt(0)) + '</span>';
-    return '<button type="button" class="engine-btn" data-key="' + esc(e.key) + '" title="' + esc(e.name || '') +
-      '" role="radio" aria-checked="false">' + inner + '</button>';
-  }).join('');
+  var btn = document.getElementById('engineBtn');
+  var menu = document.getElementById('engineMenu');
+  var ico = document.getElementById('engineIco');
+  if (!btn || !menu) return;
 
   var saved = localStorage.getItem('onlytab_engine');
   var def = (cfg.search && cfg.search.defaultEngine) || (list[0] && list[0].key) || '';
   var cur = (saved && list.some(function (e) { return e.key === saved; })) ? saved : def;
 
-  function select(key) {
-    cur = key;
-    localStorage.setItem('onlytab_engine', key);
-    Array.prototype.forEach.call(bar.querySelectorAll('.engine-btn'), function (b) {
-      var on = b.dataset.key === key;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-checked', on ? 'true' : 'false');
+  menu.innerHTML = list.map(function (e) {
+    return '<button type="button" class="ed-item" data-key="' + esc(e.key) + '" role="option" aria-selected="false">' +
+      '<span class="ei">' + engineInner(e) + '</span><span>' + esc(e.name || e.key) + '</span></button>';
+  }).join('');
+
+  function current() { return list.filter(function (e) { return e.key === cur; })[0] || list[0]; }
+
+  function paint() {
+    var e = current();
+    ico.innerHTML = e ? engineInner(e) : '';
+    btn.title = '搜索引擎：' + (e ? (e.name || e.key) : '');
+    Array.prototype.forEach.call(menu.querySelectorAll('.ed-item'), function (b) {
+      var on = e && b.dataset.key === e.key;
+      b.classList.toggle('active', !!on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
   }
-  Array.prototype.forEach.call(bar.querySelectorAll('.engine-btn'), function (b) {
-    b.onclick = function () { select(b.dataset.key); };
+  function open(on) {
+    menu.classList.toggle('show', on);
+    btn.classList.toggle('open', on);
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+  btn.onclick = function (ev) {
+    ev.stopPropagation();
+    open(!menu.classList.contains('show'));
+  };
+  Array.prototype.forEach.call(menu.querySelectorAll('.ed-item'), function (b) {
+    b.onclick = function (ev) {
+      ev.stopPropagation();
+      cur = b.dataset.key;
+      localStorage.setItem('onlytab_engine', cur);
+      paint();
+      open(false);
+      var inp = document.getElementById('searchInput');
+      if (inp) inp.focus();
+    };
   });
-  select(cur);
+  document.addEventListener('click', function () { open(false); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') open(false); });
+  paint();
 
   var form = document.getElementById('searchForm');
   if (form) form.onsubmit = function (ev) {
     ev.preventDefault();
     var q = document.getElementById('searchInput').value.trim();
     if (!q) return;
-    var eng = list.filter(function (e) { return e.key === cur; })[0] || list[0];
+    var eng = current();
     if (!eng) return;
     var url = String(eng.url || '').replace('{q}', encodeURIComponent(q));
     if (url.indexOf(encodeURIComponent(q)) === -1) url = url + encodeURIComponent(q);
@@ -496,54 +535,122 @@ function tabHTML(t, id) {
     '</div>';
 }
 
-// ---------- v0.5：分组 ----------
+// ---------- v0.6：分组（mTab 风格：大图标铺满 + 右下角小图标堆） ----------
 function groupMembers(gid) {
-  return (CONFIG.tabs || []).filter(function (t) { return t.group === gid; });
+  return (PAGE.tabs || []).filter(function (t) { return t.group === gid; });
 }
-function groupShape(g) {
-  var n = groupMembers(g.id).length || 1;
-  var cols = n <= 2 ? 2 : (n <= 9 ? 3 : 4);
-  var rows = Math.max(1, Math.min(4, Math.ceil(n / cols)));
-  return { cols: cols, rows: rows };
+function clampNum(v, lo, hi) { v = parseInt(v, 10); if (isNaN(v)) v = lo; return Math.max(lo, Math.min(hi, v)); }
+
+// 网格几何：由 board 实际宽度算出「一列多宽、一行多高」，分组据此排布图标
+function boardMetrics() {
+  var board = document.getElementById('board');
+  if (!board) return { gapX: 10, gapY: 14, cols: 8, colW: 80, cellH: 96 };
+  var cs = window.getComputedStyle(board);
+  var gapX = parseFloat(cs.columnGap) || 10;
+  var gapY = parseFloat(cs.rowGap) || 14;
+  var padL = parseFloat(cs.paddingLeft) || 0;
+  var padR = parseFloat(cs.paddingRight) || 0;
+  var innerW = Math.max(120, board.clientWidth - padL - padR);
+  var cols = currentCols();
+  var colW = Math.max(26, (innerW - (cols - 1) * gapX) / cols);
+  var cellH = parseFloat(cs.gridAutoRows) || 96;
+  return { gapX: gapX, gapY: gapY, cols: cols, colW: colW, cellH: cellH };
 }
-function groupHTML(g) {
+
+// 根据分组卡片大小计算：大图标列数/尺寸、能显示几个大图标、小图标堆占几列
+// 规则（参考 mTab）：先把格子排满大图标；成员放不下时，把最后一格（或最后一整行）
+// 让给小图标堆，其余成员以大图标展示
+function groupLayout(g, m) {
+  m = m || boardMetrics();
+  var span = clampNum(g.span, 1, m.cols);
+  var rowSpan = clampNum(g.rowSpan, 1, currentRowMax());
+  var W = span * m.colW + (span - 1) * m.gapX;
+  var H = rowSpan * m.cellH + (rowSpan - 1) * m.gapY;
+  var GAP = 6, PAD = 10, LABEL = 13;
+  var innerW = Math.max(40, W - PAD * 2);
+  var innerH = Math.max(40, H - PAD * 2);
+  var base = parseInt((CONFIG.style || {}).iconSize, 10) || 46;
+  var cols = clampNum(Math.floor((innerW + GAP) / (base + GAP)), 2, 6);
+  var size = Math.floor((innerW - (cols - 1) * GAP) / cols);
+  var rowUnit = size + LABEL + GAP;
+  var rowsFit = Math.max(1, Math.floor((innerH + GAP) / rowUnit));
+  var cells = rowsFit * cols;
+  var n = groupMembers(g.id).length;
+
+  if (n <= cells) {
+    return { span: span, rowSpan: rowSpan, cols: cols, size: size, big: n,
+      small: 0, smallCols: 0, mini: 0, per: 0, sShow: 0 };
+  }
+  // 每个大图标格子里能塞 per×per 个小图标
+  var mini = Math.max(11, Math.round(size * 0.44));
+  var per = Math.max(1, Math.floor((size + 5) / (mini + 5)));
+  var smallCols = cols, big = Math.max(0, cells - cols), small = n - big, sShow = 0;
+  for (var k = 1; k <= cols; k++) {
+    var remain = n - (cells - k);
+    if (remain <= k * per * per) { big = cells - k; small = remain; smallCols = k; break; }
+  }
+  sShow = Math.min(small, Math.max(1, smallCols) * per * per);
+  return { span: span, rowSpan: rowSpan, cols: cols, size: size, big: big,
+    small: small, smallCols: smallCols, mini: mini, per: per, sShow: sShow };
+}
+
+function groupAppHTML(t) {
+  return '<a class="g-app" href="' + esc(t.url || '#') + '" target="_blank" rel="noopener noreferrer" draggable="false" title="' +
+    esc(t.name + (t.url ? '  •  ' + t.url : '')) + '">' +
+    '<span class="g-ico">' + iconHTML(t.icon, t.name) + '</span>' +
+    '<span class="g-name">' + esc(t.name || '') + '</span></a>';
+}
+
+function groupHTML(g, m) {
   var mem = groupMembers(g.id);
-  var sp = groupShape(g);
-  var icons = mem.map(function (t) {
-    return '<a class="group-item" href="' + esc(t.url || '#') + '" target="_blank" rel="noopener noreferrer" draggable="false" title="' +
-      esc(t.name + (t.url ? '  •  ' + t.url : '')) + '">' +
-      '<span class="icon">' + iconHTML(t.icon, t.name) + '</span>' +
-      '<span class="name">' + esc(t.name || '') + '</span></a>';
-  }).join('');
+  var L = groupLayout(g, m);
+  var bigList = mem.slice(0, L.big);
+  var rest = mem.slice(L.big);
+  var bigHTML = bigList.map(groupAppHTML).join('');
+
+  var smallHTML = '';
+  if (L.small > 0 && rest.length) {
+    var shown = rest.slice(0, L.sShow);
+    var extra = rest.length - shown.length;
+    smallHTML = '<button class="g-small" type="button" data-opengroup="' + esc(g.id) + '"' +
+      ' style="grid-column:span ' + L.smallCols + ';--gs:' + L.mini + 'px;' +
+      'grid-template-columns:repeat(' + L.per + ',' + L.mini + 'px)"' +
+      ' title="展开分组（共 ' + mem.length + ' 个）">' +
+      shown.map(function (t) {
+        return '<span class="g-mini">' + iconHTML(t.icon, t.name) + '</span>';
+      }).join('') +
+      (extra > 0 ? '<span class="g-mini g-more">+' + extra + '</span>' : '') +
+    '</button>';
+  }
+
   return '<div class="board-item group" data-id="g:' + esc(g.id) + '" data-group="' + esc(g.id) +
-    '" data-span="' + sp.cols + '" data-rowspan="' + sp.rows + '">' +
-    '<div class="panel glass">' +
-      '<div class="group-head">' +
-        '<span class="group-name" data-gname="' + esc(g.id) + '" title="编辑模式下双击可改名">' + esc(g.name) + '</span>' +
-        '<button class="group-open" type="button" data-opengroup="' + esc(g.id) + '" title="一键打开分组内全部页面">' +
-          '<svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5"/></svg>' +
-        '</button>' +
+    '" data-span="' + L.span + '" data-rowspan="' + L.rowSpan + '">' +
+    '<div class="panel glass" data-gpanel="' + esc(g.id) + '">' +
+      '<span class="g-label" data-gname="' + esc(g.id) + '" title="双击可改名">' + esc(g.name) + '</span>' +
+      '<div class="g-big" style="grid-template-columns:repeat(' + L.cols + ',minmax(0,1fr))">' +
+        bigHTML + smallHTML +
       '</div>' +
-      '<div class="group-grid" style="grid-template-columns:repeat(' + sp.cols + ',minmax(0,1fr))">' + icons + '</div>' +
-    '</div></div>';
+    '</div>' + resizeControls(null) + '</div>';
 }
 
 // 顶层顺序：分组 / 小组件 / 未分组标签（分组内的标签不占顶层位置）
 function validIds() {
   var ids = [];
-  (CONFIG.groups || []).forEach(function (g) { ids.push('g:' + g.id); });
-  (CONFIG.widgets || []).forEach(function (w) { ids.push('w:' + w.id); });
-  (CONFIG.tabs || []).forEach(function (t) { if (!t.group) ids.push('t:' + t.id); });
+  (PAGE.groups || []).forEach(function (g) { ids.push('g:' + g.id); });
+  (PAGE.widgets || []).forEach(function (w) { ids.push('w:' + w.id); });
+  (PAGE.tabs || []).forEach(function (t) { if (!t.group) ids.push('t:' + t.id); });
   return ids;
 }
+
+function orderKey() { return 'onlytab_order:' + (PAGE && PAGE.id ? PAGE.id : 'p1'); }
 
 function getOrder() {
   var ids = validIds();
   var saved = null;
-  try { saved = JSON.parse(localStorage.getItem('onlytab_order') || 'null'); } catch (e) {}
+  try { saved = JSON.parse(localStorage.getItem(orderKey()) || 'null'); } catch (e) {}
   if (Array.isArray(saved) && saved.length === ids.length &&
       ids.every(function (x) { return saved.indexOf(x) > -1; })) return saved;
-  var o = ((CONFIG.layout && CONFIG.layout.order) || []).filter(function (x) { return ids.indexOf(x) > -1; });
+  var o = ((PAGE.layout && PAGE.layout.order) || []).filter(function (x) { return ids.indexOf(x) > -1; });
   ids.forEach(function (x) { if (o.indexOf(x) < 0) o.push(x); });
   return o;
 }
@@ -564,12 +671,30 @@ function refreshBoard() {
   initCarousels();
 }
 
+// 只重排分组（窗口尺寸变化时用，避免整块重绘天气/日历）
+function relayoutGroups() {
+  var board = document.getElementById('board');
+  if (!board || !PAGE) return;
+  var m = boardMetrics();
+  (PAGE.groups || []).forEach(function (g) {
+    var el = board.querySelector('.board-item.group[data-id="g:' + g.id + '"]');
+    if (!el) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = groupHTML(g, m);
+    var fresh = tmp.firstChild;
+    if (fresh) el.parentNode.replaceChild(fresh, el);
+  });
+  applyOrderToDOM(getOrder());
+  applyWidgetSpans();
+}
+
 function renderBoard() {
   var board = document.getElementById('board');
+  var m = boardMetrics();
   var html = '';
-  (CONFIG.groups || []).forEach(function (g) { html += groupHTML(g); });
-  (CONFIG.widgets || []).forEach(function (w) { html += widgetHTML(w); });
-  (CONFIG.tabs || []).forEach(function (t) { if (!t.group) html += tabHTML(t, 't:' + t.id); });
+  (PAGE.groups || []).forEach(function (g) { html += groupHTML(g, m); });
+  (PAGE.widgets || []).forEach(function (w) { html += widgetHTML(w); });
+  (PAGE.tabs || []).forEach(function (t) { if (!t.group) html += tabHTML(t, 't:' + t.id); });
   board.innerHTML = html;
   applyOrderToDOM(getOrder());
   applyWidgetSpans();
@@ -614,12 +739,15 @@ function setOrder(order) {
   var ids = validIds();
   var clean = order.filter(function (x) { return ids.indexOf(x) > -1; });
   ids.forEach(function (x) { if (clean.indexOf(x) < 0) clean.push(x); });
-  localStorage.setItem('onlytab_order', JSON.stringify(clean));
+  localStorage.setItem(orderKey(), JSON.stringify(clean));
   applyOrderToDOM(clean);
-  fetch('/api/order', { method: 'POST', headers: adminHeaders(), body: JSON.stringify({ order: clean }) })
+  fetch('/api/order', {
+    method: 'POST', headers: adminHeaders(),
+    body: JSON.stringify({ pageId: PAGE.id, order: clean })
+  })
     .then(function (r) { return r.json(); })
     .then(function (j) {
-      if (j.ok) { localStorage.removeItem('onlytab_order'); CONFIG.layout.order = clean; }
+      if (j.ok) { localStorage.removeItem(orderKey()); PAGE.layout.order = clean; }
       else toast('排序未保存（会话可能已失效，请重新登录）');
     })
     .catch(function () { toast('排序已存本机，稍后同步'); });
@@ -632,7 +760,7 @@ function commitMove(id, targetId, after) {
   var to = order.indexOf(targetId);
   if (to < 0) return;
   // v0.5：控制台可关闭「自动补位」——关闭时与目标位置直接交换，其余图标不动
-  var auto = !(CONFIG.layout && CONFIG.layout.autoCompact === false);
+  var auto = !(PAGE.layout && PAGE.layout.autoCompact === false);
   if (!auto) {
     var t = order[from]; order[from] = order[to]; order[to] = t;
     setOrder(order);
@@ -648,11 +776,14 @@ function commitMove(id, targetId, after) {
 
 // ---------- v0.5：分组操作（保存到 /api/groups） ----------
 function saveGroups(payload) {
-  var groups = (CONFIG.groups || []).map(function (g) { return { id: g.id, name: g.name }; });
-  var tabs = (CONFIG.tabs || []).map(function (t) { return { id: t.id, group: t.group || '' }; });
+  var groups = (PAGE.groups || []).map(function (g) {
+    return { id: g.id, name: g.name, span: g.span, rowSpan: g.rowSpan };
+  });
+  var tabs = (PAGE.tabs || []).map(function (t) { return { id: t.id, group: t.group || '' }; });
   return fetch('/api/groups', {
     method: 'POST', headers: adminHeaders(),
     body: JSON.stringify({
+      pageId: PAGE.id,
       groups: (payload && payload.groups) || groups,
       tabs: (payload && payload.tabs) || tabs,
       order: (payload && payload.order) || getOrder()
@@ -662,21 +793,21 @@ function saveGroups(payload) {
 
 function afterGroupsChanged(j) {
   if (!j || !j.ok) { toast('分组未保存（请重新登录）'); return; }
-  CONFIG.groups = j.groups;
-  CONFIG.layout.order = j.order;
+  PAGE.groups = j.groups;
+  PAGE.layout.order = j.order;
   refreshBoard();
   toast('分组已保存');
 }
 
 // 把若干标签并成一个新分组（拖动重叠时触发）
 function createGroupWith(tabIds, insertAfterId) {
-  var used = (CONFIG.groups || []).map(function (g) { return g.id; });
+  var used = (PAGE.groups || []).map(function (g) { return g.id; });
   var seq = 1; while (used.indexOf('g' + seq) > -1) seq++;
   var gid = 'g' + seq;
   var before = getOrder();
   var pos = insertAfterId ? before.indexOf(insertAfterId) : -1;
-  CONFIG.groups = (CONFIG.groups || []).concat([{ id: gid, name: '新建分组' }]);
-  CONFIG.tabs.forEach(function (t) { if (tabIds.indexOf(t.id) > -1) t.group = gid; });
+  PAGE.groups = (PAGE.groups || []).concat([{ id: gid, name: '新建分组', span: 3, rowSpan: 2 }]);
+  PAGE.tabs.forEach(function (t) { if (tabIds.indexOf(t.id) > -1) t.group = gid; });
   var order = before.filter(function (x) { return tabIds.indexOf(x.replace(/^t:/, '')) < 0 && x !== 'g:' + gid; });
   if (pos < 0) order.push('g:' + gid);
   else order.splice(Math.min(pos, order.length), 0, 'g:' + gid);
@@ -685,28 +816,91 @@ function createGroupWith(tabIds, insertAfterId) {
 
 // 把标签拖进已有分组
 function joinGroup(tabId, gid) {
-  CONFIG.tabs.forEach(function (t) { if (t.id === tabId) t.group = gid; });
+  PAGE.tabs.forEach(function (t) { if (t.id === tabId) t.group = gid; });
   var order = getOrder().filter(function (x) { return x !== 't:' + tabId; });
   saveGroups({ order: order }).then(afterGroupsChanged).catch(function () { toast('分组未保存（网络错误）'); });
 }
 
-// 双击改名 / 一键打开整组
+// 双击改名
 function renameGroup(gid, name) {
-  CONFIG.groups.forEach(function (g) { if (g.id === gid) g.name = name; });
+  PAGE.groups.forEach(function (g) { if (g.id === gid) g.name = name; });
   saveGroups().then(afterGroupsChanged).catch(function () { toast('改名未保存'); });
 }
-function openGroup(gid) {
+// v0.6：分组全屏展示（一键打开全部只在这里）
+function openAllInGroup(gid) {
   var mem = groupMembers(gid).filter(function (t) { return /^https?:/i.test(t.url || ''); });
+  if (!mem.length) { toast('分组里没有可打开的链接'); return; }
   mem.forEach(function (t, i) {
-    setTimeout(function () { window.open(t.url, '_blank', 'noopener'); }, i * 260);
+    setTimeout(function () { window.open(t.url, '_blank', 'noopener'); }, i * 240);
   });
-  if (!mem.length) toast('分组里没有可打开的链接');
+  toast('正在打开 ' + mem.length + ' 个页面');
+}
+
+var _goGid = '';
+function openGroupView(gid) {
+  var g = (PAGE.groups || []).filter(function (x) { return x.id === gid; })[0];
+  if (!g) return;
+  var mem = groupMembers(gid);
+  _goGid = gid;
+  document.getElementById('goName').textContent = g.name + '  ·  ' + mem.length + ' 个';
+  document.getElementById('goGrid').innerHTML = mem.map(function (t) {
+    return '<a class="go-app" href="' + esc(t.url || '#') + '" target="_blank" rel="noopener noreferrer" title="' +
+      esc(t.name + (t.url ? '  •  ' + t.url : '')) + '">' +
+      '<span class="go-ico">' + iconHTML(t.icon, t.name) + '</span>' +
+      '<span class="go-name">' + esc(t.name || '') + '</span></a>';
+  }).join('');
+  var ov = document.getElementById('groupOverlay');
+  ov.classList.add('show');
+  ov.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('go-open');
+}
+function closeGroupView() {
+  var ov = document.getElementById('groupOverlay');
+  if (!ov) return;
+  ov.classList.remove('show');
+  ov.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('go-open');
+  _goGid = '';
+}
+function initGroupOverlay() {
+  var ov = document.getElementById('groupOverlay');
+  if (!ov) return;
+  var close = document.getElementById('goClose');
+  var openAll = document.getElementById('goOpenAll');
+  if (close) close.onclick = closeGroupView;
+  if (openAll) openAll.onclick = function () { if (_goGid) openAllInGroup(_goGid); };
+  ov.addEventListener('click', function (e) {
+    if (e.target === ov) closeGroupView();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && ov.classList.contains('show')) closeGroupView();
+  });
+}
+
+// 分组卡片大小（像小组件一样缩放）
+function setGroupSize(gid, span, rowSpan) {
+  var cols = currentCols();
+  var rowMax = currentRowMax();
+  span = Math.max(1, Math.min(cols, parseInt(span, 10) || 3));
+  rowSpan = Math.max(1, Math.min(rowMax, parseInt(rowSpan, 10) || 2));
+  var list = (PAGE.groups || []).map(function (g) {
+    var o = {}; Object.keys(g).forEach(function (k) { o[k] = g[k]; });
+    if (o.id === gid) { o.span = span; o.rowSpan = rowSpan; }
+    return o;
+  });
+  PAGE.groups = list;
+  refreshBoard();
+  saveGroups({ groups: list }).then(function (j) {
+    if (j && j.ok) { PAGE.groups = j.groups; PAGE.layout.order = j.order || PAGE.layout.order; toast('分组大小已保存'); }
+    else toast('分组大小未保存（请重新登录）');
+  }).catch(function () { toast('分组大小未保存（网络错误）'); });
 }
 
 // 保存小组件实例（增删改/大小）到服务端
 function saveWidgets(widgets) {
   return fetch('/api/widgets', {
-    method: 'POST', headers: adminHeaders(), body: JSON.stringify({ widgets: widgets })
+    method: 'POST', headers: adminHeaders(),
+    body: JSON.stringify({ pageId: PAGE.id, widgets: widgets })
   }).then(function (r) { return r.json(); });
 }
 
@@ -715,16 +909,16 @@ function setWidgetSize(widgetId, span, rowSpan) {
   var rowMax = currentRowMax();
   span = Math.max(1, Math.min(cols, parseInt(span, 10) || 4));
   rowSpan = Math.max(1, Math.min(rowMax, parseInt(rowSpan, 10) || 2));
-  var list = (CONFIG.widgets || []).map(function (w) {
+  var list = (PAGE.widgets || []).map(function (w) {
     var o = {}; Object.keys(w).forEach(function (k) { o[k] = w[k]; });
     if (o.id === widgetId) { o.span = span; o.rowSpan = rowSpan; }
     return o;
   });
   var el = document.querySelector('.board-item.widget[data-id="w:' + widgetId + '"]');
   if (el) { el.dataset.span = span; el.dataset.rowspan = rowSpan; el.style.gridColumn = 'span ' + span; el.style.gridRow = 'span ' + rowSpan; }
-  CONFIG.widgets = list;
+  PAGE.widgets = list;
   saveWidgets(list).then(function (j) {
-    if (j && j.ok) { CONFIG.layout.order = j.order || CONFIG.layout.order; toast('大小已保存'); }
+    if (j && j.ok) { PAGE.layout.order = j.order || PAGE.layout.order; toast('大小已保存'); }
     else toast('大小未保存（请重新登录）');
   }).catch(function () { toast('大小未保存（网络错误）'); });
 }
@@ -846,27 +1040,28 @@ function initBoardInteractions() {
     if (_suppressClick) { e.preventDefault(); e.stopPropagation(); _suppressClick = false; }
   }, true);
 
-  // 大小调整：宽/高 − ＋ 按钮 + grip 拖动（按格子吸附）
+  // 大小调整：宽/高 − ＋ 按钮 + grip 拖动（按格子吸附）；小组件与分组都支持
   board.addEventListener('click', function (e) {
     var wm = e.target.closest('.rz-wminus'), wp = e.target.closest('.rz-wplus');
     var hm = e.target.closest('.rz-hminus'), hp = e.target.closest('.rz-hplus');
     if (!wm && !wp && !hm && !hp) return;
     e.preventDefault(); e.stopPropagation();
-    var item = e.target.closest('.board-item.widget');
+    var item = e.target.closest('.board-item.widget, .board-item.group');
     if (!item) return;
-    var wid = (item.dataset.id || '').replace(/^w:/, '');
+    var id = item.dataset.id || '';
     var span = parseInt(item.dataset.span, 10) || 4;
     var rowSpan = parseInt(item.dataset.rowspan, 10) || 2;
     if (wm || wp) span += (wp ? 1 : -1);
     if (hm || hp) rowSpan += (hp ? 1 : -1);
-    setWidgetSize(wid, span, rowSpan);
+    if (id.indexOf('g:') === 0) setGroupSize(id.slice(2), span, rowSpan);
+    else setWidgetSize(id.replace(/^w:/, ''), span, rowSpan);
   });
 
   board.addEventListener('pointerdown', function (e) {
     var gripW = e.target.closest('.rz-grip');
     var gripH = e.target.closest('.rz-grip-v');
     if ((!gripW && !gripH) || !EDIT_MODE) return;
-    var item = gripW ? gripW.closest('.board-item.widget') : gripH.closest('.board-item.widget');
+    var item = (gripW || gripH).closest('.board-item');
     if (!item) return;
     e.preventDefault(); e.stopPropagation();
     var boardRect = board.getBoundingClientRect();
@@ -875,7 +1070,7 @@ function initBoardInteractions() {
     var colW = boardRect.width / cols;
     var rowH = parseFloat(css.gridAutoRows) || 96;
     var rowGap = parseFloat(css.rowGap) || 14;
-    _resize = { wid: (item.dataset.id || '').replace(/^w:/, ''),
+    _resize = { id: item.dataset.id, isGroup: (item.dataset.id || '').indexOf('g:') === 0,
       startX: e.clientX, startY: e.clientY,
       startSpan: parseInt(item.dataset.span, 10) || 4,
       startRowSpan: parseInt(item.dataset.rowspan, 10) || 2,
@@ -884,7 +1079,7 @@ function initBoardInteractions() {
   window.addEventListener('pointermove', function (e) {
     if (!_resize || e.pointerId !== _resize.pid) return;
     e.preventDefault();
-    var el = document.querySelector('.board-item.widget[data-id="w:' + _resize.wid + '"]');
+    var el = document.querySelector('.board-item[data-id="' + _resize.id + '"]');
     if (!el) return;
     if (_resize.vertical) {
       var dRow = Math.round((e.clientY - _resize.startY) / (_resize.rowUnit || 96));
@@ -898,16 +1093,28 @@ function initBoardInteractions() {
   }, { passive: false });
   window.addEventListener('pointerup', function () {
     if (!_resize) return;
-    var el = document.querySelector('.board-item.widget[data-id="w:' + _resize.wid + '"]');
-    if (el) setWidgetSize(_resize.wid, parseInt(el.dataset.span, 10) || 4, parseInt(el.dataset.rowspan, 10) || 2);
+    var el = document.querySelector('.board-item[data-id="' + _resize.id + '"]');
+    var span = el ? (parseInt(el.dataset.span, 10) || 3) : 3;
+    var rowSpan = el ? (parseInt(el.dataset.rowspan, 10) || 2) : 2;
+    if (_resize.isGroup) setGroupSize(_resize.id.slice(2), span, rowSpan);
+    else setWidgetSize(_resize.id.replace(/^w:/, ''), span, rowSpan);
     _resize = null;
   });
-  // v0.5：分组右上角「一键打开整组」+ 双击分组名改名
+  // v0.6：点小图标 / 分组空白处 → 全屏展示分组；点大图标 → 正常跳转
   board.addEventListener('click', function (e) {
-    var ob = e.target.closest('[data-opengroup]');
-    if (!ob) return;
-    e.preventDefault(); e.stopPropagation();
-    openGroup(ob.dataset.opengroup);
+    if (EDIT_MODE) return;
+    var small = e.target.closest('.g-small');
+    if (small) {
+      e.preventDefault(); e.stopPropagation();
+      openGroupView(small.dataset.opengroup);
+      return;
+    }
+    if (e.target.closest('.g-app')) return;   // 大图标走原生链接
+    var panel = e.target.closest('[data-gpanel]');
+    if (panel) {
+      e.preventDefault(); e.stopPropagation();
+      openGroupView(panel.dataset.gpanel);
+    }
   });
   board.addEventListener('dblclick', function (e) {
     var nm = e.target.closest('[data-gname]');
@@ -941,29 +1148,96 @@ function initBoardInteractions() {
   // 编辑模式下不响应链接跳转（避免拖动时误开页面）
   board.addEventListener('click', function (e) {
     if (!EDIT_MODE) return;
-    if (e.target.closest('[data-opengroup]')) return;
     var a = e.target.closest('a');
     if (a) e.preventDefault();
   }, true);
 }
 // ---------- 底部 / 控制台入口 ----------
-// v0.5：改为内联 SVG（原 data URI 的 %23 被二次编码，fill 变黑、图标发暗且基线错位）
-var POLICE_SVG = '<svg class="beian-ico" viewBox="0 0 24 24" aria-hidden="true">' +
-  '<path d="M12 1.7 4 5.1v6.2c0 5.1 3.4 9.4 8 10.9 4.6-1.5 8-5.8 8-10.9V5.1L12 1.7zm0 2.4 6 2.55v5.25c0 3.9-2.5 7.2-6 8.5-3.5-1.3-6-4.6-6-8.5V6.65L12 4.1z"/>' +
-  '<path d="M11.15 7.7h1.7v5.6h-1.7zM11.15 14.9h1.7v1.7h-1.7z"/>' +
-  '</svg>';
-
+// v0.6：改用公安部备案官方图标（beian.gov.cn/img/ghs.png，已本地化到 /icons/ghs.png）
+// 官方写法是 img + 文字并排；这里用 flex 对齐，尺寸保持 20×20
 function renderFooter(cfg) {
   var s = cfg.site || {};
   var parts = [];
   if (s.copyright) parts.push('<span>' + esc(s.copyright) + '</span>');
   if (s.icp) parts.push('<a href="https://beian.miit.gov.cn" target="_blank" rel="noopener">' + esc(s.icp) + '</a>');
   if (s.police) {
-    var ico = (s.policeIcon !== false) ? POLICE_SVG : '';
-    parts.push('<a class="beian-link" href="https://www.beian.gov.cn" target="_blank" rel="noopener">' +
+    var ico = (s.policeIcon !== false)
+      ? '<img class="beian-ico" src="/icons/ghs.png" width="20" height="20" alt="" />'
+      : '';
+    parts.push('<a class="beian-link" href="https://www.beian.gov.cn/portal/registerSystemInfo" target="_blank" rel="noopener">' +
       ico + '<span>' + esc(s.police) + '</span></a>');
   }
   document.getElementById('footer').innerHTML = parts.join('<span class="sep">|</span>');
+}
+
+// ---------- v0.6：左侧分页面切换栏 ----------
+function renderPageRail() {
+  var rail = document.getElementById('pageRail');
+  if (!rail) return;
+  var ps = (CONFIG && CONFIG.pages) || [];
+  var html = ps.map(function (p) {
+    var initial = String(p.name || '页').trim().charAt(0) || '页';
+    return '<button class="pr-btn' + (PAGE && p.id === PAGE.id ? ' active' : '') + '" type="button" data-page="' +
+      esc(p.id) + '" aria-label="' + esc(p.name) + '" aria-current="' + (PAGE && p.id === PAGE.id ? 'true' : 'false') + '">' +
+      esc(initial) + '<span class="pr-tip">' + esc(p.name) + '</span></button>';
+  }).join('');
+  if (EDIT_MODE) html += '<button class="pr-btn pr-add" id="pageAdd" type="button" title="新建分页面">＋</button>';
+  rail.innerHTML = html;
+
+  Array.prototype.forEach.call(rail.querySelectorAll('[data-page]'), function (b) {
+    b.onclick = function () { switchPage(b.dataset.page); };
+    b.ondblclick = function (e) {
+      if (!EDIT_MODE) return;
+      e.preventDefault(); e.stopPropagation();
+      renamePage(b.dataset.page);
+    };
+  });
+  var add = document.getElementById('pageAdd');
+  if (add) add.onclick = addPage;
+}
+
+function switchPage(pid) {
+  if (!pid || (PAGE && pid === PAGE.id)) return;
+  var p = (CONFIG.pages || []).filter(function (x) { return x.id === pid; })[0];
+  if (!p) return;
+  PAGE = p;
+  try { localStorage.setItem(PAGE_KEY, pid); } catch (e) {}
+  renderPageRail();
+  refreshBoard();
+}
+
+function addPage() {
+  var name = window.prompt('新分页面名称（可留空，默认「页面N」）', '');
+  if (name === null) return; // 取消
+  fetch('/api/pages', {
+    method: 'POST', headers: adminHeaders(),
+    body: JSON.stringify({ action: 'add', name: String(name || '').trim() })
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j || !j.ok) { toast((j && j.error) || '新建失败'); return; }
+    CONFIG.pages = j.pages;
+    var p = j.pages.filter(function (x) { return x.id === j.pageId; })[0];
+    if (p) { PAGE = p; try { localStorage.setItem(PAGE_KEY, p.id); } catch (e) {} }
+    renderPageRail(); refreshBoard();
+    toast('已新建分页面，可在控制台里为它添加标签');
+  }).catch(function () { toast('新建失败（网络错误）'); });
+}
+
+function renamePage(pid) {
+  var p = (CONFIG.pages || []).filter(function (x) { return x.id === pid; })[0];
+  if (!p) return;
+  var name = window.prompt('分页面名称', p.name);
+  if (name === null) return;
+  var v = String(name).trim().slice(0, 24) || p.name;
+  fetch('/api/pages', {
+    method: 'POST', headers: adminHeaders(),
+    body: JSON.stringify({ action: 'rename', pageId: pid, name: v })
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j || !j.ok) { toast('改名失败'); return; }
+    CONFIG.pages = j.pages;
+    PAGE = (j.pages || []).filter(function (x) { return x.id === PAGE.id; })[0] || j.pages[0];
+    renderPageRail(); refreshBoard();
+    toast('已改名');
+  }).catch(function () { toast('改名失败（网络错误）'); });
 }
 
 // v0.5：左上角浮出按钮（控制台 / 编辑），只在鼠标移到左上角时出现
@@ -987,10 +1261,9 @@ function toggleEdit() {
   var edit = document.getElementById('editBtn');
   if (edit) {
     edit.classList.toggle('on', EDIT_MODE);
-    var sp = edit.querySelector('span');
-    if (sp) sp.textContent = EDIT_MODE ? '锁定' : '编辑';
-    edit.title = EDIT_MODE ? '退出编辑模式' : '进入编辑模式（可拖动排序 / 调整大小 / 重叠建组）';
+    edit.title = EDIT_MODE ? '退出编辑模式' : '编辑模式（拖动排序 / 调整大小 / 重叠建组）';
   }
+  renderPageRail();
   refreshBoard();
   toast(EDIT_MODE ? '编辑模式：拖动排序、调整大小，两个图标重叠可建分组' : '已锁定，链接可正常点击');
 }
@@ -1001,19 +1274,17 @@ async function boot() {
   setInterval(tickClock, 1000);
   try { CONFIG = await (await fetch('/api/config')).json(); }
   catch (e) { CONFIG = null; }
-  if (!CONFIG) CONFIG = { site: {}, search: { engines: [] }, weather: {}, tabs: [], layout: {}, widgets: [] };
-  if (!CONFIG.tabs) CONFIG.tabs = [];
-  CONFIG.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
+  if (!CONFIG) CONFIG = { site: {}, search: { engines: [] }, weather: {}, pages: [] };
   if (!CONFIG.style) CONFIG.style = {};
-  if (!CONFIG.layout) CONFIG.layout = { order: [] };
-  if (!Array.isArray(CONFIG.groups)) CONFIG.groups = [];
-  if (!Array.isArray(CONFIG.widgets) || !CONFIG.widgets.length) {
-    CONFIG.widgets = [
-      { id: 'weather', type: 'weather', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
-      { id: 'calendar', type: 'calendar', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
-      { id: 'image', type: 'image', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} }
-    ];
+  if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
+    CONFIG.pages = [{ id: 'p1', name: '首页', tabs: [], widgets: [], groups: [], layout: { order: [] } }];
   }
+  PAGE = pickPage(CONFIG);
+  if (!Array.isArray(PAGE.tabs)) PAGE.tabs = [];
+  if (!Array.isArray(PAGE.widgets)) PAGE.widgets = [];
+  if (!Array.isArray(PAGE.groups)) PAGE.groups = [];
+  if (!PAGE.layout) PAGE.layout = { order: [] };
+  PAGE.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
 
   // 判断登录态：登录后才会出现「编辑」按钮（v0.3 排序需登录，v0.5 还需进入编辑模式）
   var token = sessionStorage.getItem('onlytab_admin_token') || localStorage.getItem('onlytab_admin_token') || '';
@@ -1029,10 +1300,12 @@ async function boot() {
   applyBackground(CONFIG);
   applyStyle(CONFIG);
   initSearch(CONFIG);
+  renderPageRail();
   renderBoard();
   applyMobileLimit();
   initBoardInteractions();
   initCornerActions();
+  initGroupOverlay();
   renderWeather();
   renderCalendar();
   initCarousels();
@@ -1041,7 +1314,7 @@ async function boot() {
   var t = null;
   window.addEventListener('resize', function () {
     clearTimeout(t);
-    t = setTimeout(function () { applyWidgetSpans(); applyMobileLimit(); }, 120);
+    t = setTimeout(function () { applyWidgetSpans(); applyMobileLimit(); relayoutGroups(); }, 140);
   });
 }
 

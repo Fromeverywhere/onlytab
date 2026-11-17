@@ -85,62 +85,72 @@ const DEFAULT_CONFIG = {
     mobileTabFontSize: 12,  // 手机端标签名称字号 px
     mobileMaxTabs: 0        // 手机端最多显示标签数量，0 = 全部显示
   },
-  // 首页混排顺序：'w:<widget.id>' / 't:<标签id>'，仅管理员登录后可在首页拖动排序（v0.3 起强制登录）
-  // v0.4：开局默认两行 24 个图标在前，三个小组件（各 4 列宽）在下
-  layout: {
-    order: [
-      't:t1','t:t2','t:t3','t:t4','t:t5','t:t6','t:t7','t:t8','t:t9','t:t10','t:t11','t:t12',
-      't:t13','t:t14','t:t15','t:t16','t:t17','t:t18','t:t19','t:t20','t:t21','t:t22','t:t23','t:t24',
-      'w:weather','w:calendar','w:image'
-    ],
-    publicReorder: false, // v0.3 起固定 false：排序必须先登录（服务端 /api/order 强制鉴权）
-    // v0.5：拖动排序时是否自动补位（其他图标顺延）。false = 仅与目标交换位置
-    autoCompact: true
-  },
-  // v0.5 分组：'g:<id>' 参与首页混排；分组内的标签不再出现在顶层 order 中
-  groups: [],
-  // v0.4 小组件实例：可重复添加、各自独立大小与内容
-  // type: weather | calendar | image；span: 占用列数（1~cols）；rowSpan: 占用行数（默认 2，对齐图标网格）
-  // image/link: 单图兼容字段；images:[{url,link}] + scroll/scrollInterval: image 类型的多图滚动模式
-  // v0.5 style: 每个实例独立的字体/字号/颜色/背景/特效
-  widgets: [
-    { id: 'weather', type: 'weather', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
-    { id: 'calendar', type: 'calendar', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
-    { id: 'image', type: 'image', span: 4, rowSpan: 2,
-      image: 'https://picsum.photos/seed/onlytab-widget/800/420', link: '',
-      images: [], scroll: false, scrollInterval: 4, style: {} }
+  // v0.6：多分页面。每个页面拥有独立的标签 / 小组件 / 分组 / 排序，
+  // 首页左侧竖排切换栏切换；页面名可自定义。
+  // layout.order 混排 id：'g:<分组id>' / 'w:<小组件id>' / 't:<标签id>'
+  pages: [
+    {
+      id: 'p1',
+      name: '首页',
+      layout: {
+        order: [
+          't:t1','t:t2','t:t3','t:t4','t:t5','t:t6','t:t7','t:t8','t:t9','t:t10','t:t11','t:t12',
+          't:t13','t:t14','t:t15','t:t16','t:t17','t:t18','t:t19','t:t20','t:t21','t:t22','t:t23','t:t24',
+          'w:weather','w:calendar','w:image'
+        ],
+        publicReorder: false, // v0.3 起固定 false：排序必须先登录（服务端 /api/order 强制鉴权）
+        // v0.5：拖动排序时是否自动补位（其他图标顺延）。false = 仅与目标交换位置
+        autoCompact: true
+      },
+      // v0.5 分组：'g:<id>' 参与首页混排；分组内的标签不再出现在顶层 order 中
+      // v0.6 增加 span / rowSpan（分组卡片大小，像小组件一样可缩放）
+      groups: [],
+      // v0.4 小组件实例：可重复添加、各自独立大小与内容
+      // type: weather | calendar | image；span: 占用列数；rowSpan: 占用行数
+      // image/link: 单图兼容字段；images:[{url,link}] + scroll/scrollInterval: 多图滚动模式
+      // v0.5 style: 每个实例独立的字体/字号/颜色/背景/特效
+      widgets: [
+        { id: 'weather', type: 'weather', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
+        { id: 'calendar', type: 'calendar', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
+        { id: 'image', type: 'image', span: 4, rowSpan: 2,
+          image: 'https://picsum.photos/seed/onlytab-widget/800/420', link: '',
+          images: [], scroll: false, scrollInterval: 4, style: {} }
+      ],
+      // v0.4：24 个开局默认标签，全部使用 icons+ 项目里的本地高清图标（512×512），适配各自主页网址
+      tabs: [
+        { id: 't1', name: '百度', url: 'https://www.baidu.com', icon: '/icons/baidu.png' },
+        { id: 't2', name: 'Google', url: 'https://www.google.com', icon: '/icons/google.png' },
+        { id: 't3', name: 'GitHub', url: 'https://github.com', icon: '/icons/github.png' },
+        { id: 't4', name: '哔哩哔哩', url: 'https://www.bilibili.com', icon: '/icons/bilibili.png' },
+        { id: 't5', name: 'YouTube', url: 'https://www.youtube.com', icon: '/icons/youtube.png' },
+        { id: 't6', name: 'ChatGPT', url: 'https://chatgpt.com', icon: '/icons/chatgpt.png' },
+        { id: 't7', name: 'DeepSeek', url: 'https://www.deepseek.com', icon: '/icons/deepseek.png' },
+        { id: 't8', name: 'Claude', url: 'https://claude.ai', icon: '/icons/claude.png' },
+        { id: 't9', name: 'Gemini', url: 'https://gemini.google.com', icon: '/icons/gemini.png' },
+        { id: 't10', name: 'Grok', url: 'https://grok.com', icon: '/icons/grok.png' },
+        { id: 't11', name: '通义千问', url: 'https://tongyi.aliyun.com', icon: '/icons/qwen.png' },
+        { id: 't12', name: '豆包', url: 'https://www.doubao.com', icon: '/icons/doubao.png' },
+        { id: 't13', name: 'Kimi', url: 'https://www.kimi.com', icon: '/icons/kimi.png' },
+        { id: 't14', name: 'Notion', url: 'https://www.notion.so', icon: '/icons/notion.png' },
+        { id: 't15', name: 'Telegram', url: 'https://web.telegram.org', icon: '/icons/telegram.png' },
+        { id: 't16', name: '豆瓣', url: 'https://www.douban.com', icon: '/icons/douban.png' },
+        { id: 't17', name: '百度地图', url: 'https://map.baidu.com', icon: '/icons/baidumap.png' },
+        { id: 't18', name: 'Cloudflare', url: 'https://dash.cloudflare.com', icon: '/icons/cloudflare.png' },
+        { id: 't19', name: 'Docker', url: 'https://hub.docker.com', icon: '/icons/docker.png' },
+        { id: 't20', name: 'GitHub Copilot', url: 'https://github.com/features/copilot', icon: '/icons/cursor.png' },
+        { id: 't21', name: 'VS Code', url: 'https://code.visualstudio.com', icon: '/icons/vscode.png' },
+        { id: 't22', name: 'Gitee', url: 'https://gitee.com', icon: '/icons/gitea.png' },
+        { id: 't23', name: '飞牛 NAS', url: 'https://www.fnnas.com', icon: '/icons/fnos.png' },
+        { id: 't24', name: '绿联 NAS', url: 'https://www.ugnas.com', icon: '/icons/ugos.png' }
+      ]
+    }
   ],
   // 图标托管（xg-icons-hub）地址，仅用于自定义外链图标代理；内置预设图标已本地化到 public/icons
   iconHub: 'http://192.168.9.126:28080',
-  account: null, // 登录账号（运行时由 initAccount 填充：{user, salt, hash}）
-  // v0.4：24 个开局默认标签，全部使用 icons+ 项目里的本地高清图标（512×512），适配各自主页网址
-  tabs: [
-    { id: 't1', name: '百度', url: 'https://www.baidu.com', icon: '/icons/baidu.png' },
-    { id: 't2', name: 'Google', url: 'https://www.google.com', icon: '/icons/google.png' },
-    { id: 't3', name: 'GitHub', url: 'https://github.com', icon: '/icons/github.png' },
-    { id: 't4', name: '哔哩哔哩', url: 'https://www.bilibili.com', icon: '/icons/bilibili.png' },
-    { id: 't5', name: 'YouTube', url: 'https://www.youtube.com', icon: '/icons/youtube.png' },
-    { id: 't6', name: 'ChatGPT', url: 'https://chatgpt.com', icon: '/icons/chatgpt.png' },
-    { id: 't7', name: 'DeepSeek', url: 'https://www.deepseek.com', icon: '/icons/deepseek.png' },
-    { id: 't8', name: 'Claude', url: 'https://claude.ai', icon: '/icons/claude.png' },
-    { id: 't9', name: 'Gemini', url: 'https://gemini.google.com', icon: '/icons/gemini.png' },
-    { id: 't10', name: 'Grok', url: 'https://grok.com', icon: '/icons/grok.png' },
-    { id: 't11', name: '通义千问', url: 'https://tongyi.aliyun.com', icon: '/icons/qwen.png' },
-    { id: 't12', name: '豆包', url: 'https://www.doubao.com', icon: '/icons/doubao.png' },
-    { id: 't13', name: 'Kimi', url: 'https://www.kimi.com', icon: '/icons/kimi.png' },
-    { id: 't14', name: 'Notion', url: 'https://www.notion.so', icon: '/icons/notion.png' },
-    { id: 't15', name: 'Telegram', url: 'https://web.telegram.org', icon: '/icons/telegram.png' },
-    { id: 't16', name: '豆瓣', url: 'https://www.douban.com', icon: '/icons/douban.png' },
-    { id: 't17', name: '百度地图', url: 'https://map.baidu.com', icon: '/icons/baidumap.png' },
-    { id: 't18', name: 'Cloudflare', url: 'https://dash.cloudflare.com', icon: '/icons/cloudflare.png' },
-    { id: 't19', name: 'Docker', url: 'https://hub.docker.com', icon: '/icons/docker.png' },
-    { id: 't20', name: 'GitHub Copilot', url: 'https://github.com/features/copilot', icon: '/icons/cursor.png' },
-    { id: 't21', name: 'VS Code', url: 'https://code.visualstudio.com', icon: '/icons/vscode.png' },
-    { id: 't22', name: 'Gitee', url: 'https://gitee.com', icon: '/icons/gitea.png' },
-    { id: 't23', name: '飞牛 NAS', url: 'https://www.fnnas.com', icon: '/icons/fnos.png' },
-    { id: 't24', name: '绿联 NAS', url: 'https://www.ugnas.com', icon: '/icons/ugos.png' }
-  ]
+  account: null // 登录账号（运行时由 initAccount 填充：{user, salt, hash}）
 };
+// 默认页模板（归一化时作为小组件兜底）
+const DEFAULT_PAGE = DEFAULT_CONFIG.pages[0];
 
 // ---------- 配置读写 ----------
 function deepMerge(base, override) {
@@ -167,7 +177,16 @@ function effectiveDefault() {
   try {
     const raw = fs.readFileSync(DEFAULT_FILE, 'utf8');
     const parsed = JSON.parse(raw);
-    return deepMerge(DEFAULT_CONFIG, parsed);
+    const merged = deepMerge(DEFAULT_CONFIG, parsed);
+    // v0.6：global-default.json 若是旧扁平结构，转成单页
+    if (!Array.isArray(parsed.pages) && (parsed.tabs || parsed.widgets || parsed.layout)) {
+      merged.pages = [{
+        id: 'p1', name: '首页',
+        tabs: parsed.tabs, widgets: parsed.widgets,
+        groups: parsed.groups, layout: parsed.layout
+      }];
+    }
+    return merged;
   } catch (e) {
     return JSON.parse(JSON.stringify(DEFAULT_CONFIG));
   }
@@ -178,6 +197,20 @@ function loadConfig() {
   try {
     const raw = fs.readFileSync(CONFIG_FILE, 'utf8');
     const parsed = JSON.parse(raw);
+    // v0.6：磁盘上是旧扁平结构（没有 pages）时，先就地转成单页再合并，
+    // 否则 deepMerge 会用默认页盖掉旧配置里的标签/组件/分组/顺序。
+    if (parsed && !Array.isArray(parsed.pages) &&
+        (parsed.tabs || parsed.widgets || parsed.groups || parsed.layout)) {
+      const p1 = {
+        id: 'p1', name: '首页',
+        tabs: Array.isArray(parsed.tabs) ? parsed.tabs : [],
+        widgets: Array.isArray(parsed.widgets) ? parsed.widgets : [],
+        groups: Array.isArray(parsed.groups) ? parsed.groups : [],
+        layout: (parsed.layout && typeof parsed.layout === 'object') ? parsed.layout : { order: [] }
+      };
+      delete parsed.tabs; delete parsed.widgets; delete parsed.groups; delete parsed.layout;
+      parsed.pages = [p1];
+    }
     return deepMerge(base, parsed);
   } catch (e) {
     // 文件不存在或损坏，写入默认配置
@@ -223,30 +256,45 @@ function normWidgetStyle(s) {
   };
 }
 // 分组内标签不参与顶层排序
-function topLevelValid(cfg) {
-  const widgetIds = cfg.widgets.map((w) => 'w:' + w.id);
-  const groupIds = (cfg.groups || []).map((g) => 'g:' + g.id);
-  const tabIds = cfg.tabs.filter((t) => !t.group).map((t) => 't:' + t.id);
+function topLevelValid(page) {
+  const widgetIds = (page.widgets || []).map((w) => 'w:' + w.id);
+  const groupIds = (page.groups || []).map((g) => 'g:' + g.id);
+  const tabIds = (page.tabs || []).filter((t) => !t.group).map((t) => 't:' + t.id);
   return groupIds.concat(widgetIds, tabIds);
 }
 
-function migrateConfig(cfg) {
-  cfg.tabs = Array.isArray(cfg.tabs) ? cfg.tabs : [];
+// v0.6：按 id 取页面，找不到时回退第一页
+function getPage(cfg, pageId) {
+  const id = String(pageId || '');
+  const found = (cfg.pages || []).find((p) => p.id === id);
+  return found || (cfg.pages || [])[0];
+}
+
+// 单个页面的归一化：标签 / 小组件 / 分组 / 排序
+function normalizePage(page) {
+  page.tabs = Array.isArray(page.tabs) ? page.tabs : [];
   const used = new Set();
-  cfg.tabs.forEach((t) => { if (t && t.id) used.add(t.id); });
+  page.tabs.forEach((t) => { if (t && t.id) used.add(t.id); });
   let seq = 1;
   const nextId = () => { while (used.has('t' + seq)) seq++; const id = 't' + seq++; used.add(id); return id; };
   const seen = new Set();
-  cfg.tabs.forEach((t) => {
+  page.tabs = page.tabs.filter(Boolean).map((t) => {
     if (!t.id || seen.has(t.id)) t.id = nextId();
     seen.add(t.id);
+    return {
+      id: String(t.id).slice(0, 40),
+      name: String(t.name || '').slice(0, 60),
+      url: String(t.url || '').slice(0, 800),
+      icon: String(t.icon || '').slice(0, 800),
+      group: String(t.group || '').slice(0, 40)
+    };
   });
 
   // 小组件实例迁移：v0.3 引入 widgets 数组；v0.4 增加 rowSpan / images / scroll
-  const DEFAULT_WIDGETS = JSON.parse(JSON.stringify(DEFAULT_CONFIG.widgets));
-  if (!Array.isArray(cfg.widgets) || !cfg.widgets.length) cfg.widgets = DEFAULT_WIDGETS;
+  const DEFAULT_WIDGETS = JSON.parse(JSON.stringify(DEFAULT_PAGE.widgets));
+  if (!Array.isArray(page.widgets) || !page.widgets.length) page.widgets = DEFAULT_WIDGETS;
   const wids = new Set();
-  cfg.widgets = cfg.widgets.filter(Boolean).map((w, i) => {
+  page.widgets = page.widgets.filter(Boolean).map((w, i) => {
     let id = String(w.id || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
     if (wids.has(id)) id = id + '_' + (i + 1);
     wids.add(id);
@@ -269,37 +317,65 @@ function migrateConfig(cfg) {
   });
 
   // v0.5：分组归一化。分组内标签只在 groups 内，不占顶层 order
-  cfg.groups = (Array.isArray(cfg.groups) ? cfg.groups : []).slice(0, 60).filter(Boolean).map((g, i) => {
+  // v0.6：分组卡片大小 span / rowSpan（像小组件一样可缩放）
+  page.groups = (Array.isArray(page.groups) ? page.groups : []).slice(0, 60).filter(Boolean).map((g, i) => {
     const id = String((g && g.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('g' + (i + 1));
-    return { id: id, name: String((g && g.name) || '新建分组').slice(0, 40) };
+    let span = parseInt(g.span, 10); if (!span || span < 1) span = 3; if (span > 12) span = 12;
+    let rowSpan = parseInt(g.rowSpan, 10); if (!rowSpan || rowSpan < 1) rowSpan = 2; if (rowSpan > 6) rowSpan = 6;
+    return { id: id, name: String((g && g.name) || '新建分组').slice(0, 40), span: span, rowSpan: rowSpan };
   });
   const gidSet = new Set();
-  cfg.groups.forEach((g, i) => {
+  page.groups.forEach((g, i) => {
     if (gidSet.has(g.id)) g.id = g.id + '_' + (i + 1);
     gidSet.add(g.id);
   });
-  cfg.tabs.forEach((t) => {
-    const g = String(t.group || '');
-    t.group = gidSet.has(g) ? g : '';
+  page.tabs.forEach((t) => {
+    t.group = gidSet.has(t.group) ? t.group : '';
   });
   // 清掉空分组（分组内没有任何标签时自动消失）
-  cfg.groups = cfg.groups.filter((g) => cfg.tabs.some((t) => t.group === g.id));
+  page.groups = page.groups.filter((g) => page.tabs.some((t) => t.group === g.id));
 
-  const widgetIds = cfg.widgets.map((w) => 'w:' + w.id);
-  const valid = topLevelValid(cfg);
-  const posted = (cfg.layout && Array.isArray(cfg.layout.order)) ? cfg.layout.order : [];
-  // 旧顺序里若引用了已不存在的固定组件 id，先做映射：默认两个组件 id 仍为 weather/calendar，天然兼容；
-  // 新增组件实例按 widgets 顺序补到末尾。
+  const valid = topLevelValid(page);
+  const posted = (page.layout && Array.isArray(page.layout.order)) ? page.layout.order : [];
   let order = posted.filter((x) => typeof x === 'string' && valid.indexOf(x) > -1);
-  // 去重
   order = order.filter((x, i) => order.indexOf(x) === i);
   valid.forEach((x) => { if (order.indexOf(x) < 0) order.push(x); });
   // v0.3：无论旧配置如何，排序都需登录；v0.5：保留「自动补位」开关
-  cfg.layout = {
+  page.layout = {
     order: order,
     publicReorder: false,
-    autoCompact: !(cfg.layout && cfg.layout.autoCompact === false)
+    autoCompact: !(page.layout && page.layout.autoCompact === false)
   };
+  return page;
+}
+
+function migrateConfig(cfg) {
+  // v0.6：把旧的扁平结构（tabs/widgets/groups/layout）迁移为单页 pages
+  if (!Array.isArray(cfg.pages) || !cfg.pages.length) {
+    const p1 = {
+      id: 'p1', name: '首页',
+      tabs: Array.isArray(cfg.tabs) ? cfg.tabs : JSON.parse(JSON.stringify(DEFAULT_PAGE.tabs)),
+      widgets: Array.isArray(cfg.widgets) && cfg.widgets.length ? cfg.widgets : JSON.parse(JSON.stringify(DEFAULT_PAGE.widgets)),
+      groups: Array.isArray(cfg.groups) ? cfg.groups : [],
+      layout: cfg.layout || JSON.parse(JSON.stringify(DEFAULT_PAGE.layout))
+    };
+    cfg.pages = [p1];
+  }
+  const pids = new Set();
+  cfg.pages = cfg.pages.slice(0, 20).filter(Boolean).map((p, i) => {
+    let id = String((p && p.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('p' + (i + 1));
+    if (pids.has(id)) id = id + '_' + (i + 1);
+    pids.add(id);
+    return normalizePage({
+      id: id,
+      name: String((p && p.name) || ('页面' + (i + 1))).slice(0, 24),
+      tabs: p && p.tabs, widgets: p && p.widgets,
+      groups: p && p.groups, layout: p && p.layout
+    });
+  });
+  if (!cfg.pages.length) cfg.pages = [normalizePage({ id: 'p1', name: '首页' })];
+  // 扁平字段已并入 pages，不再保留（避免控制台读到两套数据）
+  delete cfg.tabs; delete cfg.widgets; delete cfg.groups; delete cfg.layout;
 
   // 一次性升级字体粗细（内部标记不暴露给公开接口）
   if (!cfg._v02 && cfg.style && cfg.style.timeFontWeight === 200) {
@@ -901,15 +977,15 @@ const server = http.createServer(async (req, res) => {
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const prevAccount = config.account;
-      const prevGroups = config.groups;
+      const prevPages = config.pages; // v0.6：分页数据（标签/组件/分组/顺序）都在这
       const oldPriv = (config.weather && config.weather.qweatherPrivateKey) || '';
       const wasMigrated = config._v02;
       const wasV03 = config._v03;
       config = deepMerge(DEFAULT_CONFIG, posted);
       // 账号只允许通过 /api/account 修改，普通保存不覆盖
       config.account = posted.account || prevAccount;
-      // 老客户端未提交 groups 时保留服务端已有分组，避免整组丢失
-      if (!posted || posted.groups === undefined) config.groups = prevGroups;
+      // 客户端未提交 pages 时保留服务端已有分页，避免整页数据丢失
+      if (!posted || posted.pages === undefined || !Array.isArray(posted.pages)) config.pages = prevPages;
       // 保护 JWT 私钥：客户端未传（或传占位/清除令牌）时保留服务端已有值
       const newPriv = (posted.weather && posted.weather.qweatherPrivateKey) || '';
       if (newPriv === '__CLEAR__') config.weather.qweatherPrivateKey = '';
@@ -938,9 +1014,9 @@ const server = http.createServer(async (req, res) => {
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const safe = publicConfig(deepMerge(DEFAULT_CONFIG, posted || {}));
-      // 只保留与「样式 / 标签 / 顺序」相关的部分作为全局默认
+      // 只保留与「样式 / 分页（标签+组件+分组+顺序）/ 搜索」相关的部分作为全局默认
       const pick = {};
-      ['site', 'style', 'layout', 'widgets', 'tabs', 'search'].forEach(function (k) {
+      ['site', 'style', 'pages', 'search'].forEach(function (k) {
         if (safe[k] !== undefined) pick[k] = safe[k];
       });
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -951,23 +1027,24 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 首页混排排序保存：v0.3 起必须登录（管理员会话）才能调整
+    // 首页混排排序保存：v0.3 起必须登录（管理员会话）才能调整；v0.6 按页保存
     if (pathname === '/api/order' && req.method === 'POST') {
       if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
-      const buf = await readBody(req, 64 * 1024);
+      const buf = await readBody(req, 128 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const order = posted && posted.order;
-      const valid = topLevelValid(config); // v0.5：分组占一个位置，分组内标签不在顶层
+      const page = getPage(config, posted && posted.pageId);
+      const valid = topLevelValid(page); // 分组占一个位置，分组内标签不在顶层
       if (!Array.isArray(order) || order.length > 400 || order.length !== valid.length ||
           !order.every((x) => typeof x === 'string' && valid.indexOf(x) > -1) ||
           !valid.every((x) => order.indexOf(x) > -1)) {
         sendJSON(res, 400, { error: 'invalid order' }); return;
       }
-      config.layout.order = order;
+      page.layout.order = order;
       saveConfig(config);
-      sendJSON(res, 200, { ok: true, scope: 'admin' });
+      sendJSON(res, 200, { ok: true, scope: 'admin', pageId: page.id });
       return;
     }
 
@@ -980,6 +1057,7 @@ const server = http.createServer(async (req, res) => {
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const list = posted && posted.widgets;
       if (!Array.isArray(list) || list.length > 60) { sendJSON(res, 400, { error: 'invalid widgets' }); return; }
+      const page = getPage(config, posted && posted.pageId);
       const wids = new Set();
       const widgets = list.map((w, i) => {
         let id = String((w && w.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
@@ -1002,25 +1080,27 @@ const server = http.createServer(async (req, res) => {
           image: String((w && w.image) || ''), link: String((w && w.link) || ''),
           images, scroll, scrollInterval, style: normWidgetStyle(w && w.style) };
       });
-      config.widgets = widgets;
+      page.widgets = widgets;
       // 同步 order：保留仍存在的，移除已删除的，新增的补末尾（标签位置不动）
-      const valid = topLevelValid(config);
-      let order = (config.layout.order || []).filter((x) => valid.indexOf(x) > -1);
+      const valid = topLevelValid(page);
+      let order = (page.layout.order || []).filter((x) => valid.indexOf(x) > -1);
       order = order.filter((x, i) => order.indexOf(x) === i);
       valid.forEach((x) => { if (order.indexOf(x) < 0) order.push(x); });
-      config.layout.order = order;
+      page.layout.order = order;
       saveConfig(config);
-      sendJSON(res, 200, { ok: true, widgets: widgets, order: order });
+      sendJSON(res, 200, { ok: true, widgets: widgets, order: order, pageId: page.id });
       return;
     }
 
     // v0.5：分组与成员关系保存（首页拖动图标重叠建组 / 控制台改分组 都走这里）
+    // v0.6：支持分组卡片大小 span/rowSpan，并按页保存
     if (pathname === '/api/groups' && req.method === 'POST') {
       if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
       const buf = await readBody(req, 128 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const page = getPage(config, posted && posted.pageId);
       const glist = Array.isArray(posted && posted.groups) ? posted.groups.slice(0, 60) : [];
       const tlist = Array.isArray(posted && posted.tabs) ? posted.tabs : [];
       const gidSet = new Set();
@@ -1029,7 +1109,9 @@ const server = http.createServer(async (req, res) => {
         let id = String((g && g.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('g' + (i + 1));
         if (gidSet.has(id)) id = id + '_' + (i + 1);
         gidSet.add(id);
-        groups.push({ id: id, name: String((g && g.name) || '新建分组').slice(0, 40) });
+        let span = parseInt(g && g.span, 10); if (!span || span < 1) span = 3; if (span > 12) span = 12;
+        let rowSpan = parseInt(g && g.rowSpan, 10); if (!rowSpan || rowSpan < 1) rowSpan = 2; if (rowSpan > 6) rowSpan = 6;
+        groups.push({ id: id, name: String((g && g.name) || '新建分组').slice(0, 40), span: span, rowSpan: rowSpan });
       });
       const assign = {};
       tlist.forEach((t) => {
@@ -1037,18 +1119,79 @@ const server = http.createServer(async (req, res) => {
         const g = String(t.group || '');
         if (gidSet.has(g)) assign[String(t.id)] = g;
       });
-      config.groups = groups;
-      config.tabs.forEach((t) => { t.group = assign[t.id] || ''; });
+      page.tabs.forEach((t) => { t.group = assign[t.id] || ''; });
       // 空分组清理 + 顺序重建
-      config.groups = groups.filter((g) => config.tabs.some((t) => t.group === g.id));
+      page.groups = groups.filter((g) => page.tabs.some((t) => t.group === g.id));
       const postedOrder = Array.isArray(posted && posted.order) ? posted.order : null;
-      const valid = topLevelValid(config);
-      let order = (postedOrder || config.layout.order || []).filter((x) => valid.indexOf(x) > -1);
+      const valid = topLevelValid(page);
+      let order = (postedOrder || page.layout.order || []).filter((x) => valid.indexOf(x) > -1);
       order = order.filter((x, i) => order.indexOf(x) === i);
       valid.forEach((x) => { if (order.indexOf(x) < 0) order.push(x); });
-      config.layout.order = order;
+      page.layout.order = order;
       saveConfig(config);
-      sendJSON(res, 200, { ok: true, groups: config.groups, order: order });
+      sendJSON(res, 200, { ok: true, groups: page.groups, order: order, pageId: page.id });
+      return;
+    }
+
+    // v0.6：分页面管理（新增 / 改名 / 删除 / 调整位置）
+    if (pathname === '/api/pages' && req.method === 'POST') {
+      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const buf = await readBody(req, 128 * 1024);
+      let posted;
+      try { posted = JSON.parse(buf.toString('utf8')); }
+      catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const action = String((posted && posted.action) || '');
+      const nameOf = (v, fb) => String(v || fb).trim().slice(0, 24) || fb;
+
+      if (action === 'add') {
+        if (config.pages.length >= 12) { sendJSON(res, 400, { error: '页面数量已达上限（12）' }); return; }
+        let n = config.pages.length + 1, id;
+        do { id = 'p' + n++; } while (config.pages.some((p) => p.id === id));
+        const page = normalizePage({
+          id: id, name: nameOf(posted && posted.name, '页面' + config.pages.length + 1),
+          tabs: [], widgets: [], groups: [], layout: { order: [], autoCompact: true }
+        });
+        // 新页面默认给两个小组件，避免空白
+        page.widgets = JSON.parse(JSON.stringify(DEFAULT_PAGE.widgets)).slice(0, 2);
+        page.layout.order = page.widgets.map((w) => 'w:' + w.id);
+        config.pages.push(page);
+        saveConfig(config);
+        sendJSON(res, 200, { ok: true, pages: config.pages, pageId: page.id });
+        return;
+      }
+      if (action === 'rename') {
+        const p = config.pages.find((x) => x.id === String((posted && posted.pageId) || ''));
+        if (!p) { sendJSON(res, 404, { error: 'page not found' }); return; }
+        p.name = nameOf(posted && posted.name, p.name);
+        saveConfig(config);
+        sendJSON(res, 200, { ok: true, pages: config.pages });
+        return;
+      }
+      if (action === 'delete') {
+        if (config.pages.length <= 1) { sendJSON(res, 400, { error: '至少保留一个页面' }); return; }
+        const id = String((posted && posted.pageId) || '');
+        const idx = config.pages.findIndex((x) => x.id === id);
+        if (idx < 0) { sendJSON(res, 404, { error: 'page not found' }); return; }
+        config.pages.splice(idx, 1);
+        saveConfig(config);
+        sendJSON(res, 200, { ok: true, pages: config.pages });
+        return;
+      }
+      if (action === 'move') {
+        const id = String((posted && posted.pageId) || '');
+        const dir = parseInt(posted && posted.dir, 10) === -1 ? -1 : 1;
+        const idx = config.pages.findIndex((x) => x.id === id);
+        const to = idx + dir;
+        if (idx < 0 || to < 0 || to >= config.pages.length) {
+          sendJSON(res, 400, { error: '无法移动' }); return;
+        }
+        const [p] = config.pages.splice(idx, 1);
+        config.pages.splice(to, 0, p);
+        saveConfig(config);
+        sendJSON(res, 200, { ok: true, pages: config.pages });
+        return;
+      }
+      sendJSON(res, 400, { error: 'unknown action' });
       return;
     }
 

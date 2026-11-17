@@ -348,51 +348,75 @@ document.getElementById('logoutBtn').onclick = async function () {
 // ---------- v0.5：分组 ----------
 function groupOptions(cur) {
   var opts = '<option value="">（不分组）</option>';
-  (CONFIG.groups || []).forEach(function (g) {
+  (EP.groups || []).forEach(function (g) {
     opts += '<option value="' + escapeAttr(g.id) + '"' + (cur === g.id ? ' selected' : '') + '>' + escapeHtml(g.name) + '</option>';
   });
   return opts;
 }
 function rebuildOrder() {
   var valid = topLevelIds();
-  var order = ((CONFIG.layout && CONFIG.layout.order) || []).filter(function (x) { return valid.indexOf(x) > -1; });
+  var order = ((EP.layout && EP.layout.order) || []).filter(function (x) { return valid.indexOf(x) > -1; });
   order = order.filter(function (x, i) { return order.indexOf(x) === i; });
   valid.forEach(function (x) { if (order.indexOf(x) < 0) order.push(x); });
-  CONFIG.layout = CONFIG.layout || {};
-  CONFIG.layout.order = order;
+  EP.layout = EP.layout || {};
+  EP.layout.order = order;
 }
 function renderGroupList() {
   var box = document.getElementById('groupList');
   if (!box) return;
-  var gs = CONFIG.groups || [];
+  var gs = EP.groups || [];
   if (!gs.length) {
     box.innerHTML = '<div class="hint" style="font-size:12px;">还没有分组。到首页点左上角「编辑」，把两个图标拖到重叠即可新建分组（默认名「新建分组」）。</div>';
     return;
   }
   box.innerHTML = gs.map(function (g, i) {
-    var mem = (CONFIG.tabs || []).filter(function (t) { return t.group === g.id; });
+    var mem = (EP.tabs || []).filter(function (t) { return t.group === g.id; });
+    var sp = parseInt(g.span, 10) || 3, rs = parseInt(g.rowSpan, 10) || 2;
+    var wSel = '', hSel = '';
+    for (var w = 1; w <= 12; w++) wSel += '<option value="' + w + '"' + (w === sp ? ' selected' : '') + '>' + w + '</option>';
+    for (var h = 1; h <= 6; h++) hSel += '<option value="' + h + '"' + (h === rs ? ' selected' : '') + '>' + h + '</option>';
     return '<div class="gedit">' +
       '<div class="ghd"><span class="gtag">' + escapeHtml(g.id) + '</span>' +
         '<input type="text" class="g-name" data-i="' + i + '" value="' + escapeAttr(g.name) + '" style="flex:1;padding:5px 8px;font-size:13px;">' +
         '<button class="btn danger sm" type="button" data-gdel="' + i + '">解散</button></div>' +
+      '<div class="gsize"><span style="font-size:11.5px;color:#5b6b82;">卡片大小</span>' +
+        '<span style="font-size:11.5px;color:#5b6b82;">宽</span>' +
+        '<select class="g-span" data-i="' + i + '">' + wSel + '</select>' +
+        '<span style="font-size:11.5px;color:#5b6b82;">高</span>' +
+        '<select class="g-rows" data-i="' + i + '">' + hSel + '</select>' +
+        '<span style="font-size:11px;color:#8a9ab0;">（也可在首页编辑模式拖右下角缩放）</span></div>' +
       '<div class="gmems">' + (mem.length
         ? mem.map(function (t) { return escapeHtml(t.name || t.id); }).join(' · ') + '（' + mem.length + ' 个）'
         : '（空）') + '</div>' +
     '</div>';
   }).join('');
+  box.querySelectorAll('.g-span').forEach(function (sel) {
+    sel.onchange = function () {
+      var g = EP.groups[+sel.dataset.i]; if (!g) return;
+      g.span = Math.max(1, Math.min(12, parseInt(sel.value, 10) || 3));
+      markDirty();
+    };
+  });
+  box.querySelectorAll('.g-rows').forEach(function (sel) {
+    sel.onchange = function () {
+      var g = EP.groups[+sel.dataset.i]; if (!g) return;
+      g.rowSpan = Math.max(1, Math.min(6, parseInt(sel.value, 10) || 2));
+      markDirty();
+    };
+  });
   box.querySelectorAll('.g-name').forEach(function (inp) {
-    inp.oninput = function () { CONFIG.groups[+inp.dataset.i].name = inp.value; markDirty(); };
+    inp.oninput = function () { EP.groups[+inp.dataset.i].name = inp.value; markDirty(); };
     // 失焦后刷新标签页里的分组下拉文案（改名不影响当前焦点）
     inp.onchange = function () { renderTabs(); };
   });
   box.querySelectorAll('[data-gdel]').forEach(function (b) {
     b.onclick = function () {
       var idx = +b.dataset.gdel;
-      var g = CONFIG.groups[idx];
+      var g = EP.groups[idx];
       if (!g) return;
       if (!confirm('解散分组「' + g.name + '」？组内标签会回到首页正常排列。')) return;
-      CONFIG.tabs.forEach(function (t) { if (t.group === g.id) t.group = ''; });
-      CONFIG.groups.splice(idx, 1);
+      EP.tabs.forEach(function (t) { if (t.group === g.id) t.group = ''; });
+      EP.groups.splice(idx, 1);
       rebuildOrder();
       renderAll();
       setStatus('分组已解散，点「保存」生效', true);
@@ -404,7 +428,7 @@ function renderGroupList() {
 function renderTabs() {
   var box = document.getElementById('tabs');
   box.innerHTML = '';
-  CONFIG.tabs.forEach(function (t, i) {
+  EP.tabs.forEach(function (t, i) {
     var item = document.createElement('div');
     item.className = 'tedit';
     item.innerHTML =
@@ -424,11 +448,11 @@ function renderTabs() {
         '<button class="btn danger sm" type="button" data-del="' + i + '">删</button>' +
       '</div>';
     box.appendChild(item);
-    item.querySelector('.t-name').oninput = function (e) { CONFIG.tabs[i].name = e.target.value; document.getElementById('prev-' + i).innerHTML = iconPreview(CONFIG.tabs[i].icon, CONFIG.tabs[i].name); };
-    item.querySelector('.t-url').oninput = function (e) { CONFIG.tabs[i].url = e.target.value; };
+    item.querySelector('.t-name').oninput = function (e) { EP.tabs[i].name = e.target.value; document.getElementById('prev-' + i).innerHTML = iconPreview(EP.tabs[i].icon, EP.tabs[i].name); };
+    item.querySelector('.t-url').oninput = function (e) { EP.tabs[i].url = e.target.value; };
     var gsel = item.querySelector('.t-group');
     if (gsel) gsel.onchange = function () {
-      CONFIG.tabs[i].group = gsel.value;
+      EP.tabs[i].group = gsel.value;
       // 入组后该标签不再占顶层位置，出组后要补回，否则顺序校验会失败
       rebuildOrder();
       renderTabs(); renderGroupList();
@@ -436,22 +460,22 @@ function renderTabs() {
       setStatus(gsel.value ? '已加入分组，点「保存」生效' : '已移出分组，点「保存」生效', true);
     };
     var iconInput = item.querySelector('.t-icon');
-    iconInput.oninput = function (e) { CONFIG.tabs[i].icon = e.target.value; document.getElementById('prev-' + i).innerHTML = iconPreview(CONFIG.tabs[i].icon, CONFIG.tabs[i].name); };
+    iconInput.oninput = function (e) { EP.tabs[i].icon = e.target.value; document.getElementById('prev-' + i).innerHTML = iconPreview(EP.tabs[i].icon, EP.tabs[i].name); };
     document.getElementById('prev-' + i).onclick = function () { openIconPick(i); };
     item.querySelector('[data-pick]').onclick = function () { openIconPick(i); };
     document.getElementById('up-' + i).onclick = function () { document.getElementById('upf-' + i).click(); };
     document.getElementById('upf-' + i).onchange = function () {
       if (this.files && this.files[0]) {
         uploadFile(this.files[0]).then(function (url) {
-          CONFIG.tabs[i].icon = url; iconInput.value = url;
-          document.getElementById('prev-' + i).innerHTML = iconPreview(url, CONFIG.tabs[i].name);
+          EP.tabs[i].icon = url; iconInput.value = url;
+          document.getElementById('prev-' + i).innerHTML = iconPreview(url, EP.tabs[i].name);
         }).catch(function (e) { alert('上传失败：' + e.message); });
       }
     };
   });
-  box.querySelectorAll('[data-up]').forEach(function (b) { b.onclick = function () { move(CONFIG.tabs, +b.dataset.up, -1); renderTabs(); }; });
-  box.querySelectorAll('[data-down]').forEach(function (b) { b.onclick = function () { move(CONFIG.tabs, +b.dataset.down, 1); renderTabs(); }; });
-  box.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { CONFIG.tabs.splice(+b.dataset.del, 1); renderTabs(); }; });
+  box.querySelectorAll('[data-up]').forEach(function (b) { b.onclick = function () { move(EP.tabs, +b.dataset.up, -1); renderTabs(); }; });
+  box.querySelectorAll('[data-down]').forEach(function (b) { b.onclick = function () { move(EP.tabs, +b.dataset.down, 1); renderTabs(); }; });
+  box.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { EP.tabs.splice(+b.dataset.del, 1); renderTabs(); }; });
 }
 
 // ---------- 渲染：小组件实例（可重复添加 / 调整大小 / 图片组件） ----------
@@ -523,7 +547,7 @@ function ensureWStyle(w) {
   return w.style;
 }
 function bindWidgetStyle(scope, i) {
-  var w = CONFIG.widgets[i]; if (!w) return;
+  var w = EP.widgets[i]; if (!w) return;
   var st = ensureWStyle(w);
   function q(cls) { return scope.querySelector('.' + cls + '[data-i="' + i + '"]'); }
   var f = q('ws-font'); if (f) f.onchange = function () { st.fontFamily = f.value; };
@@ -554,7 +578,7 @@ function bindWidgetStyle(scope, i) {
 }
 function nextWidgetId() {
   var seq = 1;
-  var ids = (CONFIG.widgets || []).map(function (w) { return w.id; });
+  var ids = (EP.widgets || []).map(function (w) { return w.id; });
   while (ids.indexOf('w' + seq) > -1) seq++;
   return 'w' + seq;
 }
@@ -562,7 +586,7 @@ function renderWidgetList() {
   var box = document.getElementById('widgetList');
   if (!box) return;
   box.innerHTML = '';
-  (CONFIG.widgets || []).forEach(function (w, i) {
+  (EP.widgets || []).forEach(function (w, i) {
     if (!Array.isArray(w.images)) w.images = [];
     var item = document.createElement('div');
     item.className = 'wedit';
@@ -616,45 +640,45 @@ function renderWidgetList() {
   });
 
   box.querySelectorAll('.w-type').forEach(function (sel) {
-    sel.onchange = function () { CONFIG.widgets[+sel.dataset.i].type = sel.value; renderWidgetList(); };
+    sel.onchange = function () { EP.widgets[+sel.dataset.i].type = sel.value; renderWidgetList(); };
   });
   box.querySelectorAll('.w-span').forEach(function (sel) {
-    sel.onchange = function () { CONFIG.widgets[+sel.dataset.i].span = parseInt(sel.value, 10) || 4; };
+    sel.onchange = function () { EP.widgets[+sel.dataset.i].span = parseInt(sel.value, 10) || 4; };
   });
   box.querySelectorAll('.w-rowspan').forEach(function (sel) {
-    sel.onchange = function () { CONFIG.widgets[+sel.dataset.i].rowSpan = parseInt(sel.value, 10) || 2; };
+    sel.onchange = function () { EP.widgets[+sel.dataset.i].rowSpan = parseInt(sel.value, 10) || 2; };
   });
   box.querySelectorAll('.w-image').forEach(function (inp) {
-    inp.oninput = function () { CONFIG.widgets[+inp.dataset.i].image = inp.value.trim(); };
+    inp.oninput = function () { EP.widgets[+inp.dataset.i].image = inp.value.trim(); };
   });
   box.querySelectorAll('.w-link').forEach(function (inp) {
-    inp.oninput = function () { CONFIG.widgets[+inp.dataset.i].link = inp.value.trim(); };
+    inp.oninput = function () { EP.widgets[+inp.dataset.i].link = inp.value.trim(); };
   });
   box.querySelectorAll('.wimg-url').forEach(function (inp) {
-    inp.oninput = function () { CONFIG.widgets[+inp.dataset.i].images[+inp.dataset.j].url = inp.value.trim(); };
+    inp.oninput = function () { EP.widgets[+inp.dataset.i].images[+inp.dataset.j].url = inp.value.trim(); };
   });
   box.querySelectorAll('.wimg-link').forEach(function (inp) {
-    inp.oninput = function () { CONFIG.widgets[+inp.dataset.i].images[+inp.dataset.j].link = inp.value.trim(); };
+    inp.oninput = function () { EP.widgets[+inp.dataset.i].images[+inp.dataset.j].link = inp.value.trim(); };
   });
   box.querySelectorAll('.w-scroll').forEach(function (inp) {
-    inp.onchange = function () { CONFIG.widgets[+inp.dataset.i].scroll = inp.checked; };
+    inp.onchange = function () { EP.widgets[+inp.dataset.i].scroll = inp.checked; };
   });
   box.querySelectorAll('.w-interval').forEach(function (inp) {
-    inp.oninput = function () { CONFIG.widgets[+inp.dataset.i].scrollInterval = Math.max(1, Math.min(60, parseInt(inp.value, 10) || 4)); };
+    inp.oninput = function () { EP.widgets[+inp.dataset.i].scrollInterval = Math.max(1, Math.min(60, parseInt(inp.value, 10) || 4)); };
   });
   box.querySelectorAll('[data-wdel]').forEach(function (b) {
-    b.onclick = function () { CONFIG.widgets.splice(+b.dataset.wdel, 1); renderWidgetList(); };
+    b.onclick = function () { EP.widgets.splice(+b.dataset.wdel, 1); renderWidgetList(); };
   });
   box.querySelectorAll('[data-wimgadd]').forEach(function (b) {
     b.onclick = function () {
-      CONFIG.widgets[+b.dataset.wimgadd].images.push({ url: '', link: '' });
+      EP.widgets[+b.dataset.wimgadd].images.push({ url: '', link: '' });
       renderWidgetList();
     };
   });
   box.querySelectorAll('[data-wimgdel]').forEach(function (b) {
     b.onclick = function () {
       var p = b.dataset.wimgdel.split('-');
-      CONFIG.widgets[+p[0]].images.splice(+p[1], 1);
+      EP.widgets[+p[0]].images.splice(+p[1], 1);
       renderWidgetList();
     };
   });
@@ -666,7 +690,7 @@ function renderWidgetList() {
       if (f.files && f.files[0]) {
         b.textContent = '上传中';
         uploadFile(f.files[0]).then(function (url) {
-          CONFIG.widgets[i].image = url; renderWidgetList();
+          EP.widgets[i].image = url; renderWidgetList();
         }).catch(function (e) { alert('上传失败：' + e.message); b.textContent = '上传'; });
       }
     };
@@ -680,7 +704,7 @@ function renderWidgetList() {
       if (f.files && f.files[0]) {
         b.textContent = '上传中';
         uploadFile(f.files[0]).then(function (url) {
-          CONFIG.widgets[i].images[j].url = url; renderWidgetList();
+          EP.widgets[i].images[j].url = url; renderWidgetList();
         }).catch(function (e) { alert('上传失败：' + e.message); b.textContent = '上传'; });
       }
     };
@@ -872,10 +896,10 @@ function buildIconPick() {
     cell.className = 'cell';
     cell.innerHTML = '<img src="' + p.url + '" alt="" onerror="this.style.visibility=\'hidden\'"><div class="n">' + escapeHtml(p.name) + '</div>';
     cell.onclick = function () {
-      if (_pickTabIndex >= 0 && CONFIG.tabs[_pickTabIndex]) {
-        CONFIG.tabs[_pickTabIndex].icon = p.url;
+      if (_pickTabIndex >= 0 && EP.tabs[_pickTabIndex]) {
+        EP.tabs[_pickTabIndex].icon = p.url;
         var prev = document.getElementById('prev-' + _pickTabIndex);
-        if (prev) prev.innerHTML = iconPreview(p.url, CONFIG.tabs[_pickTabIndex].name);
+        if (prev) prev.innerHTML = iconPreview(p.url, EP.tabs[_pickTabIndex].name);
         var inp = document.querySelector('.t-icon[data-i="' + _pickTabIndex + '"]');
         if (inp) inp.value = p.url;
       }
@@ -975,7 +999,7 @@ function renderSite() {
   var cc = document.getElementById('siteCustomCss');
   if (cc) cc.value = CONFIG.site.customCss || '';
   var ac = document.getElementById('layoutAutoCompact');
-  if (ac) ac.checked = !(CONFIG.layout && CONFIG.layout.autoCompact === false);
+  if (ac) ac.checked = !(EP.layout && EP.layout.autoCompact === false);
   updateTimePreview();
   renderGroupList();
 }
@@ -1040,9 +1064,9 @@ function readSite() {
   // v0.5：整体自定义 CSS 与拖动补位开关
   var ccEl = document.getElementById('siteCustomCss');
   CONFIG.site.customCss = ccEl ? ccEl.value.slice(0, 20000) : '';
-  CONFIG.layout = CONFIG.layout || {};
+  EP.layout = EP.layout || {};
   var acEl = document.getElementById('layoutAutoCompact');
-  CONFIG.layout.autoCompact = acEl ? !!acEl.checked : true;
+  EP.layout.autoCompact = acEl ? !!acEl.checked : true;
 }
 
 // ---------- v0.4：导出 / 导入 / 设为全局默认 ----------
@@ -1057,11 +1081,12 @@ function stamp() {
   var d = new Date(), p = function (n) { return n < 10 ? '0' + n : '' + n; };
   return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes());
 }
-// 导出：全局设置（除账号/私钥）与标签设置
+// 导出：全局设置（除账号/私钥）与分页面（标签/组件/分组/顺序）
 function exportGlobal() {
   readSite();
+  rebuildOrder();
   var out = {};
-  ['site', 'search', 'weather', 'style', 'layout', 'widgets', 'groups'].forEach(function (k) {
+  ['site', 'search', 'weather', 'style', 'pages'].forEach(function (k) {
     if (CONFIG[k] !== undefined) out[k] = JSON.parse(JSON.stringify(CONFIG[k]));
   });
   if (out.weather) { delete out.weather.qweatherPrivateKey; delete out.weather.qweatherKey; }
@@ -1069,7 +1094,8 @@ function exportGlobal() {
   setStatus('全局设置已导出', true);
 }
 function exportTabs() {
-  downloadJSON('onlytab-tabs-' + stamp() + '.json', { tabs: JSON.parse(JSON.stringify(CONFIG.tabs)) });
+  var dump = { page: { id: EP.id, name: EP.name }, tabs: JSON.parse(JSON.stringify(EP.tabs)) };
+  downloadJSON('onlytab-tabs-' + stamp() + '.json', dump);
   setStatus('标签设置已导出', true);
 }
 function readImportFile(cb) {
@@ -1091,9 +1117,24 @@ function importGlobal() {
   readImportFile(function (data) {
     if (!data || typeof data !== 'object') { alert('配置格式不正确'); return; }
     if (!confirm('导入将用文件中的全局设置覆盖当前设置（账号与天气私钥不受影响），确定？')) return;
-    ['site', 'search', 'weather', 'style', 'layout', 'widgets', 'groups'].forEach(function (k) {
+    ['site', 'search', 'weather', 'style'].forEach(function (k) {
       if (data[k] !== undefined) CONFIG[k] = JSON.parse(JSON.stringify(data[k]));
     });
+    if (Array.isArray(data.pages) && data.pages.length) {
+      // v0.6：新版备份带分页面
+      CONFIG.pages = JSON.parse(JSON.stringify(data.pages));
+    } else if (data.tabs || data.widgets || data.groups || data.layout) {
+      // v0.5 及更早的扁平备份：整包塞进第一个分页面
+      var first = (CONFIG.pages && CONFIG.pages[0]) || { id: 'p1', name: '首页' };
+      first.tabs = data.tabs || [];
+      first.widgets = data.widgets || [];
+      first.groups = data.groups || [];
+      first.layout = data.layout || { order: [] };
+      CONFIG.pages = [first];
+    }
+    var have = CONFIG.pages.filter(function (p) { return p.id === (EP && EP.id); })[0];
+    EP = have || CONFIG.pages[0];
+    normalizeEP();
     // 账号/私钥保持当前值
     renderAll();
     api('/api/config', 'POST', CONFIG).then(function (r) {
@@ -1106,15 +1147,15 @@ function importTabs() {
     var tabs = data && (Array.isArray(data) ? data : data.tabs);
     if (!Array.isArray(tabs)) { alert('文件中没有 tabs 标签数组'); return; }
     if (!confirm('导入将用文件中的标签（' + tabs.length + ' 个）覆盖当前标签，确定？')) return;
-    CONFIG.tabs = tabs;
+    EP.tabs = tabs;
     // 修补 id 与 layout.order
-    CONFIG.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
-    var valid = (CONFIG.widgets || []).map(function (w) { return 'w:' + w.id; })
-      .concat(CONFIG.tabs.map(function (t) { return 't:' + t.id; }));
-    var order = ((CONFIG.layout && CONFIG.layout.order) || []).filter(function (x) { return valid.indexOf(x) > -1; });
+    EP.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
+    var valid = (EP.widgets || []).map(function (w) { return 'w:' + w.id; })
+      .concat(EP.tabs.map(function (t) { return 't:' + t.id; }));
+    var order = ((EP.layout && EP.layout.order) || []).filter(function (x) { return valid.indexOf(x) > -1; });
     order = order.filter(function (x, i) { return order.indexOf(x) === i; });
     valid.forEach(function (x) { if (order.indexOf(x) < 0) order.push(x); });
-    CONFIG.layout = CONFIG.layout || {}; CONFIG.layout.order = order;
+    EP.layout = EP.layout || {}; EP.layout.order = order;
     renderAll();
     api('/api/config', 'POST', CONFIG).then(function (r) {
       if (r.ok) setStatus('标签已导入并保存 ✓', true); else setStatus('导入后保存失败', false);
@@ -1123,11 +1164,12 @@ function importTabs() {
 }
 function setAsDefault() {
   readSite();
-  if (!confirm('把当前的样式、标签、顺序保存为「全局默认」？之后「恢复默认」与新设备将以此为准。')) return;
+  rebuildOrder();
+  if (!confirm('把当前的样式、所有分页面（标签/组件/分组）保存为「全局默认」？之后「恢复默认」与新设备将以此为准。')) return;
   api('/api/default', 'POST', CONFIG).then(function (r) {
     if (r.ok) {
       // 同步本地 DEFAULTS，供「恢复默认」使用
-      ['site', 'style', 'layout', 'widgets', 'tabs', 'search'].forEach(function (k) {
+      ['site', 'style', 'pages', 'search'].forEach(function (k) {
         if (CONFIG[k] !== undefined) DEFAULTS[k] = JSON.parse(JSON.stringify(CONFIG[k]));
       });
       setStatus('已保存为全局默认 ✓', true);
@@ -1154,8 +1196,13 @@ document.getElementById('saveBtn').onclick = function () {
   });
 };
 document.getElementById('resetBtn').onclick = function () {
-  if (!confirm('将恢复为默认配置并保存，确定？')) return;
+  if (!confirm('将恢复为默认配置（含所有分页面）并保存，确定？')) return;
   CONFIG = JSON.parse(JSON.stringify(DEFAULTS));
+  if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
+    CONFIG.pages = [{ id: 'p1', name: '首页', tabs: [], widgets: [], groups: [], layout: { order: [] } }];
+  }
+  EP = CONFIG.pages[0];
+  normalizeEP();
   rebuildOrder();
   renderAll();
   api('/api/config', 'POST', CONFIG).then(function (r) {
@@ -1166,33 +1213,35 @@ document.getElementById('resetBtn').onclick = function () {
 
 // v0.5：顶层混排项（分组占一位；分组内标签不进顶层）
 function topLevelIds() {
-  return (CONFIG.groups || []).map(function (g) { return 'g:' + g.id; })
-    .concat((CONFIG.widgets || []).map(function (w) { return 'w:' + w.id; }))
-    .concat((CONFIG.tabs || []).filter(function (t) { return !t.group; }).map(function (t) { return 't:' + t.id; }));
+  return (EP.groups || []).map(function (g) { return 'g:' + g.id; })
+    .concat((EP.widgets || []).map(function (w) { return 'w:' + w.id; }))
+    .concat((EP.tabs || []).filter(function (t) { return !t.group; }).map(function (t) { return 't:' + t.id; }));
 }
 function currentOrder() {
   var valid = topLevelIds();
-  var order = ((CONFIG.layout && CONFIG.layout.order) || []).filter(function (x) { return valid.indexOf(x) > -1; });
+  var order = ((EP.layout && EP.layout.order) || []).filter(function (x) { return valid.indexOf(x) > -1; });
   order = order.filter(function (x, i) { return order.indexOf(x) === i; });
   valid.forEach(function (x) { if (order.indexOf(x) < 0) order.push(x); });
   return order;
 }
 async function saveOrder(order) {
-  return (await api('/api/order', 'POST', { order: order })).json();
+  return (await api('/api/order', 'POST', { order: order, pageId: (EP && EP.id) || '' })).json();
 }
+function orderLSKey() { return 'onlytab_order:' + ((EP && EP.id) || 'p1'); }
 document.getElementById('resetLayoutBtn').onclick = async function () {
   var st = document.getElementById('layoutStatus');
   try {
     var j = await saveOrder(currentOrder());
     if (j.ok) {
-      CONFIG.layout.order = currentOrder();
+      EP.layout.order = currentOrder();
+      localStorage.removeItem(orderLSKey());
       localStorage.removeItem('onlytab_order');
       st.style.color = '#16a34a'; st.textContent = '已恢复默认顺序 ✓';
     } else st.textContent = '失败';
   } catch (e) { st.style.color = '#dc2626'; st.textContent = '失败：' + e.message; }
 };
 document.getElementById('syncOrderBtn').onclick = async function () {
-  var raw = localStorage.getItem('onlytab_order');
+  var raw = localStorage.getItem(orderLSKey()) || localStorage.getItem('onlytab_order');
   if (!raw) { setStatus('本机没有待同步的排序', false); return; }
   try {
     var order = JSON.parse(raw);
@@ -1201,7 +1250,11 @@ document.getElementById('syncOrderBtn').onclick = async function () {
       setStatus('本机排序与当前标签不匹配，已忽略', false); return;
     }
     var j = await saveOrder(order);
-    if (j.ok) { localStorage.removeItem('onlytab_order'); CONFIG.layout.order = order; setStatus('排序已同步 ✓', true); }
+    if (j.ok) {
+      localStorage.removeItem(orderLSKey());
+      localStorage.removeItem('onlytab_order');
+      EP.layout.order = order; setStatus('排序已同步 ✓', true);
+    }
     else setStatus('同步失败', false);
   } catch (e) { setStatus('同步失败：' + e.message, false); }
 };
@@ -1210,7 +1263,7 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-addwidget]'), func
   b.onclick = function () {
     var type = b.dataset.addwidget;
     var label = WIDGET_LABELS[type] || '组件';
-    CONFIG.widgets.push({ id: nextWidgetId(), type: type, span: 4, rowSpan: 2,
+    EP.widgets.push({ id: nextWidgetId(), type: type, span: 4, rowSpan: 2,
       image: '', link: '', images: [], scroll: false, scrollInterval: 4 });
     renderWidgetList();
     setStatus('已添加一个' + label + '组件，点「保存」生效', true);
@@ -1218,15 +1271,16 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-addwidget]'), func
 });
 
 document.getElementById('addTab').onclick = function () {
-  var seq = 1, ids = CONFIG.tabs.map(function (t) { return t.id; });
+  var seq = 1, ids = EP.tabs.map(function (t) { return t.id; });
   while (ids.indexOf('t' + seq) > -1) seq++;
-  CONFIG.tabs.push({ id: 't' + seq, name: '新标签', url: 'https://', icon: '' });
+  EP.tabs.push({ id: 't' + seq, name: '新标签', url: 'https://', icon: '' });
   renderTabs();
 };
 document.getElementById('addEngine').onclick = function () {
   CONFIG.search.engines.push({ key: 'e' + Date.now(), name: '新引擎', url: 'https://www.google.com/search?q={q}' });
   renderEngines(); fillDefaultEngine();
 };
+document.getElementById('addPageBtn').onclick = addPage;
 
 // ---------- 初始化绑定 ----------
 bindUpload('siteBgUp', 'siteBgFile', function (url) {
@@ -1273,7 +1327,144 @@ function renderAll() {
   renderWidgetList();
   renderTabs();
   renderGroupList();
+  renderPageList();
 }
+// v0.6：控制台编辑的是「某一个分页面」，EP 指向它
+var EP = null;
+var EP_KEY = 'onlytab_edit_page';
+// 内置默认页（把上面的扁平默认包装成单页）
+DEFAULTS.pages = [{
+  id: 'p1', name: '首页',
+  tabs: DEFAULTS.tabs, widgets: DEFAULTS.widgets,
+  groups: DEFAULTS.groups, layout: DEFAULTS.layout
+}];
+
+function pickEditPage() {
+  var ps = CONFIG.pages || [];
+  var want = '';
+  try { want = sessionStorage.getItem(EP_KEY) || ''; } catch (e) {}
+  var p = ps.filter(function (x) { return x.id === want; })[0];
+  return p || ps[0];
+}
+function normalizeEP() {
+  if (!EP) return;
+  if (!Array.isArray(EP.tabs)) EP.tabs = [];
+  if (!Array.isArray(EP.widgets)) EP.widgets = [];
+  if (!Array.isArray(EP.groups)) EP.groups = [];
+  if (!EP.layout) EP.layout = { order: [] };
+  EP.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
+  EP.widgets.forEach(function (w) { if (!Array.isArray(w.images)) w.images = []; ensureWStyle(w); });
+}
+
+// ---------- v0.6：分页面管理 ----------
+function nextPageId() {
+  var ids = (CONFIG.pages || []).map(function (p) { return p.id; });
+  var n = 1;
+  while (ids.indexOf('p' + n) > -1) n++;
+  return 'p' + n;
+}
+function selectEditPage(pid) {
+  var ps = CONFIG.pages || [];
+  var p = ps.filter(function (x) { return x.id === pid; })[0];
+  if (!p) return;
+  readSite(); // 先把当前页面上正在编辑的输入落回 EP
+  EP = p;
+  normalizeEP();
+  try { sessionStorage.setItem(EP_KEY, p.id); } catch (e) {}
+  renderAll();
+  setStatus('正在编辑「' + (p.name || p.id) + '」', true);
+}
+function renderPageList() {
+  var box = document.getElementById('pageList');
+  if (!box) return;
+  var ps = CONFIG.pages || [];
+  box.innerHTML = ps.map(function (p, i) {
+    var on = EP && EP.id === p.id;
+    var nT = (p.tabs || []).length, nW = (p.widgets || []).length, nG = (p.groups || []).length;
+    return '<div class="pedit' + (on ? ' on' : '') + '">' +
+      '<div class="phd">' +
+        '<input type="text" class="p-name" data-i="' + i + '" value="' + escapeAttr(p.name || p.id) + '" ' +
+          'style="padding:5px 8px;font-size:13px;font-weight:600;" maxlength="24" />' +
+        (on ? '<span class="pbadge">正在编辑</span>' : '') +
+      '</div>' +
+      '<div class="pmeta"><span>' + escapeHtml(p.id) + '</span><span>' + nT + ' 个标签</span><span>' +
+        nW + ' 个组件</span><span>' + nG + ' 个分组</span></div>' +
+      '<div class="pbtns">' +
+        (on ? '' : '<button class="btn ghost sm" type="button" data-psel="' + i + '">编辑这一页</button>') +
+        '<button class="btn ghost sm" type="button" data-pup="' + i + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+        '<button class="btn ghost sm" type="button" data-pdown="' + i + '"' + (i === ps.length - 1 ? ' disabled' : '') + '>↓</button>' +
+        '<button class="btn danger sm" type="button" data-pdel="' + i + '"' + (ps.length < 2 ? ' disabled' : '') + '>删除</button>' +
+      '</div></div>';
+  }).join('');
+  box.querySelectorAll('.p-name').forEach(function (inp) {
+    inp.oninput = function () { CONFIG.pages[+inp.dataset.i].name = inp.value; markDirty(); };
+    inp.onchange = function () {
+      var p = CONFIG.pages[+inp.dataset.i];
+      if (!p.name || !p.name.trim()) p.name = p.id;
+      inp.value = p.name;
+    };
+  });
+  box.querySelectorAll('[data-psel]').forEach(function (b) {
+    b.onclick = function () { selectEditPage(CONFIG.pages[+b.dataset.psel].id); };
+  });
+  box.querySelectorAll('[data-pup]').forEach(function (b) {
+    b.onclick = function () {
+      var i = +b.dataset.pup;
+      if (i <= 0) return;
+      var t = CONFIG.pages[i - 1]; CONFIG.pages[i - 1] = CONFIG.pages[i]; CONFIG.pages[i] = t;
+      readSite(); renderAll(); markDirty();
+    };
+  });
+  box.querySelectorAll('[data-pdown]').forEach(function (b) {
+    b.onclick = function () {
+      var i = +b.dataset.pdown;
+      if (i >= CONFIG.pages.length - 1) return;
+      var t = CONFIG.pages[i + 1]; CONFIG.pages[i + 1] = CONFIG.pages[i]; CONFIG.pages[i] = t;
+      readSite(); renderAll(); markDirty();
+    };
+  });
+  box.querySelectorAll('[data-pdel]').forEach(function (b) {
+    b.onclick = function () {
+      var i = +b.dataset.pdel;
+      var p = CONFIG.pages[i];
+      if (!p || CONFIG.pages.length < 2) return;
+      if (!confirm('删除分页面「' + (p.name || p.id) + '」？这一页的 ' +
+        (p.tabs || []).length + ' 个标签、' + (p.widgets || []).length + ' 个组件和 ' +
+        (p.groups || []).length + ' 个分组都会一起删除，且不可撤销。')) return;
+      CONFIG.pages.splice(i, 1);
+      var still = CONFIG.pages.filter(function (x) { return x.id === (EP && EP.id); })[0];
+      EP = still || CONFIG.pages[0];
+      normalizeEP();
+      try { sessionStorage.setItem(EP_KEY, EP.id); } catch (e) {}
+      renderAll();
+      markDirty();
+      setStatus('分页面已删除，点「保存」生效', true);
+    };
+  });
+  var addBtn = document.getElementById('addPageBtn');
+  if (addBtn) addBtn.disabled = ps.length >= 12;
+}
+
+function addPage() {
+  var ps = CONFIG.pages || (CONFIG.pages = []);
+  if (ps.length >= 12) { alert('最多 12 个分页面'); return; }
+  readSite();
+  var id = nextPageId();
+  var p = {
+    id: id, name: '新分页',
+    tabs: [], widgets: [], groups: [],
+    layout: { order: [], publicReorder: false, autoCompact: true }
+  };
+  ps.push(p);
+  EP = p;
+  normalizeEP();
+  try { sessionStorage.setItem(EP_KEY, id); } catch (e) {}
+  renderAll();
+  markDirty();
+  switchPage('pages');
+  setStatus('已新增「' + p.name + '」，到「标签」页加图标，点「保存」生效', true);
+}
+
 async function load() {
   try {
     var aj = await (await api('/api/account', 'GET')).json();
@@ -1283,18 +1474,17 @@ async function load() {
     try {
       var def = await (await api('/api/default', 'GET')).json();
       if (def && typeof def === 'object') {
-        ['site', 'style', 'layout', 'widgets', 'tabs', 'search'].forEach(function (k) {
+        ['site', 'style', 'search', 'pages'].forEach(function (k) {
           if (def[k] !== undefined) DEFAULTS[k] = JSON.parse(JSON.stringify(def[k]));
         });
       }
     } catch (e) {}
     CONFIG = await (await api('/api/config')).json();
-    if (!CONFIG.layout) CONFIG.layout = { order: [] };
-    if (!Array.isArray(CONFIG.widgets) || !CONFIG.widgets.length) {
-      CONFIG.widgets = JSON.parse(JSON.stringify(DEFAULTS.widgets));
+    if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
+      CONFIG.pages = JSON.parse(JSON.stringify(DEFAULTS.pages));
     }
-    CONFIG.widgets.forEach(function (w) { if (!Array.isArray(w.images)) w.images = []; ensureWStyle(w); });
-    if (!Array.isArray(CONFIG.groups)) CONFIG.groups = [];
+    EP = pickEditPage();
+    normalizeEP();
     if (!CONFIG.site) CONFIG.site = {};
     if (CONFIG.site.customCss == null) CONFIG.site.customCss = '';
     var who = document.getElementById('whoami');

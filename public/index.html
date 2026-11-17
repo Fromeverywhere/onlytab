@@ -14,33 +14,69 @@
   <div class="bg-fx" id="bgFx" aria-hidden="true"></div>
   <div class="rain-fx" id="rainFx" aria-hidden="true"></div>
 
-  <!-- v0.5：左上角浮出按钮（只在鼠标移到左上角时滑出） -->
+  <!-- v0.6：左上角竖排纯圆形按钮（仅图标，鼠标移到左上角才滑出） -->
   <div class="corner-actions" id="cornerActions">
-    <a class="ca-btn" id="consoleBtn" href="/admin" target="_blank" rel="noopener" title="打开控制台（新标签页）">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg><span>控制台</span>
+    <a class="ca-btn" id="consoleBtn" href="/admin" target="_blank" rel="noopener" title="控制台" aria-label="控制台">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="3.2"/>
+        <path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.8 1.8M16.8 16.8l1.8 1.8M18.6 5.4l-1.8 1.8M7.2 16.8l-1.8 1.8"/>
+      </svg>
     </a>
-    <button class="ca-btn hidden" id="editBtn" type="button" title="进入编辑模式">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4z"/></svg><span>编辑</span>
+    <button class="ca-btn hidden" id="editBtn" type="button" title="编辑模式" aria-label="编辑模式">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4.5 19.5h4l10-10-4-4-10 10v4z"/>
+        <path d="M14.5 5.5l4 4"/>
+      </svg>
     </button>
   </div>
+
+  <!-- v0.6：左侧分页面切换栏（竖排圆点 + 页面首字，编辑模式可加页） -->
+  <nav class="page-rail" id="pageRail" aria-label="分页面"></nav>
 
   <!-- 顶部：时钟 + 搜索 -->
   <div class="top">
     <div class="clock" id="clock">--:--:--</div>
     <div class="date" id="date">加载中…</div>
     <form class="search glass" id="searchForm">
-      <div class="engines" id="engineBar" role="radiogroup" aria-label="搜索引擎"></div>
-      <span class="divider"></span>
+      <!-- v0.6：搜索引擎下拉框（图标 + 名称） -->
+      <div class="engine-dd" id="engineDD">
+        <button class="ed-btn" id="engineBtn" type="button" aria-haspopup="listbox" aria-expanded="false" title="选择搜索引擎">
+          <span class="ed-ico" id="engineIco"></span>
+          <svg class="ed-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>
+        </button>
+        <div class="ed-menu" id="engineMenu" role="listbox" aria-label="搜索引擎"></div>
+      </div>
       <input id="searchInput" type="text" placeholder="输入关键词搜索…" autocomplete="off" />
-      <button type="submit" title="搜索">🔍</button>
+      <button class="search-go" type="submit" title="搜索" aria-label="搜索">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 20.5 20.5"/></svg>
+      </button>
     </form>
   </div>
 
-  <!-- 混排面板：小组件 / 分组 / 标签，登录后进入编辑模式可直接拖动排序 -->
-  <div class="board" id="board"></div>
+  <!-- 混排面板：小组件 / 分组 / 标签；超出屏幕高度时可竖向滚动 -->
+  <div class="board-wrap" id="boardWrap">
+    <div class="board" id="board"></div>
+  </div>
 
   <!-- 底部 -->
   <div class="footer" id="footer"></div>
+
+  <!-- v0.6：分组全屏展示层 -->
+  <div class="group-overlay" id="groupOverlay" aria-hidden="true">
+    <div class="go-panel glass" role="dialog" aria-modal="true" aria-labelledby="goName">
+      <div class="go-head">
+        <span class="go-name" id="goName"></span>
+        <div class="go-tools">
+          <button class="go-open-all" id="goOpenAll" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5"/></svg>
+            一键打开全部
+          </button>
+          <button class="go-close" id="goClose" type="button" aria-label="关闭">✕</button>
+        </div>
+      </div>
+      <div class="go-grid" id="goGrid"></div>
+    </div>
+  </div>
 
   <!-- 提示 -->
   <div class="toast" id="toast"></div>
