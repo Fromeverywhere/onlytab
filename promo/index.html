@@ -32,7 +32,7 @@
     overflow-x: hidden;
   }
   a { color: inherit; text-decoration: none; }
-  img { display: block; max-width: 100%; }
+  img { display: block; max-width: 100%; height: auto; }
   .wrap { width: min(1180px, 92vw); margin: 0 auto; }
 
   /* 背景光晕 */
@@ -184,19 +184,6 @@
   .link-card small { color: var(--muted); font-size: 12.8px; }
   .link-card .arrow { margin-left: auto; color: var(--muted); font-size: 18px; }
 
-  /* ---------- 品牌素材（广告图） ---------- */
-  .assets-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 30px; }
-  @media (max-width: 760px) { .assets-grid { grid-template-columns: 1fr; } }
-  .asset { display: block; border-radius: 14px; overflow: hidden;
-    border: 1px solid var(--line); background: var(--card); transition: transform .18s, border-color .18s; }
-  .asset:hover { transform: translateY(-2px); border-color: rgba(150,200,255,.36); }
-  .asset .thumb { position: relative; height: 250px; background: rgba(0,0,0,.28); }
-  .asset .thumb img { position: absolute; inset: 16px; width: calc(100% - 32px); height: calc(100% - 32px); object-fit: contain;
-    border-radius: 7px; box-shadow: 0 14px 30px -18px rgba(0,0,0,.9); }
-  .asset .meta { display: flex; align-items: center; gap: 10px; padding: 12px 16px 14px; font-size: 13px; color: var(--muted); }
-  .asset .meta b { font-size: 14px; color: var(--ink); }
-  .asset .meta .dim { margin-left: auto; font-variant-numeric: tabular-nums; }
-
   footer { position: relative; z-index: 1; border-top: 1px solid var(--line); padding: 34px 0 46px; }
   footer .wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
   footer .brand { font-size: 14.5px; }
@@ -222,7 +209,6 @@
       <a href="#themes">主题</a>
       <a href="#console">控制台</a>
       <a href="#deploy">部署</a>
-      <a href="#assets">素材</a>
     </nav>
     <a class="btn gh" href="https://325hub.top" target="_blank" rel="noopener">体验</a>
     <a class="btn primary" href="https://325hub.top" target="_blank" rel="noopener">立即体验 →</a>
@@ -398,34 +384,6 @@
           <div class="lc-ic logo"><img src="assets/webhook-to.svg" alt="Webhook-To" /></div>
           <div><b>Webhook-To · 任意 Webhook 进，任意地方出</b><small>32 条入站预设 / 24 条出站预设，企微、飞书、公众号一网打尽</small></div>
           <span class="arrow">→</span>
-        </a>
-      </div>
-    </div>
-  </section>
-
-  <section id="assets">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="kicker">Brand</div>
-        <h2>四比例品牌图，拿去就能用</h2>
-        <p>统一用新 logo 与紫蓝青渐变，画面里不写网址，方便放到任何位置。四种比例一次给全，点开即原图。</p>
-      </div>
-      <div class="assets-grid">
-        <a class="asset" href="ads/onlytab-16x9.webp" target="_blank" rel="noopener">
-          <div class="thumb"><img src="ads/onlytab-16x9.webp" alt="OnlyTab 16:9 品牌图" width="1600" height="900" /></div>
-          <div class="meta"><b>16:9</b><span>横版 · 官网首图 / 视频封面</span><span class="dim">3200 × 1800</span></div>
-        </a>
-        <a class="asset" href="ads/onlytab-4x3.webp" target="_blank" rel="noopener">
-          <div class="thumb"><img src="ads/onlytab-4x3.webp" alt="OnlyTab 4:3 品牌图" width="1400" height="1050" /></div>
-          <div class="meta"><b>4:3</b><span>图文 · 文章配图 / 列表页</span><span class="dim">2800 × 2100</span></div>
-        </a>
-        <a class="asset" href="ads/onlytab-1x1.webp" target="_blank" rel="noopener">
-          <div class="thumb"><img src="ads/onlytab-1x1.webp" alt="OnlyTab 1:1 品牌图" width="1200" height="1200" /></div>
-          <div class="meta"><b>1:1</b><span>方图 · 头像位 / 社群封面</span><span class="dim">2400 × 2400</span></div>
-        </a>
-        <a class="asset" href="ads/onlytab-6x1.webp" target="_blank" rel="noopener">
-          <div class="thumb"><img src="ads/onlytab-6x1.webp" alt="OnlyTab 6:1 品牌图" width="2400" height="400" /></div>
-          <div class="meta"><b>6:1</b><span>横幅 · 页头 / 签名档</span><span class="dim">4800 × 800</span></div>
         </a>
       </div>
     </div>
