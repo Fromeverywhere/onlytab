@@ -178,8 +178,8 @@
     border: 1px solid var(--line); background: var(--card); transition: transform .18s, border-color .18s; }
   .link-card:hover { transform: translateY(-2px); border-color: rgba(150,200,255,.36); }
   .link-card .lc-ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 15px; }
-  .link-card .lc-ic.a { background: linear-gradient(135deg, #6366f1, #a855f7); color: #fff; }
-  .link-card .lc-ic.b { background: linear-gradient(135deg, #0ea5e9, #22d3ee); color: #04121f; }
+  .link-card .lc-ic.logo { background: rgba(255,255,255,.06); border: 1px solid rgba(150,200,255,.22); overflow: hidden; }
+  .link-card .lc-ic.logo img { width: 100%; height: 100%; object-fit: contain; padding: 7px; }
   .link-card b { display: block; font-size: 15px; }
   .link-card small { color: var(--muted); font-size: 12.8px; }
   .link-card .arrow { margin-left: auto; color: var(--muted); font-size: 18px; }
@@ -202,7 +202,7 @@
     <a class="brand" href="/">
       <img src="assets/favicon.svg" alt="" />
       OnlyTab
-      <span class="v">v0.11</span>
+      <span class="v">v1.0</span>
     </a>
     <nav>
       <a href="#features">功能</a>
@@ -232,7 +232,7 @@
       <div class="frame">
         <div class="bar">
           <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-          <div class="addr">325hub.top — 夜间</div>
+          <div class="addr">OnlyTab — 夜间样式预设</div>
         </div>
         <img src="assets/shot-night.webp" alt="OnlyTab 首页（夜间）" width="1440" height="900" />
       </div>
@@ -308,11 +308,11 @@
       <div class="themes">
         <div class="theme">
           <img src="assets/shot-day.webp" alt="OnlyTab 日间主题" width="1440" height="900" />
-          <div class="cap">☀ 日间 <span>浅色壁纸 · 深色文字 · 浅色面板</span></div>
+          <div class="cap">☀ OnlyTab — 日间样式预设 <span>浅色壁纸 · 深色文字 · 浅色面板</span></div>
         </div>
         <div class="theme">
           <img src="assets/shot-night.webp" alt="OnlyTab 夜间主题" width="1440" height="900" />
-          <div class="cap">☾ 夜间 <span>暗色背景 · 白色文字 · 毛玻璃面板</span></div>
+          <div class="cap">☾ OnlyTab — 夜间样式预设 <span>暗色背景 · 白色文字 · 毛玻璃面板</span></div>
         </div>
       </div>
       <div class="modes">
@@ -376,12 +376,12 @@
       </div>
       <div class="links">
         <a class="link-card" href="https://iconsplus.325hub.top" target="_blank" rel="noopener">
-          <div class="lc-ic a">i+</div>
+          <div class="lc-ic logo"><img src="assets/iconsplus.svg" alt="icons+" /></div>
           <div><b>icons+ · 自托管图标图库</b><small>1488 张精选图标，白名单外链调用 —— 本站图标就来自这里</small></div>
           <span class="arrow">→</span>
         </a>
         <a class="link-card" href="https://webhook-to.325hub.top" target="_blank" rel="noopener">
-          <div class="lc-ic b">W</div>
+          <div class="lc-ic logo"><img src="assets/webhook-to.svg" alt="Webhook-To" /></div>
           <div><b>Webhook-To · 任意 Webhook 进，任意地方出</b><small>32 条入站预设 / 24 条出站预设，企微、飞书、公众号一网打尽</small></div>
           <span class="arrow">→</span>
         </a>
@@ -392,7 +392,7 @@
   <footer>
     <div class="wrap">
       <span class="brand"><img src="assets/favicon.svg" alt="" />OnlyTab</span>
-      <span>© 2026 Fromeverywhere · 用 Docker 单容器承载</span>
+      <span>OnlyTab © 2026 Fromeverywhere · 用 Docker 单容器承载</span>
       <nav>
         <a href="https://325hub.top" target="_blank" rel="noopener">演示站</a>
         <a href="https://github.com/fromeverywhere/onlytab" target="_blank" rel="noopener">GitHub</a>

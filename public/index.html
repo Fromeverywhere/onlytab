@@ -26,18 +26,17 @@
 
   <!-- v0.6：左上角竖排纯圆形按钮（仅图标，鼠标移到左上角才滑出）
        v0.8：去掉控制台按钮，只保留「头像 / 登录」+ 编辑；已登录点头像直接进控制台 -->
-  <!-- v0.11：左上角常驻「日间 / 夜间」样式按钮（点一下切换，图标随当前主题变化） -->
-  <button class="ca-btn theme-btn" id="themeBtn" type="button" title="切换日间 / 夜间" aria-label="切换日间 / 夜间">
-    <svg class="t-sun" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="4.2"/>
-      <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/>
-    </svg>
-    <svg class="t-moon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M20.4 14.6A8.6 8.6 0 1 1 9.4 3.6a6.9 6.9 0 0 0 11 11z"/>
-    </svg>
-  </button>
-
+  <!-- v1.0：左上角按钮组（日间 / 夜间 · 头像 / 登录 · 编辑），鼠标靠近左边缘一起滑出 -->
   <div class="corner-actions" id="cornerActions">
+    <button class="ca-btn theme-btn" id="themeBtn" type="button" title="切换日间 / 夜间" aria-label="切换日间 / 夜间">
+      <svg class="t-sun" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.2"/>
+        <path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/>
+      </svg>
+      <svg class="t-moon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M20.4 14.6A8.6 8.6 0 1 1 9.4 3.6a6.9 6.9 0 0 0 11 11z"/>
+      </svg>
+    </button>
     <a class="ca-btn ca-avatar hidden" id="avatarBtn" href="/admin" title="控制台" aria-label="控制台">
       <img class="ca-avatar-img hidden" id="avatarImg" alt="" />
       <span class="ca-avatar-ch" id="avatarCh"></span>
@@ -141,6 +140,7 @@
 
   <script src="pageicons.js"></script>
   <script src="lunar.js"></script>
+  <script src="tour.js"></script>
   <script src="home.js"></script>
 </body>
 </html>

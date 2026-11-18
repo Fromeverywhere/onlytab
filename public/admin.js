@@ -143,9 +143,10 @@ function fillFontSelects() {
 
 // 与服务端默认一致的兜底默认（用于「恢复默认」）
 var DEFAULTS = {
-  site: { title: 'OnlyTab', copyright: 'Fromeverywhere © 2026 OnlyTab', icp: '', police: '', policeIcon: true, background: '',
+  site: { title: 'OnlyTab', copyright: 'OnlyTab © 2026 Fromeverywhere', icp: '', police: '', policeIcon: true, background: '',
     bgMode: 'default', bgValue: '', bgColor1: '#1e3c72', bgColor2: '#6dd5ed', bgImage: '', bgBlur: 14,
-    bgFxMode: 'none', bgFxIntensity: 8, customCss: '' },
+    bgFxMode: 'none', bgFxIntensity: 8, customCss: '', guestEdit: false },
+  guide: { home: 'first', admin: 'first' },
   search: {
     defaultEngine: 'baidu',
     engines: [
@@ -1300,6 +1301,13 @@ function renderSite() {
   document.getElementById('sitePolice').value = CONFIG.site.police || '';
   var polChk = document.getElementById('sitePoliceIcon');
   if (polChk) polChk.checked = CONFIG.site.policeIcon !== false;
+  // v1.0：访客行为 + 新手指引
+  var ge = document.getElementById('siteGuestEdit');
+  if (ge) ge.checked = CONFIG.site.guestEdit === true;
+  var gh = document.getElementById('guideHome');
+  if (gh) gh.value = (CONFIG.guide && CONFIG.guide.home) || 'first';
+  var ga = document.getElementById('guideAdmin');
+  if (ga) ga.value = (CONFIG.guide && CONFIG.guide.admin) || 'first';
   var bg = CONFIG.site;
   setBgMode(bg.bgMode || 'default');
   document.getElementById('bgColor1').value = toColorInput(bg.bgColor1);
@@ -1381,6 +1389,14 @@ function readSite() {
   CONFIG.site.police = document.getElementById('sitePolice').value.trim();
   var polChk = document.getElementById('sitePoliceIcon');
   CONFIG.site.policeIcon = polChk ? polChk.checked : true;
+  // v1.0：访客行为 + 新手指引
+  var ge = document.getElementById('siteGuestEdit');
+  CONFIG.site.guestEdit = ge ? ge.checked : false;
+  CONFIG.guide = CONFIG.guide || {};
+  var gh = document.getElementById('guideHome');
+  if (gh) CONFIG.guide.home = gh.value;
+  var ga = document.getElementById('guideAdmin');
+  if (ga) CONFIG.guide.admin = ga.value;
 
   var bgMode = getBgMode();
   var c1 = normHex(document.getElementById('bgColor1Hex').value) || normHex(document.getElementById('bgColor1').value) || '#1e3c72';
@@ -2516,6 +2532,7 @@ async function load() {
     renderAll();
     syncScopeUI();
     if (MY_ROLE === 'admin') loadUsers();
+    initAdminTour();
   } catch (e) {
     if (e.message !== 'unauthorized') alert('加载失败：' + e.message);
   }
@@ -2552,5 +2569,57 @@ function applyRoleUI() {
   var active = document.querySelector('.nav button.active');
   if (active && active.classList.contains('hidden')) switchPage('pages');
 }
+
+// ---------- v1.0：控制台指引 ----------
+function adminTourSteps() {
+  return [
+    { sel: '.brand', pad: 6, radius: 12,
+      title: '这里是 OnlyTab 控制台',
+      desc: '左边是功能分组，中间是编辑区。改完点<b>保存</b>，首页立刻生效。' },
+    { sel: '#nav [data-page="site"]', pad: 6,
+      title: '站点与样式',
+      desc: '站点标题、版权备案、<b>日间 / 夜间主题</b>、字体字号、访客权限与两个指引的开关，都在这一页。' },
+    { sel: '#nav [data-page="pages"]', pad: 6,
+      title: '分页面',
+      desc: '一屏放不下就分页。这里可以在「我的分页面」和<b>访客公开页</b>之间切换 —— 未登录访客看到的是后者。' },
+    { sel: '#nav [data-page="widgets"]', pad: 6,
+      title: '小组件',
+      desc: '日历 / 天气 / 图片轮播都能加多个实例，各自设大小与样式；天气在这里指定城市与数据源。' },
+    { sel: '#nav [data-page="tabs"]', pad: 6,
+      title: '标签清单',
+      desc: '批量维护图标，支持 <b>Excel 导入 / 导出</b>，换机迁移一张表就够。' },
+    { sel: '.savebar', pad: 4, radius: 10,
+      title: '改完记得保存',
+      desc: '保存后首页立刻生效；想反悔可以到「备份与恢复」导出 / 导入整份配置。' },
+    { sel: '#homeBtn', pad: 6,
+      title: '回首页看效果',
+      desc: '首页空白处右键能添加图标、图标右键有打开 / 复制链接 / 编辑，登录后还能进编辑模式拖动排序。' }
+  ];
+}
+
+function initAdminTour() {
+  if (!window.OnlyTabTour) return;
+  var g = (CONFIG && CONFIG.guide) || {};
+  var force = /[?&]tour=1/.test(location.search);
+  if (!force) {
+    if ((g.admin || 'first') !== 'first') return;
+    try { if (localStorage.getItem('onlytab_tour_admin') === '1') return; } catch (e) {}
+  }
+  setTimeout(function () {
+    window.OnlyTabTour.start(adminTourSteps(), {
+      kicker: '控制台指引', doneText: '开始配置', key: 'onlytab_tour_admin'
+    });
+  }, 800);
+}
+
+(function bindTourPreview() {
+  var b = document.getElementById('tourPreviewAdmin');
+  if (b) b.onclick = function () {
+    if (!window.OnlyTabTour) return;
+    window.OnlyTabTour.start(adminTourSteps(), {
+      kicker: '控制台指引', doneText: '开始配置', key: 'onlytab_tour_admin'
+    });
+  };
+})();
 
 if (TOKEN) load(); else showLogin(true);

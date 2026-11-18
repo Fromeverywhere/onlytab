@@ -29,7 +29,10 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const DEFAULT_CONFIG = {
   site: {
     title: 'OnlyTab',
-    copyright: 'Fromeverywhere © 2026 OnlyTab', // v0.4：默认带 Fromeverywhere 前缀
+    // v1.0：版权信息改为「产品名 © 年份 版权所有者」的通行写法
+    copyright: 'OnlyTab © 2026 Fromeverywhere',
+    // v1.0：是否允许未登录访客调整访客公开页（排序 / 组件大小）。改动只写浏览器 localStorage，清缓存即失效
+    guestEdit: false,
     icp: '',
     police: '',
     policeIcon: true,  // v0.4：填写网安备案号时是否在前面显示小图标
@@ -147,16 +150,16 @@ const DEFAULT_CONFIG = {
         { id: 'calendar', type: 'calendar', span: 4, rowSpan: 4, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
         { id: 'image', type: 'image', span: 8, rowSpan: 4,
           image: '', link: '',
-          // 三个自有项目的广告位，各自跳转
+          // v1.0：三张广告图 —— OnlyTab → icons+ → Webhook-To
           images: [
-            { url: '/ads/webhook-to.webp', link: 'https://webhook-to.325hub.top' },
+            { url: '/ads/onlytab.webp', link: 'https://onlytab.325hub.top' },
             { url: '/ads/iconsplus.webp', link: 'https://iconsplus.325hub.top' },
-            { url: '/ads/onlytab.webp', link: 'https://onlytab.325hub.top' }
+            { url: '/ads/webhook-to.webp', link: 'https://webhook-to.325hub.top' }
           ],
           scroll: true, scrollInterval: 5, style: {} },
         { id: 'weather', type: 'weather', span: 4, rowSpan: 4, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} }
       ],
-      // v0.12：16 个国内站点（不含境外站点），配 icons+ 的本地高清图标
+      // v1.0：16 个标签 = 13 个常用国内站点 + 3 个自有项目（图标取自各自项目的正式 logo）
       tabs: [
         { id: 't1', name: '百度', url: 'https://www.baidu.com', icon: '/icons/baidu.png' },
         { id: 't2', name: '哔哩哔哩', url: 'https://www.bilibili.com', icon: '/icons/bilibili.png' },
@@ -169,11 +172,11 @@ const DEFAULT_CONFIG = {
         { id: 't9', name: '魔搭社区', url: 'https://modelscope.cn', icon: '/icons/modelscope.png' },
         { id: 't10', name: '阿里云', url: 'https://www.aliyun.com', icon: '/icons/aliyun.png' },
         { id: 't11', name: '腾讯云', url: 'https://cloud.tencent.com', icon: '/icons/tencentcloud.png' },
-        { id: 't12', name: '华为云', url: 'https://www.huaweicloud.com', icon: '/icons/huawei.png' },
-        { id: 't13', name: '飞牛 NAS', url: 'https://www.fnnas.com', icon: '/icons/fnos.png' },
-        { id: 't14', name: '绿联 NAS', url: 'https://www.ugnas.com', icon: '/icons/ugos.png' },
-        { id: 't15', name: '115 网盘', url: 'https://115.com', icon: '/icons/115.png' },
-        { id: 't16', name: '1Panel', url: 'https://1panel.cn', icon: '/icons/1panel.png' }
+        { id: 't12', name: '飞牛 NAS', url: 'https://www.fnnas.com', icon: '/icons/fnos.png' },
+        { id: 't13', name: '1Panel', url: 'https://1panel.cn', icon: '/icons/1panel.png' },
+        { id: 't14', name: 'OnlyTab', url: 'https://onlytab.325hub.top', icon: '/icons/onlytab.svg' },
+        { id: 't15', name: 'icons+', url: 'https://iconsplus.325hub.top', icon: '/icons/iconsplus.svg' },
+        { id: 't16', name: 'Webhook-To', url: 'https://webhook-to.325hub.top', icon: '/icons/webhook-to.svg' }
       ]
     }
   ],
@@ -189,7 +192,10 @@ const DEFAULT_CONFIG = {
   // v0.8：注册申请（需管理员审批）。只保存 salt/hash，通过后才转成正式用户。
   registrations: [],
   // v0.9：可编辑的预设图标库（控制台「标签 → 预设图标」里可增删改）。空数组 = 用前端内置的一套
-  presets: []
+  presets: [],
+  // v1.0：新手指引。home = 首页「开站指引」（off 关闭 / first 只看一次 / always 每次都看）
+  //                admin = 控制台指引（off / first）
+  guide: { home: 'first', admin: 'first' }
 };
 // v0.10：内置预设图标（用于「导出预设」在用户尚未自定义时给出一份完整清单）
 const DEFAULT_PRESETS = ('百度=/icons/baidu.png|Google=/icons/google.png|GitHub=/icons/github.png|哔哩哔哩=/icons/bilibili.png|YouTube=/icons/youtube.png' +
@@ -606,6 +612,13 @@ function migrateConfig(cfg) {
     if (cfg.site && cfg.site.copyright === '© 2026 OnlyTab') cfg.site.copyright = 'Fromeverywhere © 2026 OnlyTab';
     cfg._v04 = true;
   }
+  // v1.0：版权信息改为通行的「产品名 © 年份 版权所有者」，旧默认值一并升级
+  if (!cfg._v10) {
+    if (cfg.site && cfg.site.copyright === 'Fromeverywhere © 2026 OnlyTab') {
+      cfg.site.copyright = 'OnlyTab © 2026 Fromeverywhere';
+    }
+    cfg._v10 = true;
+  }
   // 归一化 v0.4 新增字段（deepMerge 已补默认，这里做范围钳制）
   if (cfg.style) {
     // v0.10：分散程度上限从 6 放宽到 12（与前端滑块一致）
@@ -618,7 +631,13 @@ function migrateConfig(cfg) {
     cfg.site.bgFxIntensity = fx;
     if (cfg.site.policeIcon === undefined) cfg.site.policeIcon = true;
     cfg.site.customCss = String(cfg.site.customCss || '').slice(0, 20000); // v0.5
+    // v1.0：是否允许未登录访客调整访客公开页（只写浏览器 localStorage）
+    cfg.site.guestEdit = cfg.site.guestEdit === true;
   }
+  // v1.0：新手指引开关 —— home: off(关闭) | first(仅首次) | always(每次都显示)；admin: off | first
+  if (!cfg.guide || typeof cfg.guide !== 'object') cfg.guide = { home: 'first', admin: 'first' };
+  if (['off', 'first', 'always'].indexOf(cfg.guide.home) < 0) cfg.guide.home = 'first';
+  if (['off', 'first'].indexOf(cfg.guide.admin) < 0) cfg.guide.admin = 'first';
   // v0.5：搜索引擎图标（老配置没有 icon 字段时按 key 补齐，保证首页用图标而非文字）
   const ENGINE_ICONS = {
     baidu: '/icons/baidu.png', bing: '/icons/engine-bing.svg',

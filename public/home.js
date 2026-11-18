@@ -21,6 +21,8 @@ var MOBILE_MAX_TABS = 0;
 var CONFIG = null;
 var CAN_EDIT = false;   // v0.3：是否已登录（管理员）
 var EDIT_MODE = false;  // v0.5：是否处于编辑模式（登录后由左上角「编辑」按钮切换）
+// v1.0：未登录访客也可拖排 / 缩放组件（改动只落 localStorage，清缓存即还原）
+var GUEST_EDIT = false;
 // v0.6：分页面。CONFIG.pages 里每一项都是一套独立的 标签/小组件/分组/顺序
 var PAGE = null;
 // v0.8：访客公开页与登录用户的分页面各记各的，避免 id 相同互相串页
@@ -356,14 +358,40 @@ function effectClass(w) {
 }
 
 // ---------- 天气（v0.3：本地缓存秒开 + 服务端持久化缓存） ----------
+// v1.0：按天气状况给面板换背景（晴 / 多云 / 阴 / 雨 / 雷 / 雪 / 雾）
+function skyOf(text, code) {
+  var t = String(text || '');
+  var c = parseInt(code, 10);
+  // 文案优先（不同天气源给的 code 与文案常不一致，文案更贴近用户看到的那句）
+  if (/雷/.test(t)) return 'thunder';
+  if (/雪|冰雹/.test(t)) return 'snow';
+  if (/雨/.test(t)) return 'rain';
+  if (/雾|霾|沙|尘/.test(t)) return 'fog';
+  if (/阴/.test(t)) return 'overcast';
+  if (/多云|晴间/.test(t)) return 'partly';
+  if (/晴/.test(t)) return 'clear';
+  if (!isNaN(c)) {
+    if (c >= 95) return 'thunder';
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
+    if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return 'rain';
+    if (c === 45 || c === 48) return 'fog';
+    if (c === 3) return 'overcast';
+    if (c === 1 || c === 2) return 'partly';
+    if (c === 0) return 'clear';
+  }
+  return '';
+}
+
 function paintWeather(widgetEl, d, cityLabel) {
   if (!widgetEl || !d) return;
   var cityEl = widgetEl.querySelector('.weather-city');
   var statusEl = widgetEl.querySelector('.weather-status');
   if (!cityEl) return;
+  var panelEl = widgetEl.querySelector('.panel') || widgetEl;
   if (d.error) {
     cityEl.textContent = '天气';
     if (statusEl) statusEl.textContent = '获取失败（可在管理页指定城市 / 切换天气源）';
+    panelEl.removeAttribute('data-sky');
     return;
   }
   if (statusEl) statusEl.textContent = '';
@@ -375,6 +403,8 @@ function paintWeather(widgetEl, d, cityLabel) {
   if (tempEl) tempEl.textContent = d.temp + '°';
   if (descEl) descEl.textContent = cur[1] + ' ' + cur[0];
   if (hlEl) hlEl.textContent = '最高 ' + d.high + '° ~ 最低 ' + d.low + '°';
+  var sky = skyOf(d.text || cur[0], d.code);
+  if (sky) panelEl.setAttribute('data-sky', sky); else panelEl.removeAttribute('data-sky');
 
   var fc = widgetEl.querySelector('.forecast');
   if (fc) {
@@ -612,7 +642,7 @@ function renderCalendar() {
   });
 }
 
-// ---------- 图片轮播（v0.4） ----------
+// ---------- 图片轮播（v0.4；v1.0 改为无限左滑） ----------
 var _carousels = [];
 function initCarousels() {
   _carousels.forEach(function (t) { clearInterval(t); });
@@ -623,14 +653,49 @@ function initCarousels() {
     var count = parseInt(box.dataset.count, 10) || (track ? track.children.length : 0);
     var interval = Math.max(1, parseInt(box.dataset.interval, 10) || 4) * 1000;
     if (!track || count < 2) return;
-    var idx = 0;
-    function go(i) {
-      idx = (i + count) % count;
-      track.style.transform = 'translateX(-' + (idx * 100) + '%)';
-      dots.forEach(function (d, j) { d.classList.toggle('active', j === idx); });
+    // v1.0：末尾补一张「首图副本」，这样 3→1 是继续向左滑进首图，
+    // 而不是把 transform 从 -200% 一路倒退回 0（旧实现会快速闪回 2、1）
+    var first = track.children[0];
+    if (first && track.children.length === count) {
+      var clone = first.cloneNode(true);
+      clone.classList.add('wimg-clone');
+      clone.setAttribute('aria-hidden', 'true');
+      track.appendChild(clone);
     }
-    dots.forEach(function (d) { d.onclick = function () { go(parseInt(d.dataset.i, 10) || 0); }; });
-    var timer = setInterval(function () { go(idx + 1); }, interval);
+    var idx = 0;
+    function paint() {
+      var cur = idx % count;
+      dots.forEach(function (d, j) { d.classList.toggle('active', j === cur); });
+    }
+    function shift(to, noAnim) {
+      if (noAnim) {
+        track.style.transition = 'none';
+        track.style.transform = 'translateX(-' + (to * 100) + '%)';
+        // 强制回流，让上面的「无动画跳转」立即生效
+        void track.offsetWidth;
+        track.style.transition = '';
+      } else {
+        track.style.transition = '';
+        track.style.transform = 'translateX(-' + (to * 100) + '%)';
+      }
+      idx = to;
+      paint();
+    }
+    track.addEventListener('transitionend', function (e) {
+      if (e.target !== track) return;
+      if (idx >= count) shift(0, true);   // 滑到副本后无声切回首图
+    });
+    dots.forEach(function (d) {
+      d.onclick = function () {
+        var to = parseInt(d.dataset.i, 10) || 0;
+        if (idx >= count) shift(0, true);
+        shift(to);
+      };
+    });
+    var timer = setInterval(function () {
+      if (idx >= count) return;           // 正在切回首图，跳过这一拍
+      shift(idx + 1);
+    }, interval);
     _carousels.push(timer);
   });
 }
@@ -665,7 +730,7 @@ function tabIconStyle(t) {
 
 // v0.10：缩放把手 —— 4 个角 + 上下左右 4 条边（编辑模式才有）
 function resizeControls(w) {
-  if (!CAN_EDIT || !EDIT_MODE) return '';
+  if (!(CAN_EDIT && EDIT_MODE) && !GUEST_EDIT) return '';
   var dirs = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
   return dirs.map(function (d) {
     return '<button class="rz-h ' + d + '" type="button" data-rz="' + d + '" aria-label="调整大小"></button>';
@@ -688,7 +753,8 @@ function widgetHTML(w) {
     '" data-type="' + esc(w.type) + '" data-span="' + span + '" data-rowspan="' + rowSpan + '">' +
     '<div class="panel glass' + fx + '"' + stAttr + '>';
   if (w.type === 'weather') {
-    return open + '<div class="weather-head">' +
+    return open + '<div class="weather-sky" aria-hidden="true"></div>' +
+      '<div class="weather-head">' +
         '<span class="weather-city">天气</span>' +
         '<span class="hint weather-status"></span></div>' +
       '<div class="weather-temp">--°</div>' +
@@ -866,6 +932,24 @@ function groupHTML(g, m) {
 }
 
 // 顶层顺序：分组 / 小组件 / 未分组标签（分组内的标签不占顶层位置）
+// v1.0：访客可调整时，组件尺寸只存本机浏览器缓存
+function wSizeKey() { return 'onlytab_wsize:' + (PAGE && PAGE.id ? PAGE.id : 'p1'); }
+function loadLocalSizes() {
+  try { return JSON.parse(localStorage.getItem(wSizeKey()) || '{}') || {}; } catch (e) { return {}; }
+}
+function saveLocalSizes(map) {
+  try { localStorage.setItem(wSizeKey(), JSON.stringify(map)); } catch (e) {}
+}
+function applyLocalSizes() {
+  if (!PAGE || !Array.isArray(PAGE.widgets)) return;
+  var m = loadLocalSizes();
+  if (!m || !Object.keys(m).length) return;
+  PAGE.widgets.forEach(function (w) {
+    var s = m[w.id];
+    if (s && s.span) { w.span = s.span; w.rowSpan = s.rowSpan || w.rowSpan; }
+  });
+}
+
 function validIds() {
   var ids = [];
   (PAGE.groups || []).forEach(function (g) { ids.push('g:' + g.id); });
@@ -1009,6 +1093,164 @@ function toast(msg) {
   el._t = setTimeout(function () { el.classList.remove('show'); }, 2200);
 }
 
+// ---------- v1.0：自定义右键菜单 ----------
+var CTX_ICONS = {
+  open: '<path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 13v6a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19V8.4A1.6 1.6 0 0 1 5.6 6.8H11"/>',
+  tab: '<rect x="3.5" y="5" width="17" height="14" rx="2.6"/><path d="M3.5 9.4h17"/><path d="M8.4 5v4.4"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2.4"/><path d="M15 9V6.4A2.4 2.4 0 0 0 12.6 4H6.4A2.4 2.4 0 0 0 4 6.4v6.2A2.4 2.4 0 0 0 6.4 15H9"/>',
+  edit: '<path d="M4.5 19.5h4l10-10-4-4-10 10v4z"/><path d="M14.5 5.5l4 4"/>',
+  plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+  widget: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 14h7v6"/><path d="M14 4v6h7"/>',
+  console: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18"/><path d="M7 13.5h4.5"/>',
+  size: '<path d="M4 9.5V4h5.5"/><path d="M20 14.5V20h-5.5"/><path d="M4 4l6.5 6.5"/><path d="M20 20l-6.5-6.5"/>',
+  openall: '<path d="M8 8V6.2A2.2 2.2 0 0 1 10.2 4h7.6A2.2 2.2 0 0 1 20 6.2v7.6A2.2 2.2 0 0 1 17.8 16H16"/><rect x="4" y="8" width="12" height="12" rx="2.2"/>',
+  group: '<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="13" width="7.5" height="7.5" rx="2.2"/>'
+};
+var _ctxEl = null, _ctxItems = [];
+
+function ctxNode() {
+  if (_ctxEl && _ctxEl.parentNode) return _ctxEl;
+  _ctxEl = document.createElement('div');
+  _ctxEl.className = 'ctx-menu';
+  _ctxEl.setAttribute('role', 'menu');
+  document.body.appendChild(_ctxEl);
+  return _ctxEl;
+}
+function closeCtx() {
+  if (_ctxEl) _ctxEl.classList.remove('show');
+  _ctxItems = [];
+}
+function openCtx(x, y, items) {
+  if (!items || !items.length) return;
+  var m = ctxNode();
+  _ctxItems = items;
+  m.innerHTML = items.map(function (it, i) {
+    if (it.sep) return '<div class="ctx-sep"></div>';
+    return '<button class="ctx-item' + (it.danger ? ' danger' : '') + '" type="button" role="menuitem" data-i="' + i + '"' +
+      (it.disabled ? ' disabled' : '') + '>' +
+      (it.icon ? '<svg viewBox="0 0 24 24" aria-hidden="true">' + it.icon + '</svg>' : '') +
+      '<span>' + esc(it.label) + '</span>' +
+      (it.hint ? '<span class="k">' + esc(it.hint) + '</span>' : '') + '</button>';
+  }).join('');
+  m.style.left = '0px'; m.style.top = '0px';
+  m.classList.add('show');
+  var w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
+  Array.prototype.forEach.call(m.querySelectorAll('.ctx-item[data-i]'), function (b) {
+    b.onclick = function (ev) {
+      ev.stopPropagation();
+      var it = items[parseInt(b.getAttribute('data-i'), 10)];
+      closeCtx();
+      if (it && typeof it.act === 'function') { try { it.act(); } catch (e) {} }
+    };
+  });
+}
+function copyText(txt) {
+  var s = String(txt || '');
+  var ok = function () { toast('链接已复制'); };
+  var bad = function () { toast('复制失败，请手动选中链接'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(s).then(ok).catch(function () { legacyCopy(s) ? ok() : bad(); });
+  } else {
+    legacyCopy(s) ? ok() : bad();
+  }
+}
+function legacyCopy(s) {
+  try {
+    var ta = document.createElement('textarea');
+    ta.value = s;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch (e) { return false; }
+}
+// 后台打开：先开空页再把原窗口抢回焦点（多数浏览器不会切走当前页）
+function openBackground(url) {
+  if (!url) return;
+  try {
+    var w = window.open('about:blank', '_blank');
+    if (w && w.location) {
+      w.opener = null;
+      w.location.replace(url);
+      try { window.focus(); } catch (e) {}
+      return;
+    }
+  } catch (e) {}
+  window.open(url, '_blank', 'noopener');
+}
+function gotoConsole(page) {
+  location.href = '/admin' + (page ? ('#' + page) : '');
+}
+
+function tabMenuItems(t) {
+  var items = [
+    { label: '直接打开', icon: CTX_ICONS.open, act: function () { location.href = t.url; } },
+    { label: '在新标签页后台打开', icon: CTX_ICONS.tab, act: function () { openBackground(t.url); } },
+    { label: '复制链接', icon: CTX_ICONS.copy, act: function () { copyText(t.url); } }
+  ];
+  if (CAN_EDIT) {
+    items.push({ sep: true });
+    items.push({
+      label: '编辑图标…', icon: CTX_ICONS.edit,
+      act: function () { openIconEditor(t.id, t.group || ''); }
+    });
+  }
+  return items;
+}
+function canResizeNow() { return (CAN_EDIT && EDIT_MODE) || GUEST_EDIT; }
+function widgetMenuItems(w) {
+  var size = function () {
+    if (CAN_EDIT && !EDIT_MODE) toggleEdit();
+    if (!canResizeNow()) {
+      toast('如需调整组件大小，请在控制台「布局与排序」里修改');
+      return;
+    }
+    toast('拖动组件的四角 / 四边即可调整大小');
+  };
+  var items = [
+    { label: canResizeNow() ? '拖动四角调整大小' : '调整大小', icon: CTX_ICONS.size, act: size },
+    { label: '去控制台修改内容', icon: CTX_ICONS.console, act: function () { gotoConsole('widgets'); } }
+  ];
+  return items;
+}
+function groupMenuItems(g) {
+  var items = [
+    { label: '打开分组', icon: CTX_ICONS.group, act: function () { openGroupView(g.id); } },
+    { label: '一键打开全部', icon: CTX_ICONS.openall, act: function () { openAllInGroup(g.id); } }
+  ];
+  if (CAN_EDIT) {
+    items.push({ sep: true });
+    items.push({ label: '重命名分组', icon: CTX_ICONS.edit, act: function () { renameGroup(g.id); } });
+  }
+  return items;
+}
+function blankMenuItems() {
+  var items = [];
+  if (CAN_EDIT) {
+    items.push({ label: '添加图标', icon: CTX_ICONS.plus, act: function () { openIconEditor(null, ''); } });
+    items.push({ label: '添加小组件', icon: CTX_ICONS.widget, act: function () { gotoConsole('widgets'); } });
+    items.push({ sep: true });
+    items.push({
+      label: EDIT_MODE ? '退出编辑模式' : '进入编辑模式', icon: CTX_ICONS.edit,
+      act: function () { toggleEdit(); }
+    });
+    items.push({ label: '打开控制台', icon: CTX_ICONS.console, act: function () { location.href = '/admin'; } });
+  } else {
+    items.push({ label: '添加图标（需登录）', icon: CTX_ICONS.plus, act: function () { location.href = '/login?next=%2Fadmin'; } });
+    if (GUEST_EDIT) items.push({ label: '恢复默认布局', icon: CTX_ICONS.openall, act: function () {
+      try { localStorage.removeItem(orderKey()); localStorage.removeItem(wSizeKey()); } catch (e) {}
+      PAGE = pickPage(CONFIG); applyLocalSizes(); refreshBoard(); toast('已恢复默认布局');
+    } });
+    items.push({ sep: true });
+    items.push({ label: '登录控制台', icon: CTX_ICONS.console, act: function () { location.href = '/login?next=%2Fadmin'; } });
+  }
+  return items;
+}
+
 function adminHeaders() {
   var token = sessionStorage.getItem('onlytab_admin_token') ||
               localStorage.getItem('onlytab_admin_token') || '';
@@ -1023,6 +1265,8 @@ function setOrder(order) {
   ids.forEach(function (x) { if (clean.indexOf(x) < 0) clean.push(x); });
   localStorage.setItem(orderKey(), JSON.stringify(clean));
   applyOrderToDOM(clean);
+  // v1.0：未登录访客只改本机缓存（清浏览器缓存即还原），不发请求、不弹提示
+  if (!CAN_EDIT) return;
   fetch('/api/order', {
     method: 'POST', headers: adminHeaders(),
     body: JSON.stringify({ pageId: PAGE.id, order: clean })
@@ -1293,6 +1537,14 @@ function setWidgetSize(widgetId, span, rowSpan) {
   var el = document.querySelector('.board-item.widget[data-id="w:' + widgetId + '"]');
   if (el) { el.dataset.span = span; el.dataset.rowspan = rowSpan; el.style.gridColumn = 'span ' + span; el.style.gridRow = 'span ' + rowSpan; }
   PAGE.widgets = list;
+  // v1.0：访客调整只存本机浏览器缓存
+  if (!CAN_EDIT) {
+    var lm = loadLocalSizes();
+    lm[widgetId] = { span: span, rowSpan: rowSpan };
+    saveLocalSizes(lm);
+    toast('大小已保存在本机浏览器（清缓存后会还原）');
+    return;
+  }
   saveWidgets(list).then(function (j) {
     if (j && j.ok) { PAGE.layout.order = j.order || PAGE.layout.order; toast('大小已保存'); }
     else toast('大小未保存（请重新登录）');
@@ -1383,12 +1635,8 @@ function initBoardInteractions() {
     if (e.target.closest('.rz-h, .widget-resize, .rz-grip, .rz-grip-v')) return;
     var item = itemFrom(e.target);
     if (!item) return;
-    // v0.5：只有「已登录 + 编辑模式」才能拖动
-    if (!EDIT_MODE) {
-      if (e.target.closest('a,button')) return;
-      toast(CAN_EDIT ? '点左上角「编辑」进入编辑模式后再拖动' : '请先在控制台登录，才能调整排序');
-      return;
-    }
+    // v1.0：编辑模式可拖动；未登录时若站点放开「访客可调整」，也允许拖动（只写本机缓存，不再弹提示）
+    if (!EDIT_MODE && !GUEST_EDIT) return;
     if (e.button !== undefined && e.button !== 0) return;
     var app = e.target.closest('.g-app');
     if (app && app.dataset.gapp) {
@@ -1439,7 +1687,10 @@ function initBoardInteractions() {
       d.el.classList.remove('dragging', 'drag-ready', 'member-dragging');
       document.body.classList.remove('dragging-active');
       dropGhost(d.ghost);
-      if (d.kind === 'member') {
+      if (!CAN_EDIT) {
+        // v1.0：访客模式只支持换位置（分组 / 建组需要服务端，访客不做）
+        if (d.kind !== 'member' && d.target && d.target !== d.id) commitMove(d.id, d.target, d.after);
+      } else if (d.kind === 'member') {
         if (d.mode === 'into' && d.target) moveMemberToGroup(d.tabId, d.target.slice(2));
         else if (d.mode === 'slot' && d.target) moveMemberToTop(d.tabId, d.target, d.after);
         else if (!d.target && inBoard(d.lx, d.ly)) moveMemberToTop(d.tabId, null, true);
@@ -1481,7 +1732,7 @@ function initBoardInteractions() {
   }
   board.addEventListener('pointerdown', function (e) {
     var h = e.target.closest('.rz-h');
-    if (!h || !EDIT_MODE) return;
+    if (!h || !canResizeNow()) return;
     var item = h.closest('.board-item');
     if (!item) return;
     e.preventDefault(); e.stopPropagation();
@@ -1611,25 +1862,45 @@ function initBoardInteractions() {
     }
   }, true);
 
-  // v0.10：编辑模式下右键 → 选预设图标放到桌面（右键已有图标 = 编辑它）
+  // v1.0：自定义右键菜单（图标 / 分组 / 小组件 / 空白处各一套）
   function boardContextMenu(e) {
-    if (!EDIT_MODE) return;
-    var inBoard = e.target.closest('#board, #boardWrap');
-    if (!inBoard) return;
+    if (e.target.closest('.ctx-menu, .iemodal, .group-overlay, .tour-root')) return;
+    var area = e.target.closest('#board, #boardWrap');
+    if (!area) return;
     e.preventDefault();
+    closeCtx();
     var app = e.target.closest('.g-app');
-    if (app && app.dataset.gapp) { openIconEditor(app.dataset.gapp, app.dataset.ingroup || ''); return; }
+    if (app && app.dataset.gapp) {
+      var at = findTab(app.dataset.gapp);
+      if (at) { openCtx(e.clientX, e.clientY, tabMenuItems(at)); return; }
+    }
     var item = itemFrom(e.target);
     var id = item ? (item.dataset.id || '') : '';
-    if (id.indexOf('t:') === 0) { openIconEditor(id.slice(2), ''); return; }
-    openIconEditor(null, id.indexOf('g:') === 0 ? id.slice(2) : '');
+    if (id.indexOf('t:') === 0) {
+      var t = findTab(id.slice(2));
+      if (t) { openCtx(e.clientX, e.clientY, tabMenuItems(t)); return; }
+    }
+    if (id.indexOf('w:') === 0) {
+      var w = (PAGE.widgets || []).filter(function (x) { return 'w:' + x.id === id; })[0];
+      openCtx(e.clientX, e.clientY, widgetMenuItems(w || {}));
+      return;
+    }
+    if (id.indexOf('g:') === 0) {
+      var g = (PAGE.groups || []).filter(function (x) { return 'g:' + x.id === id; })[0];
+      if (g) { openCtx(e.clientX, e.clientY, groupMenuItems(g)); return; }
+    }
+    openCtx(e.clientX, e.clientY, blankMenuItems());
   }
-  board.addEventListener('contextmenu', boardContextMenu);
-  var bw = document.getElementById('boardWrap');
-  if (bw) bw.addEventListener('contextmenu', function (e) {
-    if (e.target.closest('#board')) return;
-    boardContextMenu(e);
+  document.addEventListener('contextmenu', boardContextMenu);
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('.ctx-menu')) closeCtx();
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeCtx();
   });
+  window.addEventListener('scroll', closeCtx, true);
+  window.addEventListener('resize', closeCtx);
+  window.addEventListener('blur', closeCtx);
 }
 // ---------- 底部 / 控制台入口 ----------
 // v0.6：改用公安部备案官方图标（beian.gov.cn/img/ghs.png，已本地化到 /icons/ghs.png）
@@ -2058,6 +2329,74 @@ function initIconEditor() {
   ieEl('ieUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveIconEditor(); } });
 }
 
+// ---------- v1.0：开站指引（首页新手引导） ----------
+function homeTourSteps(me) {
+  var steps = [
+    {
+      sel: '#themeBtn', pad: 8, radius: 999,
+      title: '日间 / 夜间，一键切换',
+      desc: '左上角这颗按钮随时切样式。想固定时段（比如 19:00 后自动进夜间）或让日间 / 夜间各用一套背景与文字颜色，去控制台「<b>站点与样式 → 主题模式</b>」。'
+    },
+    {
+      sel: '#searchForm', pad: 6,
+      title: '搜索就在手边',
+      desc: '点搜索框左边的图标可切换<b>百度 / 必应 / Google / 搜狗 / 360</b>，用哪几个、默认用哪个，都在控制台「<b>搜索引擎</b>」里增删。'
+    },
+    {
+      sel: '#board .board-item.widget', pad: 8,
+      title: '日历 / 天气 / 图片轮播',
+      desc: '小组件可以多个实例、自由摆放。<b>右键组件</b>能调整大小，内容与控制台「<b>小组件</b>」页对应（天气可指定城市、图片可多图轮播并各自配跳转）。'
+    },
+    {
+      sel: '#board .board-item.tab', pad: 8,
+      title: '图标：右键有更多操作',
+      desc: '右键图标可以<b>直接打开 / 新标签页后台打开 / 复制链接</b>；空白处右键能添加图标。登录后开启编辑模式，还能拖动排序、把两个图标叠在一起建成分组。'
+    },
+    {
+      sel: me ? '#avatarBtn' : '#loginBtn', pad: 8, radius: 999,
+      title: me ? '头像进控制台' : '登录后才能真正拥有它',
+      desc: me
+        ? '点头像进入控制台：分页面、小组件、标签、主题、备份都在里面，改完即刻生效。'
+        : '默认账号 <b>admin / OnlyTab</b>，登录后点左上角头像进控制台，把图标、背景、组件换成你自己的。'
+    }
+  ];
+  // 手机端没有常驻的角落按钮组，最后一步改成「打开控制台」
+  if (window.innerWidth <= 760) {
+    steps[steps.length - 1].sel = '#themeBtn';
+    steps[steps.length - 1].title = '从左上角开始';
+    steps[steps.length - 1].desc = me
+      ? '点左上角的样式按钮可切换昼夜；控制台入口在头像里。'
+      : '点左上角可以切换昼夜样式；登录后（admin / OnlyTab）即可进控制台改成你自己的。';
+  }
+  return steps;
+}
+
+function initHomeTour(me) {
+  if (!window.OnlyTabTour || EDIT_MODE) return;
+  var g = (CONFIG && CONFIG.guide) || {};
+  var mode = g.home || 'first';
+  var force = /[?&]tour=1/.test(location.search);
+  if (!force) {
+    if (mode === 'off') return;
+    try {
+      if (mode === 'always') {
+        if (sessionStorage.getItem('onlytab_tour_home:done') === '1') return;
+      } else if (localStorage.getItem('onlytab_tour_home') === '1') return;
+    } catch (e) {}
+  }
+  setTimeout(function () {
+    if (EDIT_MODE) return;
+    window.OnlyTabTour.start(homeTourSteps(me), {
+      kicker: '开站指引',
+      doneText: '开始使用',
+      key: mode === 'always' ? '' : 'onlytab_tour_home',
+      onDone: function () {
+        if (mode === 'always') { try { sessionStorage.setItem('onlytab_tour_home:done', '1'); } catch (e) {} }
+      }
+    });
+  }, 1000);
+}
+
 // ---------- 启动 ----------
 async function boot() {
   tickClock();
@@ -2101,6 +2440,11 @@ async function boot() {
   if (!PAGE.layout) PAGE.layout = { order: [] };
   PAGE.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
 
+  // v1.0：未登录 + 站点允许「访客可调整」→ 可拖排 / 缩放（只写本机缓存）
+  GUEST_EDIT = !CAN_EDIT && !!(CONFIG.site && CONFIG.site.guestEdit);
+  if (GUEST_EDIT) document.body.classList.add('guest-edit');
+  applyLocalSizes();
+
   if (CAN_EDIT) document.body.classList.add('can-edit');
   document.documentElement.classList.toggle('has-session', !!me);
 
@@ -2123,6 +2467,7 @@ async function boot() {
   renderCalendar();
   initCarousels();
   renderFooter(CONFIG);
+  initHomeTour(me);
 
   var t = null;
   window.addEventListener('resize', function () {

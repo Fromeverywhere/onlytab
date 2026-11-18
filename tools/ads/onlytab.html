@@ -2,140 +2,318 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
-<title>OnlyTab 广告位 16:9</title>
+<title>OnlyTab 广告位（16:9 / 4:3 / 1:1 / 6:1）</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   :root {
     --ink: #eef5ff;
-    --muted: rgba(214, 231, 255, .74);
+    --muted: rgba(214, 231, 255, .76);
     --cyan: #6ee7ff;
-    --indigo: #8b9dff;
+    --indigo: #a5b4fc;
+    --violet: #c4b5fd;
   }
-  html, body { width: 1600px; height: 900px; overflow: hidden; }
   body {
     font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
-    background: #0a1526;
-    color: var(--ink);
-    -webkit-font-smoothing: antialiased;
+    background: #05090f; color: var(--ink); -webkit-font-smoothing: antialiased;
+    padding: 20px; display: flex; flex-direction: column; gap: 20px;
   }
-  .stage { position: relative; width: 1600px; height: 900px; overflow: hidden;
+  .art { position: relative; overflow: hidden; flex: 0 0 auto;
     background:
-      radial-gradient(900px 620px at 88% 6%, rgba(110, 231, 255, .20), transparent 62%),
-      radial-gradient(880px 560px at 4% 96%, rgba(139, 157, 255, .26), transparent 64%),
-      radial-gradient(700px 700px at 62% 108%, rgba(56, 189, 248, .14), transparent 60%),
-      linear-gradient(140deg, #08111f 0%, #0d2340 46%, #123a5f 100%);
+      radial-gradient(900px 620px at 88% 4%, rgba(110, 231, 255, .18), transparent 62%),
+      radial-gradient(880px 560px at 2% 98%, rgba(139, 92, 246, .24), transparent 64%),
+      linear-gradient(140deg, #08111f 0%, #0e1f3a 48%, #103a5f 100%);
+    background-color: #0a1526;
   }
-  /* 细网格 + 暗角 */
   .grid { position: absolute; inset: 0; opacity: .5;
     background-image:
       linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px),
       linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
     background-size: 64px 64px;
-    mask-image: radial-gradient(120% 100% at 50% 0%, #000 35%, transparent 82%);
-    -webkit-mask-image: radial-gradient(120% 100% at 50% 0%, #000 35%, transparent 82%);
+    mask-image: radial-gradient(130% 100% at 50% 0%, #000 30%, transparent 84%);
+    -webkit-mask-image: radial-gradient(130% 100% at 50% 0%, #000 30%, transparent 84%);
   }
-  .vign { position: absolute; inset: 0; box-shadow: inset 0 0 220px 60px rgba(4, 10, 20, .55); }
+  .vign { position: absolute; inset: 0; box-shadow: inset 0 0 240px 70px rgba(4, 10, 20, .55); }
 
-  .inner { position: relative; height: 100%; padding: 60px 62px; display: flex; gap: 36px; }
-  .left { width: 616px; display: flex; flex-direction: column; flex: 0 0 auto; }
+  /* 新 logo：四宫格 + 紫→蓝→青 渐变 */
+  .logo { display: flex; align-items: center; gap: 15px; position: relative; }
+  .mark { display: block; flex: 0 0 auto; filter: drop-shadow(0 12px 28px rgba(99, 102, 241, .55)); }
+  .brand { font-size: 30px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+  .brand small { display: block; font-size: 12.5px; font-weight: 600; letter-spacing: .26em;
+    color: rgba(174, 205, 240, .82); margin-top: 5px; }
 
-  .logo { display: flex; align-items: center; gap: 15px; }
-  .mark { width: 58px; height: 58px; border-radius: 17px; position: relative;
-    background: linear-gradient(150deg, rgba(110,231,255,.95), rgba(99,102,241,.92));
-    box-shadow: 0 14px 34px -10px rgba(56,189,248,.75), inset 0 1px 0 rgba(255,255,255,.55);
-    display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; padding: 14px; }
-  .mark i { border-radius: 4px; background: rgba(9, 20, 36, .82); }
-  .mark i:nth-child(2) { opacity: .55; }
-  .mark i:nth-child(3) { opacity: .55; }
-  .brand { font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
-  .brand small { display: block; font-size: 13px; font-weight: 600; letter-spacing: .28em;
-    color: rgba(174, 205, 240, .8); margin-top: 3px; }
-
-  .pill { margin-top: 42px; display: inline-flex; align-items: center; gap: 9px; width: fit-content;
-    padding: 9px 18px; border-radius: 999px; font-size: 16px; font-weight: 700; color: #bfeaff;
+  .pill { display: inline-flex; align-items: center; gap: 9px; width: fit-content;
+    padding: 8px 17px; border-radius: 999px; font-size: 15.5px; font-weight: 700; color: #bfeaff;
     background: rgba(110, 231, 255, .1); border: 1px solid rgba(110, 231, 255, .28); }
   .pill b { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 0 4px rgba(110,231,255,.18); }
 
-  h1 { margin-top: 26px; font-size: 78px; line-height: 1.16; font-weight: 800; letter-spacing: -.028em; }
-  h1 em { font-style: normal; background: linear-gradient(100deg, var(--cyan), #a5b4fc 62%, #f0abfc);
+  h1 { font-weight: 800; letter-spacing: -.028em; }
+  h1 em { font-style: normal; background: linear-gradient(100deg, var(--cyan), var(--indigo) 58%, var(--violet));
     -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .sub { margin-top: 24px; font-size: 21px; line-height: 1.65; color: var(--muted); font-weight: 500; }
+  .sub { color: var(--muted); font-weight: 500; }
 
-  .stats { margin-top: auto; display: flex; }
-  .stat { padding-right: 30px; }
-  .stat + .stat { padding-left: 30px; border-left: 1.5px solid rgba(160, 205, 255, .22); }
-  .stat b { display: block; font-size: 34px; font-weight: 800; letter-spacing: -.02em; }
-  .stat b i { font-style: normal; background: linear-gradient(100deg, var(--cyan), #a5b4fc);
+  .stats { display: flex; align-items: flex-end; }
+  .stat { padding-right: 26px; }
+  .stat + .stat { padding-left: 26px; border-left: 1.5px solid rgba(160, 205, 255, .22); }
+  .stat b { display: block; font-size: 32px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+  .stat b i { font-style: normal; background: linear-gradient(100deg, var(--cyan), var(--indigo));
     -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .stat span { font-size: 14px; color: rgba(190, 214, 245, .78); font-weight: 600; white-space: nowrap; }
+  .stat span { font-size: 13.5px; color: rgba(190, 214, 245, .78); font-weight: 600; white-space: nowrap; display: block; margin-top: 7px; }
 
-  .url { margin-top: 26px; display: inline-flex; align-items: center; gap: 10px; width: fit-content;
-    padding: 11px 20px; border-radius: 13px; font-size: 19px; font-weight: 700; color: #eaf6ff;
-    background: rgba(255,255,255,.07); border: 1.5px solid rgba(160, 205, 255, .34);
-    backdrop-filter: blur(8px); }
-  .url b { width: 9px; height: 9px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 4px rgba(52,211,153,.2); }
-
-  /* 右侧：真实首页截图 + 浏览器框 */
-  .right { position: relative; flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-end; }
-  .shot-wrap { position: relative; width: 782px; transform: rotate(-1.5deg); }
+  /* 真实首页截图 + 浏览器框 */
+  .shot-wrap { position: relative; }
   .browser { border-radius: 20px; overflow: hidden; background: #0b1a2c;
     border: 1px solid rgba(255,255,255,.16);
-    box-shadow: 0 50px 90px -30px rgba(2, 8, 18, .95), 0 0 0 1px rgba(120,190,255,.1), 0 0 90px -20px rgba(56,189,248,.45); }
-  .bar { height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 16px;
+    box-shadow: 0 50px 90px -30px rgba(2, 8, 18, .95), 0 0 0 1px rgba(120,190,255,.1), 0 0 90px -22px rgba(56,189,248,.45); }
+  .bar { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 15px;
     background: linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.05));
     border-bottom: 1px solid rgba(255,255,255,.1); }
-  .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
   .dot.r { background: #ff6b6b; } .dot.y { background: #ffcf5c; } .dot.g { background: #4ade80; }
-  .addr { margin-left: 12px; flex: 1; height: 22px; border-radius: 999px; background: rgba(0,0,0,.3);
-    display: flex; align-items: center; padding: 0 12px; font-size: 12px; color: rgba(214,232,255,.7); font-weight: 600; }
+  .addr { margin-left: 10px; flex: 1; height: 21px; border-radius: 999px; background: rgba(0,0,0,.3);
+    display: flex; align-items: center; padding: 0 11px; font-size: 11.5px; color: rgba(214,232,255,.7); font-weight: 600; }
   .browser img { display: block; width: 100%; height: auto; }
 
-  .badge { position: absolute; left: -30px; bottom: -22px; padding: 13px 20px; border-radius: 16px;
-    background: rgba(11, 26, 44, .88); border: 1px solid rgba(120, 190, 255, .3);
+  .badge { position: absolute; padding: 12px 18px; border-radius: 15px;
+    background: rgba(11, 26, 44, .9); border: 1px solid rgba(120, 190, 255, .3);
     box-shadow: 0 22px 44px -16px rgba(0,0,0,.9); backdrop-filter: blur(10px);
-    display: flex; align-items: center; gap: 12px; transform: rotate(-1.6deg); }
-  .badge .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
-    background: linear-gradient(140deg, rgba(110,231,255,.9), rgba(129,140,248,.9)); font-size: 17px; }
-  .badge .tx { font-size: 15px; font-weight: 700; line-height: 1.35; }
-  .badge .tx small { display: block; font-size: 12px; font-weight: 600; color: rgba(190,214,245,.72); }
+    display: flex; align-items: center; gap: 11px; }
+  .badge .ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
+    background: linear-gradient(140deg, rgba(139,92,246,.95), rgba(34,211,238,.9)); }
+  .badge .ic svg { width: 17px; height: 17px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
+  .badge .tx { font-size: 14.5px; font-weight: 700; line-height: 1.35; }
+  .badge .tx small { display: block; font-size: 11.5px; font-weight: 600; color: rgba(190,214,245,.72); }
+
+  /* ---------- 16:9 ---------- */
+  #a169 { width: 1600px; height: 900px; }
+  #a169 .inner { position: relative; height: 100%; padding: 58px 60px; display: flex; gap: 34px; }
+  #a169 .left { width: 620px; display: flex; flex-direction: column; flex: 0 0 auto; }
+  #a169 .pill { margin-top: 40px; }
+  #a169 h1 { margin-top: 24px; font-size: 76px; line-height: 1.16; }
+  #a169 .sub { margin-top: 22px; font-size: 20.5px; line-height: 1.62; }
+  .feats { margin-top: 26px; display: grid; gap: 11px; }
+  .feats div { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; color: rgba(206,224,247,.9); }
+  .feats i { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; flex: 0 0 20px;
+    background: rgba(110,231,255,.14); border: 1px solid rgba(110,231,255,.3); }
+  .feats i svg { width: 11px; height: 11px; fill: none; stroke: #7dd3fc; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  #a169 .stats { margin-top: auto; }
+  #a169 .right { position: relative; flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-end; }
+  #a169 .shot-wrap { width: 790px; transform: rotate(-1.5deg); }
+  #a169 .badge { left: -32px; bottom: -22px; transform: rotate(-1.6deg); }
+
+  /* ---------- 4:3 ---------- */
+  #a43 { width: 1400px; height: 1050px; }
+  #a43 .inner { position: relative; height: 100%; padding: 56px 58px 0; display: flex; flex-direction: column; }
+  #a43 .head { display: flex; align-items: flex-start; gap: 34px; }
+  #a43 .head .txt { flex: 1 1 auto; }
+  #a43 h1 { margin-top: 18px; font-size: 58px; line-height: 1.16; }
+  #a43 .sub { margin-top: 14px; font-size: 17.5px; line-height: 1.6; }
+  #a43 .pill { margin-top: 22px; }
+  #a43 .stats { margin-top: 24px; }
+  #a43 .shot-wrap { margin: 30px auto 0; width: 1000px; transform: rotate(-1deg); }
+  #a43 .badge { right: -10px; bottom: 18px; transform: rotate(-1.2deg); }
+
+  /* ---------- 1:1 ---------- */
+  #a11 { width: 1200px; height: 1200px; }
+  #a11 .inner { position: relative; height: 100%; padding: 64px 66px 0; display: flex; flex-direction: column; }
+  #a11 .pill { margin-top: 26px; }
+  #a11 h1 { margin-top: 20px; font-size: 66px; line-height: 1.14; }
+  #a11 .sub { margin-top: 16px; font-size: 19px; line-height: 1.6; }
+  #a11 .row { margin-top: 24px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+  #a11 .shot-wrap { margin: 32px auto 0; width: 950px; }
+  #a11 .badge { left: -18px; bottom: 16px; }
+
+  /* ---------- 6:1 ---------- */
+  #a61 { width: 2400px; height: 400px; }
+  #a61 .inner { position: relative; height: 100%; padding: 0 64px; display: flex; align-items: center; gap: 40px; }
+  #a61 .brand { font-size: 40px; }
+  #a61 .brand small { font-size: 12px; letter-spacing: .3em; }
+  #a61 .mark { filter: drop-shadow(0 14px 30px rgba(99,102,241,.5)); }
+  #a61 .divider { width: 1.5px; align-self: stretch; margin: 76px 0; background: linear-gradient(180deg, transparent, rgba(160,205,255,.32), transparent); }
+  #a61 h1 { font-size: 58px; line-height: 1.2; letter-spacing: -.03em; }
+  #a61 h1 span { display: block; font-size: 19px; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-top: 10px; }
+  #a61 .chips { margin-left: 44px; display: flex; gap: 12px; flex: 0 0 auto; }
+  #a61 .apps { margin-left: auto; display: flex; gap: 12px; align-items: center;
+    mask-image: linear-gradient(90deg, #000 55%, transparent);
+    -webkit-mask-image: linear-gradient(90deg, #000 55%, transparent); }
+  #a61 .apps img { width: 48px; height: 48px; border-radius: 13px; display: block; }
+  #a61 .chip { padding: 12px 20px; border-radius: 13px; font-size: 16px; font-weight: 700; color: #d8ecff;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(150,200,255,.24); white-space: nowrap; }
+  #a61 .chip b { color: var(--cyan); }
 </style>
 </head>
 <body>
-  <div class="stage">
-    <div class="grid"></div>
-    <div class="inner">
-      <div class="left">
-        <div class="logo">
-          <div class="mark"><i></i><i></i><i></i><i></i></div>
-          <div class="brand">OnlyTab<small>自托管 · 极简起始页</small></div>
-        </div>
-        <div class="pill"><b></b>单容器部署 · 零依赖</div>
-        <h1>把常用网站<br />收进<em>一屏</em></h1>
-        <div class="sub">标签 / 分组 / 小组件 / 多用户 · 日间夜间自动切换<br />Docker 一条命令跑在 NAS 上</div>
-        <div class="stats">
-          <div class="stat"><b>16</b><span>入口一屏排开</span></div>
-          <div class="stat"><b>4</b><span>种主题模式</span></div>
-          <div class="stat"><b><i>0</i></b><span>运行时依赖</span></div>
-        </div>
-        <div class="url"><b></b>onlytab.325hub.top</div>
+<!-- 说明：截图处的 src="shot.png" 需自行放入一张 1440×900 的首页截图（不入库） -->
+
+<!-- ============ 16:9 ============ -->
+<div class="art" id="a169">
+  <div class="grid"></div>
+  <div class="inner">
+    <div class="left">
+      <div class="logo">
+        <svg class="mark" viewBox="0 0 64 64" width="58" height="58" aria-hidden="true">
+          <defs><linearGradient id="lg169" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#8B5CF6"/><stop offset=".55" stop-color="#3B82F6"/><stop offset="1" stop-color="#22D3EE"/>
+          </linearGradient></defs>
+          <rect width="64" height="64" rx="16" fill="url(#lg169)"/>
+          <g fill="#fff"><rect x="15" y="15" width="15" height="15" rx="4.2"/>
+            <rect x="34" y="15" width="15" height="15" rx="4.2" opacity=".62"/>
+            <rect x="15" y="34" width="15" height="15" rx="4.2" opacity=".62"/>
+            <rect x="34" y="34" width="15" height="15" rx="4.2"/></g>
+        </svg>
+        <div class="brand">OnlyTab<small>自托管 · 极简起始页</small></div>
       </div>
-      <div class="right">
-        <div class="shot-wrap">
-          <div class="browser">
-            <div class="bar">
-              <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-              <div class="addr">onlytab.325hub.top</div>
-            </div>
-            <img src="SHOT" alt="" />
-          </div>
-          <div class="badge">
-            <div class="ic">◐</div>
-            <div class="tx">日间 / 夜间自动切换<small>也可自定义时段</small></div>
-          </div>
+      <div class="pill"><b></b>单容器部署 · 零运行时依赖</div>
+      <h1>把常用网站<br />收进<em>一屏</em></h1>
+      <div class="sub">标签 / 分组 / 小组件 / 多用户 · 日间夜间自动切换<br />Docker 一条命令跑在 NAS 上</div>
+      <div class="feats">
+        <div><i><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></i>分组收纳 · 多分页面 · Excel 导入导出</div>
+        <div><i><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></i>日历 / 天气 / 图片轮播小组件，8 向缩放</div>
+        <div><i><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></i>多用户 + 独立访客公开页，注册需审批</div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>16</b><span>入口一屏排开</span></div>
+        <div class="stat"><b>4</b><span>种主题模式</span></div>
+        <div class="stat"><b><i>0</i></b><span>运行时依赖</span></div>
+      </div>
+    </div>
+    <div class="right">
+      <div class="shot-wrap">
+        <div class="browser">
+          <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+            <div class="addr">OnlyTab · 夜间样式</div></div>
+          <img src="shot.png" alt="" />
+        </div>
+        <div class="badge">
+          <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/></svg></div>
+          <div class="tx">日间 / 夜间自动切换<small>跟随系统 · 或自定义时段</small></div>
         </div>
       </div>
     </div>
-    <div class="vign"></div>
   </div>
+  <div class="vign"></div>
+</div>
+
+<!-- ============ 4:3 ============ -->
+<div class="art" id="a43">
+  <div class="grid"></div>
+  <div class="inner">
+    <div class="head">
+      <div class="txt">
+        <div class="logo">
+          <svg class="mark" viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
+            <defs><linearGradient id="lg43" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#8B5CF6"/><stop offset=".55" stop-color="#3B82F6"/><stop offset="1" stop-color="#22D3EE"/>
+            </linearGradient></defs>
+            <rect width="64" height="64" rx="16" fill="url(#lg43)"/>
+            <g fill="#fff"><rect x="15" y="15" width="15" height="15" rx="4.2"/>
+              <rect x="34" y="15" width="15" height="15" rx="4.2" opacity=".62"/>
+              <rect x="15" y="34" width="15" height="15" rx="4.2" opacity=".62"/>
+              <rect x="34" y="34" width="15" height="15" rx="4.2"/></g>
+          </svg>
+          <div class="brand">OnlyTab<small>自托管 · 极简起始页</small></div>
+        </div>
+        <h1>把常用网站收进<em>一屏</em></h1>
+        <div class="sub">16 个入口一排排开，日历 / 天气 / 图片轮播随手摆<br />日间夜间自动换装，一条 Docker 命令跑起来</div>
+        <div class="pill"><b></b>纯 Node 单进程 · 数据全在自己手里</div>
+      </div>
+      <div class="stats" style="flex-direction:column;align-items:flex-start;gap:16px;">
+        <div class="stat" style="padding:0;border:0;"><b>16</b><span>入口一屏排开</span></div>
+        <div class="stat" style="padding:0;border:0;"><b>4</b><span>种主题模式</span></div>
+        <div class="stat" style="padding:0;border:0;"><b><i>0</i></b><span>运行时依赖</span></div>
+      </div>
+    </div>
+    <div class="shot-wrap">
+      <div class="browser">
+        <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+          <div class="addr">OnlyTab · 夜间样式</div></div>
+        <img src="shot.png" alt="" />
+      </div>
+      <div class="badge">
+        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/></svg></div>
+        <div class="tx">日间 / 夜间自动切换<small>也可自定义时段</small></div>
+      </div>
+    </div>
+  </div>
+  <div class="vign"></div>
+</div>
+
+<!-- ============ 1:1 ============ -->
+<div class="art" id="a11">
+  <div class="grid"></div>
+  <div class="inner">
+    <div class="logo">
+      <svg class="mark" viewBox="0 0 64 64" width="66" height="66" aria-hidden="true">
+        <defs><linearGradient id="lg11" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#8B5CF6"/><stop offset=".55" stop-color="#3B82F6"/><stop offset="1" stop-color="#22D3EE"/>
+        </linearGradient></defs>
+        <rect width="64" height="64" rx="16" fill="url(#lg11)"/>
+        <g fill="#fff"><rect x="15" y="15" width="15" height="15" rx="4.2"/>
+          <rect x="34" y="15" width="15" height="15" rx="4.2" opacity=".62"/>
+          <rect x="15" y="34" width="15" height="15" rx="4.2" opacity=".62"/>
+          <rect x="34" y="34" width="15" height="15" rx="4.2"/></g>
+      </svg>
+      <div class="brand" style="font-size:36px;">OnlyTab<small>自托管 · 极简起始页</small></div>
+    </div>
+    <div class="pill"><b></b>单容器 · 零依赖 · 数据在自己手里</div>
+    <h1>把常用网站<br />收进<em>一屏</em></h1>
+    <div class="sub">标签 / 分组 / 小组件 / 多用户，日间夜间自动换装。<br />Docker 一条命令跑在 NAS 上。</div>
+    <div class="row">
+      <div class="stats">
+        <div class="stat"><b>16</b><span>入口一屏排开</span></div>
+        <div class="stat"><b>4</b><span>种主题模式</span></div>
+        <div class="stat"><b><i>0</i></b><span>运行时依赖</span></div>
+      </div>
+    </div>
+    <div class="shot-wrap">
+      <div class="browser">
+        <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+          <div class="addr">OnlyTab · 夜间样式</div></div>
+        <img src="shot.png" alt="" />
+      </div>
+      <div class="badge">
+        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/></svg></div>
+        <div class="tx">日间 / 夜间自动切换<small>跟随系统 · 或自定义时段</small></div>
+      </div>
+    </div>
+  </div>
+  <div class="vign"></div>
+</div>
+
+<!-- ============ 6:1 ============ -->
+<div class="art" id="a61">
+  <div class="grid"></div>
+  <div class="inner">
+    <div class="logo">
+      <svg class="mark" viewBox="0 0 64 64" width="76" height="76" aria-hidden="true">
+        <defs><linearGradient id="lg61" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#8B5CF6"/><stop offset=".55" stop-color="#3B82F6"/><stop offset="1" stop-color="#22D3EE"/>
+        </linearGradient></defs>
+        <rect width="64" height="64" rx="16" fill="url(#lg61)"/>
+        <g fill="#fff"><rect x="15" y="15" width="15" height="15" rx="4.2"/>
+          <rect x="34" y="15" width="15" height="15" rx="4.2" opacity=".62"/>
+          <rect x="15" y="34" width="15" height="15" rx="4.2" opacity=".62"/>
+          <rect x="34" y="34" width="15" height="15" rx="4.2"/></g>
+      </svg>
+      <div class="brand">OnlyTab<small>自托管 · 极简起始页</small></div>
+    </div>
+    <div class="divider"></div>
+    <h1>把常用网站收进<em>一屏</em><span>标签 / 分组 / 小组件 / 日夜间主题 · 纯 Node 单容器</span></h1>
+    <div class="chips">
+      <div class="chip"><b>16</b> 个入口一排</div>
+      <div class="chip"><b>3</b> 类小组件</div>
+      <div class="chip"><b>0</b> 依赖</div>
+    </div>
+    <div class="apps">
+      <img src="../../public/icons/baidu.png" alt="" />
+      <img src="../../public/icons/bilibili.png" alt="" />
+      <img src="../../public/icons/deepseek.png" alt="" />
+      <img src="../../public/icons/qwen.png" alt="" />
+      <img src="../../public/icons/aliyun.png" alt="" />
+      <img src="../../public/icons/onlytab.svg" alt="" />
+    </div>
+  </div>
+  <div class="vign"></div>
+</div>
+
 </body>
 </html>

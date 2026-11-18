@@ -11,6 +11,7 @@
 - **v0.10 新增**：控制台改成**宝塔 / 1Panel 那种面板式**（左侧深色导航 + 顶栏标题 + 内容区滚动 + 底部常驻保存条）；**图标底板背景可全局调色**（颜色 + 不透明度，0 = 无背景），**单个图标也能单独设**；**首页直接编辑**（编辑态单击图标开弹层改名称/网址/图标/底板/分组，右键空白处新增，控制台只保留「预设管理」+ 一键导入导出预设 Excel）；**字体**桌面 9 套 / 时钟 7 套可选；**图标分散程度放宽到 1~12**；**8 向缩放把手**（四边 + 四角）；分组浮层标题 **70px 加粗居中**、编辑态可直接点标题改名、组内图标也能编辑；页脚高度减半；新增 **5 张预设壁纸**。
 - **v0.11 新增**：**日间 / 夜间主题**——支持「固定日间 / 固定夜间 / 跟随系统 / 自定义时段」四种模式，日间与夜间可各配一套背景（沿用站点背景 / 壁纸 / 渐变色）与文字颜色、面板明暗；首页**左上角常驻样式按钮**一键切换（手动选择 12 小时内有效，之后回到模式默认）；新增 **2 张日间浅色壁纸**（晨雾 / 亚麻）；修掉**主页下滑后时间栏跳动**（头部紧凑态改为不影响布局的纯视觉变换 + 滚动滞回阈值）。
 - **v0.11 重建（默认首页重构）**：出厂默认页重做 —— 顶部时间改为 **80px / 900 最粗白色字**；第一排 **16 个国内站点**（不含境外站）一屏排开；第二排起 **日历 4×4 / 图片轮播 8×4 / 天气 4×4** 三块小组件；图片组件内置 **Webhook-To、icons+、OnlyTab** 三张项目广告图并各自跳转；内容区宽度放大到 1400px，16 列不再拥挤。同期新增 `promo/` 品牌宣传页（部署在 https://onlytab.325hub.top）。
+- **v1.0 新增**：换用**新品牌 logo**（四宫格 + 紫蓝青渐变，favicon / 登录页 / 控制台 / 宣传页 / 广告图全平台统一）；**自定义右键菜单**（图标：直接打开 / 新标签页后台打开 / 复制链接 / 编辑；组件：调整大小 / 去控制台改；空白处：添加图标 / 添加小组件 / 进出编辑模式）；**开站指引 + 控制台指引**（控制台可开关，自部署只引导一次、示范站可设为每次都看）；**未登录访客可调整**开关（改动只落浏览器缓存）；小组件升级（日历变高自动拉大行距字号、天气按天气状况换背景并带轻动效、图片轮播改为无限左滑 1→2→3→1）；版权统一为 **OnlyTab © 2026 Fromeverywhere**；重新生成 **1:1 / 4:3 / 16:9 / 6:1** 四比例广告图。
 - **数据持久化**：配置存于 `data/config.json`，上传图标/背景存于 `data/uploads/`，登录会话存于 `data/sessions.json`，用卷挂载即可永久保存。
 
 ---
@@ -200,8 +201,53 @@ environment:
 
 - **渲染**：`initTheme()` 先算出当前是日间还是夜间（`THEME_ON`），`applyBackground()` 按 `bgMode` 覆盖 `body` 背景，`applyStyle()` 把 `textColor` 写进 `--time-color` / `--tab-color`，`panel` 决定 `body.panel-light` 类——该类把 `--glass / --glass-strong / --text / --shadow` 整套换成浅色，并反转深色设计元素（分组浮层 `#goName` 与 `.go-panel`、8 向缩放把手、分页按钮、图标编辑弹层）。
 - **图标底板**：未指定 `style.iconBg` 时，浅色面板自动改用深色底板（`rgba(17,32,58, opacity×0.6)`），否则白底在白卡上看不见；用户手选了颜色则照用户。
-- **左上角按钮**：`#themeBtn` 常驻（不随角落按钮滑出），图标随当前状态切太阳 / 月亮，`title` 显示「当前：日间（跟随系统）」这类说明。点击即手动覆盖，写 `localStorage.onlytab_theme_ovr`（带时间戳，**12 小时**后失效回到模式默认），所以切页、刷新都不会丢。
+- **左上角按钮**：`#themeBtn` 与头像 / 登录 / 编辑同在左上角按钮组里，鼠标靠近左边缘一起滑出（v1.0 起不再常驻）；图标随当前状态切太阳 / 月亮，`title` 显示「当前：日间（跟随系统）」这类说明。点击即手动覆盖，写 `localStorage.onlytab_theme_ovr`（带时间戳，**12 小时**后失效回到模式默认），所以切页、刷新都不会丢。
 - **服务端净化**：`sanitizeTheme()` 把非法值全部拉回安全区——`mode` 白名单、`HH:MM` 正则、`bgMode` 白名单、`bgImage` 只允许 `http(s)://` / `/` / `data:image/`（挡 `javascript:`）、颜色走 `hex6`、`panel` 只认 `light`。
+
+## 品牌与交互（v1.0）
+
+### 新 logo
+
+四宫格（2 亮 2 暗）+ 紫 → 蓝 → 青渐变（`#8B5CF6 → #3B82F6 → #22D3EE`），与原先的紫蓝配色一脉相承。落地位置：`public/favicon.svg`（浏览器标签 / 登录页 / 控制台左上角）、`public/icons/onlytab.svg`（首页默认标签）、`promo/assets/onlytab.svg`（宣传页）、`tools/ads/onlytab.html`（四比例广告图）。
+
+### 右键菜单
+
+面板内的右键由自定义菜单接管（`openCtx()`，位置自动避开视口边缘）：
+
+| 右键位置 | 菜单项 |
+|---|---|
+| 图标 / 分组内图标 | 直接打开 · 在新标签页后台打开 · 复制链接 ·（登录后）编辑图标… |
+| 小组件 | 拖动四角调整大小 · 去控制台修改内容 |
+| 分组 | 打开分组 · 一键打开全部 ·（登录后）重命名分组 |
+| 空白处 | 添加图标 · 添加小组件 · 进入 / 退出编辑模式 · 打开控制台（未登录时提示登录；访客可调整时多一项「恢复默认布局」） |
+
+「在新标签页后台打开」实现为 `window.open('about:blank')` → `location.replace(url)` → `window.focus()`，多数浏览器会把新标签压到后台。
+
+### 新手指引
+
+`public/tour.js` 一套引擎，两处使用：首页「开站指引」（主题按钮 → 搜索 → 小组件 → 右键图标 → 登录 / 控制台）与控制台「控制台指引」（品牌区 → 站点与样式 → 分页面 → 小组件 → 标签清单 → 保存条 → 返回首页）。
+
+- 配置项 `guide = { home, admin }`：`home` 可取 `off / first / always`，`admin` 取 `off / first`。
+- `first`：本机看过一次（`localStorage.onlytab_tour_home`）就不再弹；`always`：每次新会话都弹（示范站 https://325hub.top 用这个）。
+- 控制台「站点与样式 → 访客与新手指引」可切换，也能点「预览首页指引 / 预览控制台指引」立即重看；首页加 `?tour=1` 可强制播放。
+- 指引期间左上角按钮组强制显示（`body.on-tour`），否则高亮会落在屏幕外。
+
+### 访客可调整（默认关闭）
+
+`site.guestEdit`（控制台开关）。打开后未登录访客也能**拖动排序 / 拖四角改组件大小**：
+
+- 改动只写 `localStorage`（`onlytab_order:<页id>` / `onlytab_wsize:<页id>`），**不发请求、不落服务器**，换设备或清缓存就回到站点设定；
+- 不支持建组 / 进组（那需要服务端），空白处右键菜单里给一个「恢复默认布局」。
+
+### 小组件
+
+- **日历**：容器查询 `@container wpanel (min-height: 250px / 380px)` —— 面板变高时自动把网格行高改成 `minmax(0, 1fr)`、拉大行距与字号，不再出现下半截空白。
+- **天气**：`paintWeather()` 按文案（优先）与 WMO code 判定晴 / 多云 / 阴 / 雨 / 雷 / 雪 / 雾，写到面板 `data-sky`；对应一套 CSS 渐变背景 + `::before` 动效（暖阳呼吸、云絮横移、雨丝下落、闪电、落雪、雾带），`::after` 是文字底部的渐变压暗，保证文字始终清晰；`prefers-reduced-motion` 下关闭动效。
+- **图片轮播**：尾部补一张首图副本，滑到副本后无动画复位 —— 从「1→2→3 倒退闪回 2、1」改为真正的 1→2→3→1 无限左滑。
+
+### 版权写法
+
+统一为 **`OnlyTab © 2026 Fromeverywhere`**（`产品名 © 年份 版权所有者`，与 Notion / Figma 这类产品的通行写法一致）。旧的 `Fromeverywhere © 2026 OnlyTab` 会在配置迁移时自动替换。
 
 ## 滚动时头部不再跳（v0.11）
 
@@ -220,7 +266,7 @@ v0.11 改成：
 
 `/admin` 从「单列长表单」改成面板式三区布局，结构是 `.app > .side + .main`：
 
-- **左侧 `.side`（#131c2b 深蓝，240px）**：品牌区（logo + 「控制台 v0.11」）、按 `.ngt` 分组的 9 个导航——站点与样式 / 背景与特效 / 搜索引擎 / 分页面 / 小组件 / 标签清单 / 预设管理 / 账号与用户 / 备份与恢复，每项带 16px 线条 SVG 图标；底部固定「返回首页 / 退出登录」。**≤900px 自动折成顶部横排可横向滑动的菜单**。
+- **左侧 `.side`（#131c2b 深蓝，240px）**：品牌区（logo + 「控制台 v1.0」）、按 `.ngt` 分组的 9 个导航——站点与样式 / 背景与特效 / 搜索引擎 / 分页面 / 小组件 / 标签清单 / 预设管理 / 账号与用户 / 备份与恢复，每项带 16px 线条 SVG 图标；底部固定「返回首页 / 退出登录」。**≤900px 自动折成顶部横排可横向滑动的菜单**。
 - **顶栏 `.tophead`**：左侧是大标题 `#pageTitle` + 副标题 `#pageSub`（由 `PAGE_META` 按页切换并自动滚回顶部），右侧是当前账号与角色。
 - **内容区 `.content`**：独立滚动，卡片式分块（`.card`），每块有 `h2 > .dot + 标题` 与灰色 `desc`。
 - **底部 `.savebar` 常驻**：右侧「恢复默认 / 保存」，滚动时始终可见，不用再滑到页面最底。
@@ -393,7 +439,7 @@ v0.2 修复了「时间字体太细」：`.date` 不再写死 `font-weight: 400`
 | `images` | 多图轮播：`[{ url, link }]`，每张图可配独立跳转 URL |
 | `scroll` / `scrollInterval` | 是否开启滚动轮播、切换间隔（秒，1–60） |
 
-同一类型可添加多个（如两个不同城市的天气、多张图片）。**开局默认布局（v0.11 重建）**：16 列网格 —— 第一排 16 个国内站点标签正好铺满一行，第二排起是 4 列日历（4×4）+ 8 列图片轮播（4×4，三张自有项目广告图，各带独立跳转）+ 4 列天气（4×4，默认中国天气网国内源），横向刚好 16 列对齐。控制台「小组件」增改后点保存即可，首页实时生效。
+同一类型可添加多个（如两个不同城市的天气、多张图片）。**开局默认布局（v1.0）**：16 列网格 —— 第一排 13 个常用国内站点 + OnlyTab / icons+ / Webhook-To 三个自有项目标签正好铺满一行，第二排起是 4 列日历（4×4）+ 8 列图片轮播（4×4，OnlyTab → icons+ → Webhook-To 三张广告图，各带独立跳转）+ 4 列天气（4×4，默认中国天气网国内源），横向刚好 16 列对齐。控制台「小组件」增改后点保存即可，首页实时生效。
 
 ### 小组件独立样式（v0.5）
 
@@ -503,16 +549,16 @@ v0.3 起，小组件占位列数由各自 `span` 决定（手机端自动钳制�
 
 本项目已接入 GitHub Actions：打 `v*` 标签或发布 Release 即自动构建并推送镜像，无需本地 Docker。`v0.8` 标签会产出 `0.8` 与 `latest` 两个 tag。
 
-- **GitHub Container Registry**：`ghcr.io/fromeverywhere/onlytab:0.11`（同时打 `:latest`）
-- **Docker Hub**：`fromeverywhere/onlytab:0.11`（同时打 `:latest`）
+- **GitHub Container Registry**：`ghcr.io/fromeverywhere/onlytab:1.0`（同时打 `:latest`）
+- **Docker Hub**：`fromeverywhere/onlytab:1.0`（同时打 `:latest`）
 - 旧版 `v0.1` ~ `v0.6` 镜像仍保留，可按需回退。
 
 拉取运行（**务必挂载数据卷**，否则重建容器会丢配置）：
 
 ```bash
-docker pull fromeverywhere/onlytab:0.11
+docker pull fromeverywhere/onlytab:1.0
 docker run -d --name onlytab -p 3000:3000 --restart unless-stopped \
-  -v /your/path/data:/app/data fromeverywhere/onlytab:0.11
+  -v /your/path/data:/app/data fromeverywhere/onlytab:1.0
 ```
 
 > CI 通过 GitHub Secrets（`DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`）推送 Docker Hub，凭据不入库、不明文。
@@ -523,9 +569,9 @@ docker run -d --name onlytab -p 3000:3000 --restart unless-stopped \
 
 ```bash
 cd /volume3/docker/build/onlytab
-docker build -t onlytab:0.11 -t onlytab:latest .
+docker build -t onlytab:1.0 -t onlytab:latest .
 docker run -d --name onlytab -p 19321:3000 --restart unless-stopped \
-  -v /volume3/docker/build/onlytab/data:/app/data onlytab:0.11
+  -v /volume3/docker/build/onlytab/data:/app/data onlytab:1.0
 # 浏览器访问 http://<绿联IP>:19321/
 ```
 
@@ -539,7 +585,7 @@ docker run -d --name onlytab -p 19321:3000 --restart unless-stopped \
 ```yaml
 services:
   onlytab:
-    image: fromeverywhere/onlytab:0.11
+    image: fromeverywhere/onlytab:1.0
     container_name: onlytab
     ports: ["3000:3000"]
     environment: [PORT=3000]
@@ -573,8 +619,9 @@ OnlyTab/
 ├── tools/
 │   ├── mkad.py          # v0.9 广告图生成脚本（Pillow，仅开发期用，不进镜像）
 │   ├── mkbg.py          # v0.10/0.11 壁纸生成脚本（同上）
-│   └── ads/onlytab.html # v0.11 重建：OnlyTab 广告位设计稿（1600×900，配真实首页截图渲染）
-├── promo/               # v0.11 重建：品牌宣传页（静态，部署在 https://onlytab.325hub.top）
+│   ├── tour.js …        # 见 public/tour.js
+│   └── ads/onlytab.html # v1.0：OnlyTab 广告位设计稿（16:9 / 4:3 / 1:1 / 6:1 四块画板）
+├── promo/               # 品牌宣传页（静态，部署在 https://onlytab.325hub.top）
 │   ├── index.html
 │   └── assets/          # favicon + 4 张产品截图（webp）
 ├── public/
@@ -587,7 +634,7 @@ OnlyTab/
 │   ├── ad.html          # v0.9 宣传落地页 /ad（页脚版权读站点配置）
 │   ├── ad/              # v0.9 广告素材：1x1 / 4x3 / 16x9 / 6x1 四张 PNG
 │   ├── bg/              # 7 张 1920×1080 预设壁纸（v0.10 五张深色 + v0.11 dawn / linen 两张日间浅色）
-│   ├── ads/             # v0.11 重建：图片轮播三张广告图（webp，Webhook-To / icons+ / OnlyTab）
+│   ├── ads/             # 图片轮播三张广告图（webp，OnlyTab / icons+ / Webhook-To）
 │   ├── favicon.svg      # v0.5 站点图标（v0.8 登录页 logo 也用它）
 │   ├── lunar.js         # 农历计算（纯计算）
 │   ├── style.css        # 样式（分页栏 / 网格行列跨度 / 拖动反馈 / 8 向缩放把手 / 图标弹层 / 容器查询 / 分组 / 毛玻璃 / iOS 水珠背景 / 手机端）
