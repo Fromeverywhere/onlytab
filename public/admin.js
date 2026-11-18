@@ -157,7 +157,7 @@ var DEFAULTS = {
     ]
   },
   weather: { mode: 'auto', city: '', provider: 'chinaweather', qweatherPrivateKey: '', qweatherKid: '', qweatherProjectId: '' },
-  style: { columns: 12, iconSize: 46, fontWeight: 400, showSeconds: true, timeFontWeight: 400, timeFontSize: 76,
+  style: { columns: 16, iconSize: 46, fontWeight: 400, showSeconds: true, timeFontWeight: 900, timeFontSize: 80,
     timeColor: '#ffffff', tabColor: '#ffffff', iconSpread: 3, mobileColumns: 4, mobileIconSize: 38, mobileTimeSize: 40,
     mobileTabFontSize: 12, mobileMaxTabs: 0,
     iconBg: '', iconBgOpacity: 22, fontFamily: '', timeFont: '',
@@ -1350,8 +1350,8 @@ function renderSite() {
   var iboN = document.getElementById('styleIconBgOpNum'); if (iboN) iboN.value = String(ibo);
   document.getElementById('styleWeight').value = (st.fontWeight != null) ? st.fontWeight : 400;
   document.getElementById('styleSeconds').value = (st.showSeconds !== false) ? '1' : '0';
-  document.getElementById('styleTimeSize').value = (st.timeFontSize != null) ? st.timeFontSize : 76;
-  document.getElementById('styleTimeWeight').value = (st.timeFontWeight != null) ? st.timeFontWeight : 400;
+  document.getElementById('styleTimeSize').value = (st.timeFontSize != null) ? st.timeFontSize : 80;
+  document.getElementById('styleTimeWeight').value = (st.timeFontWeight != null) ? st.timeFontWeight : 900;
   document.getElementById('styleTimeColor').value = toColorInput(st.timeColor);
   document.getElementById('styleTimeColorHex').value = st.timeColor || '#ffffff';
   document.getElementById('styleTabColor').value = toColorInput(st.tabColor);
@@ -1421,7 +1421,7 @@ function readSite() {
   var ibgEl = document.getElementById('styleIconBg');
   var iboEl = document.getElementById('styleIconBgOpNum') || document.getElementById('styleIconBgOp');
   CONFIG.style = {
-    columns: parseInt(document.getElementById('styleColumns').value, 10) || 12,
+    columns: parseInt(document.getElementById('styleColumns').value, 10) || 16,
     iconSpread: spreadEl ? Math.max(1, Math.min(12, parseInt(spreadEl.value, 10) || 3)) : 3,
     iconBg: normHex(ibgHexEl && ibgHexEl.value) || normHex(ibgEl && ibgEl.value) || '',
     iconBgOpacity: Math.max(0, Math.min(100, parseInt(iboEl && iboEl.value, 10) || 0)),
@@ -1430,8 +1430,8 @@ function readSite() {
     iconSize: parseInt(document.getElementById('styleIconSize').value, 10) || 46,
     fontWeight: parseInt(document.getElementById('styleWeight').value, 10) || 400,
     showSeconds: document.getElementById('styleSeconds').value === '1',
-    timeFontWeight: parseInt(document.getElementById('styleTimeWeight').value, 10) || 400,
-    timeFontSize: parseInt(document.getElementById('styleTimeSize').value, 10) || 76,
+    timeFontWeight: parseInt(document.getElementById('styleTimeWeight').value, 10) || 900,
+    timeFontSize: parseInt(document.getElementById('styleTimeSize').value, 10) || 80,
     timeColor: normHex(document.getElementById('styleTimeColorHex').value) || normHex(document.getElementById('styleTimeColor').value) || '#ffffff',
     tabColor: normHex(document.getElementById('styleTabColorHex').value) || normHex(document.getElementById('styleTabColor').value) || '#ffffff',
     mobileColumns: parseInt(document.getElementById('styleMobileColumns').value, 10) || 4,

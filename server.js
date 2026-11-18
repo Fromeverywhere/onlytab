@@ -70,12 +70,13 @@ const DEFAULT_CONFIG = {
     qweatherProjectId: ''  // 项目 ID（控制台-项目管理 中查看，作为 JWT 的 sub）
   },
   style: {
-    columns: 12,         // v0.4：每行标签个数（默认 12，开局铺满两行 = 24 个图标）
+    // v0.12：默认首页改为「一排放满 16 个标签」，下方对齐 4+8+4 = 16 列的三个小组件
+    columns: 16,         // 每行标签个数（默认 16，刚好铺满一屏宽）
     iconSize: 46,        // 图标大小 px
     fontWeight: 400,     // 标签字体粗细
     showSeconds: true,   // 是否显示秒
-    timeFontWeight: 400, // 时钟/日期 字体粗细（v0.2 起不再默认特细）
-    timeFontSize: 76,    // 时钟 字号(px)，日期按比例缩放
+    timeFontWeight: 900, // 时钟/日期 字体粗细（默认最粗，配白色字更有分量）
+    timeFontSize: 80,    // 时钟 字号(px)，日期按比例缩放
     timeColor: '#ffffff',// 时钟/日期 字体颜色（六位十六进制）
     tabColor: '#ffffff', // 标签下方名称 字体颜色（六位十六进制）
     // v0.10：图标分散程度 1~12，越大格子间距越大、整页占比越松（整数）
@@ -124,10 +125,11 @@ const DEFAULT_CONFIG = {
       name: '首页',
       icon: 'preset:home', // v0.7：分页面图标（preset:xxx 内置线条图标 / 图片 URL / 空=首字）
       layout: {
+        // v0.12：第一排 16 个标签（正好 16 列），第二排起是 4+8+4 三块小组件
         order: [
-          't:t1','t:t2','t:t3','t:t4','t:t5','t:t6','t:t7','t:t8','t:t9','t:t10','t:t11','t:t12',
-          't:t13','t:t14','t:t15','t:t16','t:t17','t:t18','t:t19','t:t20','t:t21','t:t22','t:t23','t:t24',
-          'w:weather','w:calendar','w:image'
+          't:t1','t:t2','t:t3','t:t4','t:t5','t:t6','t:t7','t:t8',
+          't:t9','t:t10','t:t11','t:t12','t:t13','t:t14','t:t15','t:t16',
+          'w:calendar','w:image','w:weather'
         ],
         publicReorder: false, // v0.3 起固定 false：排序必须先登录（服务端 /api/order 强制鉴权）
         // v0.5：拖动排序时是否自动补位（其他图标顺延）。false = 仅与目标交换位置
@@ -140,39 +142,38 @@ const DEFAULT_CONFIG = {
       // type: weather | calendar | image；span: 占用列数；rowSpan: 占用行数
       // image/link: 单图兼容字段；images:[{url,link}] + scroll/scrollInterval: 多图滚动模式
       // v0.5 style: 每个实例独立的字体/字号/颜色/背景/特效
+      // v0.12：日历 4×4 / 图片 8×4（三图轮播）/ 天气 4×4，横向刚好 16 列并与标签列对齐
       widgets: [
-        { id: 'weather', type: 'weather', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
-        { id: 'calendar', type: 'calendar', span: 4, rowSpan: 2, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
-        { id: 'image', type: 'image', span: 4, rowSpan: 2,
-          image: 'https://picsum.photos/seed/onlytab-widget/800/420', link: '',
-          images: [], scroll: false, scrollInterval: 4, style: {} }
+        { id: 'calendar', type: 'calendar', span: 4, rowSpan: 4, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
+        { id: 'image', type: 'image', span: 8, rowSpan: 4,
+          image: '', link: '',
+          // 三个自有项目的广告位，各自跳转
+          images: [
+            { url: '/ads/webhook-to.webp', link: 'https://webhook-to.325hub.top' },
+            { url: '/ads/iconsplus.webp', link: 'https://iconsplus.325hub.top' },
+            { url: '/ads/onlytab.webp', link: 'https://onlytab.325hub.top' }
+          ],
+          scroll: true, scrollInterval: 5, style: {} },
+        { id: 'weather', type: 'weather', span: 4, rowSpan: 4, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} }
       ],
-      // v0.4：24 个开局默认标签，全部使用 icons+ 项目里的本地高清图标（512×512），适配各自主页网址
+      // v0.12：16 个国内站点（不含境外站点），配 icons+ 的本地高清图标
       tabs: [
         { id: 't1', name: '百度', url: 'https://www.baidu.com', icon: '/icons/baidu.png' },
-        { id: 't2', name: 'Google', url: 'https://www.google.com', icon: '/icons/google.png' },
-        { id: 't3', name: 'GitHub', url: 'https://github.com', icon: '/icons/github.png' },
-        { id: 't4', name: '哔哩哔哩', url: 'https://www.bilibili.com', icon: '/icons/bilibili.png' },
-        { id: 't5', name: 'YouTube', url: 'https://www.youtube.com', icon: '/icons/youtube.png' },
-        { id: 't6', name: 'ChatGPT', url: 'https://chatgpt.com', icon: '/icons/chatgpt.png' },
-        { id: 't7', name: 'DeepSeek', url: 'https://www.deepseek.com', icon: '/icons/deepseek.png' },
-        { id: 't8', name: 'Claude', url: 'https://claude.ai', icon: '/icons/claude.png' },
-        { id: 't9', name: 'Gemini', url: 'https://gemini.google.com', icon: '/icons/gemini.png' },
-        { id: 't10', name: 'Grok', url: 'https://grok.com', icon: '/icons/grok.png' },
-        { id: 't11', name: '通义千问', url: 'https://tongyi.aliyun.com', icon: '/icons/qwen.png' },
-        { id: 't12', name: '豆包', url: 'https://www.doubao.com', icon: '/icons/doubao.png' },
-        { id: 't13', name: 'Kimi', url: 'https://www.kimi.com', icon: '/icons/kimi.png' },
-        { id: 't14', name: 'Notion', url: 'https://www.notion.so', icon: '/icons/notion.png' },
-        { id: 't15', name: 'Telegram', url: 'https://web.telegram.org', icon: '/icons/telegram.png' },
-        { id: 't16', name: '豆瓣', url: 'https://www.douban.com', icon: '/icons/douban.png' },
-        { id: 't17', name: '百度地图', url: 'https://map.baidu.com', icon: '/icons/baidumap.png' },
-        { id: 't18', name: 'Cloudflare', url: 'https://dash.cloudflare.com', icon: '/icons/cloudflare.png' },
-        { id: 't19', name: 'Docker', url: 'https://hub.docker.com', icon: '/icons/docker.png' },
-        { id: 't20', name: 'GitHub Copilot', url: 'https://github.com/features/copilot', icon: '/icons/cursor.png' },
-        { id: 't21', name: 'VS Code', url: 'https://code.visualstudio.com', icon: '/icons/vscode.png' },
-        { id: 't22', name: 'Gitee', url: 'https://gitee.com', icon: '/icons/gitea.png' },
-        { id: 't23', name: '飞牛 NAS', url: 'https://www.fnnas.com', icon: '/icons/fnos.png' },
-        { id: 't24', name: '绿联 NAS', url: 'https://www.ugnas.com', icon: '/icons/ugos.png' }
+        { id: 't2', name: '哔哩哔哩', url: 'https://www.bilibili.com', icon: '/icons/bilibili.png' },
+        { id: 't3', name: '豆瓣', url: 'https://www.douban.com', icon: '/icons/douban.png' },
+        { id: 't4', name: '百度地图', url: 'https://map.baidu.com', icon: '/icons/baidumap.png' },
+        { id: 't5', name: 'DeepSeek', url: 'https://www.deepseek.com', icon: '/icons/deepseek.png' },
+        { id: 't6', name: '通义千问', url: 'https://tongyi.aliyun.com', icon: '/icons/qwen.png' },
+        { id: 't7', name: '豆包', url: 'https://www.doubao.com', icon: '/icons/doubao.png' },
+        { id: 't8', name: 'Kimi', url: 'https://www.kimi.com', icon: '/icons/kimi.png' },
+        { id: 't9', name: '魔搭社区', url: 'https://modelscope.cn', icon: '/icons/modelscope.png' },
+        { id: 't10', name: '阿里云', url: 'https://www.aliyun.com', icon: '/icons/aliyun.png' },
+        { id: 't11', name: '腾讯云', url: 'https://cloud.tencent.com', icon: '/icons/tencentcloud.png' },
+        { id: 't12', name: '华为云', url: 'https://www.huaweicloud.com', icon: '/icons/huawei.png' },
+        { id: 't13', name: '飞牛 NAS', url: 'https://www.fnnas.com', icon: '/icons/fnos.png' },
+        { id: 't14', name: '绿联 NAS', url: 'https://www.ugnas.com', icon: '/icons/ugos.png' },
+        { id: 't15', name: '115 网盘', url: 'https://115.com', icon: '/icons/115.png' },
+        { id: 't16', name: '1Panel', url: 'https://1panel.cn', icon: '/icons/1panel.png' }
       ]
     }
   ],
