@@ -54,6 +54,112 @@ function textToEmoji(t) {
   return '🌡️';
 }
 
+// ---------- v0.11：日间 / 夜间主题 ----------
+// 四种模式：day(固定日间) / night(固定夜间) / auto(跟随系统) / time(自定义时段)
+// 每种主题各带一套背景 + 文字颜色 + 面板明暗；左上角按钮可手动覆盖（12 小时内有效）
+var THEME_ON = 'night';      // 当前生效：day | night
+var THEME_MODE = 'night';    // 配置里的模式
+var THEME_CFG = null;        // 当前整份 theme 配置
+var THEME_OVR_KEY = 'onlytab_theme_ovr';
+var THEME_OVR_TTL = 12 * 3600 * 1000;
+var THEME_TICK = 0;
+
+function themeManualOverride() {
+  try {
+    var o = JSON.parse(localStorage.getItem(THEME_OVR_KEY) || 'null');
+    if (!o || !o.v || !o.t) return '';
+    if (Date.now() - o.t > THEME_OVR_TTL) { localStorage.removeItem(THEME_OVR_KEY); return ''; }
+    return (o.v === 'day' || o.v === 'night') ? o.v : '';
+  } catch (e) { return ''; }
+}
+function setThemeOverride(v) {
+  try {
+    if (!v) localStorage.removeItem(THEME_OVR_KEY);
+    else localStorage.setItem(THEME_OVR_KEY, JSON.stringify({ v: v, t: Date.now() }));
+  } catch (e) {}
+}
+function hhmmToMin(v, def) {
+  var m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v || ''));
+  return m ? (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) : def;
+}
+function themeTint(name) {
+  var t = THEME_CFG || {};
+  var x = t[name === 'day' ? 'day' : 'night'];
+  return (x && typeof x === 'object') ? x : {};
+}
+// 按模式算出当前应该是日间还是夜间
+function resolveTheme(cfg) {
+  var t = ((cfg || CONFIG || {}).style || {}).theme || {};
+  THEME_CFG = t;
+  THEME_MODE = t.mode || 'night';
+  var ovr = themeManualOverride();
+  if (ovr) return ovr;
+  if (THEME_MODE === 'day') return 'day';
+  if (THEME_MODE === 'auto') {
+    var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+    return (mq && mq.matches) ? 'night' : 'day';
+  }
+  if (THEME_MODE === 'time') {
+    var now = new Date();
+    var cur = now.getHours() * 60 + now.getMinutes();
+    var a = hhmmToMin(t.dayStart, 7 * 60), b = hhmmToMin(t.dayEnd, 19 * 60);
+    if (a === b) return 'day';
+    // a < b 为同日区间；a > b 表示跨午夜（如 20:00~06:00 也算日间）
+    return (a < b) ? ((cur >= a && cur < b) ? 'day' : 'night')
+                   : ((cur >= a || cur < b) ? 'day' : 'night');
+  }
+  return 'night';
+}
+function applyTheme(cfg) {
+  THEME_ON = resolveTheme(cfg);
+  var on = THEME_ON, th = themeTint(on);
+  document.body.classList.toggle('theme-day', on === 'day');
+  document.body.classList.toggle('theme-night', on === 'night');
+  document.body.classList.toggle('panel-light', (th.panel || 'dark') === 'light');
+  var btn = document.getElementById('themeBtn');
+  if (btn) {
+    var modeTxt = themeManualOverride() ? '手动切换'
+      : THEME_MODE === 'auto' ? '跟随系统'
+      : THEME_MODE === 'time' ? ('自定义时段 ' + ((THEME_CFG && THEME_CFG.dayStart) || '07:00') + '~' + ((THEME_CFG && THEME_CFG.dayEnd) || '19:00'))
+      : (THEME_MODE === 'day' ? '固定日间' : '固定夜间');
+    btn.title = '当前：' + (on === 'day' ? '日间' : '夜间') + '（' + modeTxt + '） · 点击切换日间 / 夜间';
+    btn.setAttribute('aria-label', '当前' + (on === 'day' ? '日间' : '夜间') + '样式，点击切换');
+  }
+}
+// 时间 / 系统主题变化时自动切换（applyStyle 会重算底板等依赖面板明暗的变量）
+function refreshTheme() {
+  if (!CONFIG || !CONFIG.style) return false;   // 配置还没加载完，等下一轮
+  var want = resolveTheme(CONFIG);
+  if (want === THEME_ON) { applyTheme(CONFIG); return false; }
+  applyTheme(CONFIG);
+  applyBackground(CONFIG);
+  applyStyle(CONFIG);
+  return true;
+}
+function initTheme(cfg) {
+  THEME_CFG = (cfg.style || {}).theme || {};
+  applyTheme(cfg);
+  var btn = document.getElementById('themeBtn');
+  if (btn) {
+    btn.addEventListener('click', function () {
+      var next = (THEME_ON === 'day') ? 'night' : 'day';
+      setThemeOverride(next);
+      applyTheme(CONFIG);
+      applyBackground(CONFIG);
+      applyStyle(CONFIG);
+      if (typeof relayoutGroups === 'function') relayoutGroups();
+      toast(next === 'day' ? '已切换到日间样式' : '已切换到夜间样式');
+    });
+  }
+  // 跟随系统：系统深浅色变化立即生效
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    var onMq = function () { if (THEME_MODE === 'auto') { setThemeOverride(''); refreshTheme(); } };
+    if (mq.addEventListener) mq.addEventListener('change', onMq);
+    else if (mq.addListener) mq.addListener(onMq);
+  }
+}
+
 // ---------- 背景 ----------
 function cssUrl(u) { return 'url("' + String(u).replace(/"/g, '%22') + '")'; }
 function applyBackground(cfg) {
@@ -64,6 +170,18 @@ function applyBackground(cfg) {
   b.backgroundImage = ''; b.backgroundColor = '';
   b.backgroundSize = ''; b.backgroundPosition = '';
   b.backgroundRepeat = ''; b.backgroundAttachment = '';
+
+  // v0.11：当前主题自带背景时优先；inherit = 沿用下面的站点背景
+  var th = themeTint(THEME_ON);
+  if (th.bgMode === 'image' && th.bgImage) {
+    b.backgroundImage = cssUrl(th.bgImage);
+    b.backgroundSize = 'cover'; b.backgroundPosition = 'center'; b.backgroundRepeat = 'no-repeat';
+    return;
+  }
+  if (th.bgMode === 'grad') {
+    b.backgroundImage = 'linear-gradient(135deg, ' + (th.bgColor1 || '#eaf3ff') + ' 0%, ' + (th.bgColor2 || '#c3d8f7') + ' 100%)';
+    return;
+  }
 
   if (s.bgMode === 'image' && s.bgValue) {
     b.backgroundImage = cssUrl(s.bgValue);
@@ -91,6 +209,8 @@ function tickClock() {
   var c = document.getElementById('clock'); if (c) c.textContent = t;
   var d = document.getElementById('date');
   if (d) d.textContent = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 星期' + WEEK[now.getDay()];
+  // v0.11：每 20 秒检查一次主题（自定义时段到点 / 系统深浅色变化时自动切换）
+  if ((++THEME_TICK % 20) === 0) refreshTheme();
 }
 
 // ---------- 搜索（v0.5：引擎用图标按钮） ----------
@@ -330,8 +450,10 @@ function applyStyle(cfg) {
   v['--tab-weight'] = s.fontWeight || 400;
   v['--time-weight'] = s.timeFontWeight || 400;
   v['--time-size'] = (s.timeFontSize || 76) + 'px';
-  v['--time-color'] = s.timeColor || '#ffffff';
-  v['--tab-color'] = s.tabColor || '#ffffff';
+  // v0.11：主题自带文字颜色时覆盖全局设置（日间深色字 / 夜间浅色字）
+  var th = themeTint(THEME_ON);
+  v['--time-color'] = th.textColor || s.timeColor || '#ffffff';
+  v['--tab-color'] = th.textColor || s.tabColor || '#ffffff';
   v['--mcols'] = s.mobileColumns || 4;
   v['--micon'] = (s.mobileIconSize || 38) + 'px';
   v['--mtime-size'] = (s.mobileTimeSize || 40) + 'px';
@@ -357,10 +479,14 @@ function applyStyle(cfg) {
   if (s.fontFamily) v['--font-main'] = s.fontFamily;
   if (s.timeFont) v['--font-time'] = s.timeFont;
   // v0.10 全局图标底板颜色（透明度 0 = 完全透明，即「无背景」）
-  var ibg = s.iconBg || '#ffffff';
+  // v0.11：未指定颜色时，底板自动跟随主题面板明暗（浅色面板用深色底板，否则白底看不见）
+  var ibg = s.iconBg || '';
   var ibo = (s.iconBgOpacity == null) ? 22 : parseInt(s.iconBgOpacity, 10);
   if (isNaN(ibo)) ibo = 22;
-  v['--icon-bg'] = ibo <= 0 ? 'transparent' : (hexToRgba(ibg, ibo / 100) || 'rgba(255,255,255,.22)');
+  if (ibo <= 0) v['--icon-bg'] = 'transparent';
+  else if (ibg) v['--icon-bg'] = hexToRgba(ibg, ibo / 100) || 'rgba(255,255,255,.22)';
+  else if ((th.panel || 'dark') === 'light') v['--icon-bg'] = 'rgba(17,32,58,' + (ibo / 100 * 0.6).toFixed(3) + ')';
+  else v['--icon-bg'] = 'rgba(255,255,255,' + (ibo / 100).toFixed(2) + ')';
   // v0.4 背景整图特效
   var fx = site.bgFxMode || 'none';
   var intensity = parseInt(site.bgFxIntensity, 10); if (isNaN(intensity)) intensity = 8;
@@ -1406,7 +1532,17 @@ function initBoardInteractions() {
   });
   // v0.6：点小图标 / 分组空白处 → 全屏展示分组；点大图标 → 正常跳转
   board.addEventListener('click', function (e) {
-    if (EDIT_MODE) return;
+    // v0.11：编辑态点分组任意处都能打开浮层（组内图标只能在浮层里编辑，之前完全进不去）；
+    // 拖动 / 缩放结束后的 click 已被 _suppressClick 在捕获阶段吞掉，不会误开
+    if (EDIT_MODE) {
+      if (e.target.closest('.rz-h')) return;
+      var panel0 = e.target.closest('[data-gpanel]');
+      if (panel0) {
+        e.preventDefault(); e.stopPropagation();
+        openGroupView(panel0.dataset.gpanel);
+      }
+      return;
+    }
     var small = e.target.closest('.g-small');
     if (small) {
       e.preventDefault(); e.stopPropagation();
@@ -1563,7 +1699,11 @@ function switchPage(pid, dir) {
   refreshBoard();
   // v0.7：切页回到顶部，并给一点竖向滑动反馈
   var wrap = document.getElementById('boardWrap');
-  if (wrap) wrap.scrollTop = 0;
+  if (wrap) {
+    wrap.scrollTop = 0;
+    // scrollTop 本来就是 0 时浏览器不派发 scroll 事件，这里手动通知头部复位
+    try { window.dispatchEvent(new Event('onlytab:scrolltop')); } catch (e) {}
+  }
   var b = document.getElementById('board');
   if (b) {
     b.classList.remove('pg-next', 'pg-prev');
@@ -1621,10 +1761,17 @@ function initScrollFx() {
   var top = document.querySelector('.top');
   if (!wrap || !top) return;
   var on = false;
+  // v0.11：滞回阈值——下滑超过 72px 才收紧，回到 20px 以内才恢复，
+  // 避免停在阈值附近时头部来回切换（表现为时间栏上下跳动）
   wrap.addEventListener('scroll', function () {
-    var next = wrap.scrollTop > 56;
+    var y = wrap.scrollTop;
+    var next = on ? (y > 20) : (y > 72);
     if (next !== on) { on = next; top.classList.toggle('compact', next); }
   }, { passive: true });
+  // 分页面切换 / 内容变化后归位时同步头部状态
+  window.addEventListener('onlytab:scrolltop', function () {
+    if (on) { on = false; top.classList.remove('compact'); }
+  });
 }
 
 function addPage() {
@@ -1958,6 +2105,7 @@ async function boot() {
   document.documentElement.classList.toggle('has-session', !!me);
 
   applyCustomCss(CONFIG);
+  initTheme(CONFIG);          // v0.11：先定当前主题（日间/夜间），背景与颜色再据此渲染
   applyBackground(CONFIG);
   applyStyle(CONFIG);
   initSearch(CONFIG);

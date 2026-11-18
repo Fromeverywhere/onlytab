@@ -147,6 +147,15 @@
     .color-row input[type=text] { flex: 1 1 auto; min-width: 88px; }
     /* 背景色板 / 模式卡片 */
     .mode-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .theme-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+    @media (max-width: 760px) { .theme-pair { grid-template-columns: 1fr; } }
+    .theme-col { border: 1px solid #dbe7f5; border-radius: 12px; padding: 12px; background: #fbfdff; }
+    .theme-col .tcap { font-size: 13px; font-weight: 700; color: #243b5e; margin-bottom: 10px; padding-bottom: 8px;
+      border-bottom: 1px dashed #dbe7f5; }
+    .theme-col .tcap.sun::before { content: '☀ '; color: #d99114; }
+    .theme-col .tcap.moon::before { content: '☾ '; color: #3b6ea5; }
+    .theme-col label:first-of-type { margin-top: 0; }
+    .theme-col .tsec.hidden { display: none; }
     .mode-card { display: block; border: 2px solid #dbe7f5; border-radius: 12px; padding: 8px;
       background: #f7fbff; cursor: pointer; transition: border-color .18s, box-shadow .18s, transform .18s; }
     .mode-card:hover { transform: translateY(-2px); border-color: #9dc2f0; }
@@ -344,7 +353,7 @@
     <aside class="side">
       <div class="brand">
         <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6"/></svg></span>
-        <div><b>OnlyTab</b><small>控制台 · v0.10</small></div>
+        <div><b>OnlyTab</b><small>控制台 · v0.11</small></div>
       </div>
       <nav class="nav" id="nav">
         <div class="ngroup">
@@ -429,6 +438,88 @@
             <label style="margin-top:6px;display:inline-flex;align-items:center;gap:6px;font-size:12px;">
               <input type="checkbox" id="sitePoliceIcon" checked style="width:auto;" /> 备案号前显示公安小图标
             </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- v0.11：日间 / 夜间主题 -->
+      <div class="card" id="themeCard">
+        <h2><span class="dot"></span>主题模式 · 日间 / 夜间</h2>
+        <div class="desc">决定首页默认用哪套样式；首页左上角的按钮可以临时切换（手动切换后 12 小时内以手动选择为准）。日间 / 夜间可各自配一套背景与文字颜色。</div>
+        <div class="mode-cards" id="themeModeCards">
+          <label class="mode-card" data-tmode="day">
+            <input type="radio" name="themeMode" value="day" />
+            <div class="prev" style="display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(160deg,#eaf3ff,#c3d8f7)">☀</div>
+            <b>日间</b><small>始终使用日间样式</small>
+          </label>
+          <label class="mode-card" data-tmode="night">
+            <input type="radio" name="themeMode" value="night" />
+            <div class="prev" style="display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(160deg,#16233a,#2a4a72)">☾</div>
+            <b>夜间</b><small>始终使用夜间样式</small>
+          </label>
+          <label class="mode-card" data-tmode="auto">
+            <input type="radio" name="themeMode" value="auto" />
+            <div class="prev" style="display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(110deg,#eaf3ff 0 50%,#16233a 50% 100%)">◐</div>
+            <b>跟随系统</b><small>随手机 / 电脑深浅色</small>
+          </label>
+          <label class="mode-card" data-tmode="time">
+            <input type="radio" name="themeMode" value="time" />
+            <div class="prev" style="display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(160deg,#fdf1d8,#2a4a72)">◔</div>
+            <b>自定义时段</b><small>按时间自动切换</small>
+          </label>
+        </div>
+
+        <div class="row" id="themeTimeRow" style="margin-top:12px;">
+          <div><label>日间开始时间</label><input type="time" id="themeDayStart" /></div>
+          <div><label>日间结束时间（夜间开始）</label><input type="time" id="themeDayEnd" /></div>
+        </div>
+        <div class="hint" style="font-size:12px;margin-top:6px;">跨午夜也可以，例如 20:00 ~ 06:00 表示这段时间用日间样式。</div>
+
+        <div class="theme-pair">
+          <div class="theme-col">
+            <div class="tcap sun">日间样式</div>
+            <label>背景</label>
+            <select id="themeDayBgMode" data-t="day" class="theme-bgmode">
+              <option value="inherit">沿用「背景」页的站点背景</option>
+              <option value="image">图片（预设壁纸 / URL）</option>
+              <option value="grad">渐变色</option>
+            </select>
+            <div class="tsec" data-t="day" data-for="image">
+              <div class="swatches" id="themeDayImages"></div>
+              <input type="text" id="themeDayImage" placeholder="/bg/aurora.jpg 或 https://…" />
+            </div>
+            <div class="tsec" data-t="day" data-for="grad">
+              <label>渐变色 1 / 2</label>
+              <div class="color-row"><input type="color" id="themeDayC1" /><input type="text" id="themeDayC1Hex" maxlength="7" placeholder="#eaf3ff" /></div>
+              <div class="color-row" style="margin-top:8px;"><input type="color" id="themeDayC2" /><input type="text" id="themeDayC2Hex" maxlength="7" placeholder="#c3d8f7" /></div>
+            </div>
+            <label>文字颜色（时钟 / 日期 / 图标名称）</label>
+            <div class="color-row"><input type="color" id="themeDayText" /><input type="text" id="themeDayTextHex" maxlength="7" placeholder="留空 = 沿用全局颜色" /></div>
+            <label>面板明暗</label>
+            <select id="themeDayPanel"><option value="light">浅色面板（毛玻璃白）</option><option value="dark">深色面板（毛玻璃黑）</option></select>
+          </div>
+
+          <div class="theme-col">
+            <div class="tcap moon">夜间样式</div>
+            <label>背景</label>
+            <select id="themeNightBgMode" data-t="night" class="theme-bgmode">
+              <option value="inherit">沿用「背景」页的站点背景</option>
+              <option value="image">图片（预设壁纸 / URL）</option>
+              <option value="grad">渐变色</option>
+            </select>
+            <div class="tsec" data-t="night" data-for="image">
+              <div class="swatches" id="themeNightImages"></div>
+              <input type="text" id="themeNightImage" placeholder="/bg/nebula.jpg 或 https://…" />
+            </div>
+            <div class="tsec" data-t="night" data-for="grad">
+              <label>渐变色 1 / 2</label>
+              <div class="color-row"><input type="color" id="themeNightC1" /><input type="text" id="themeNightC1Hex" maxlength="7" placeholder="#0f1b2d" /></div>
+              <div class="color-row" style="margin-top:8px;"><input type="color" id="themeNightC2" /><input type="text" id="themeNightC2Hex" maxlength="7" placeholder="#1b3a5c" /></div>
+            </div>
+            <label>文字颜色（时钟 / 日期 / 图标名称）</label>
+            <div class="color-row"><input type="color" id="themeNightText" /><input type="text" id="themeNightTextHex" maxlength="7" placeholder="留空 = 沿用全局颜色" /></div>
+            <label>面板明暗</label>
+            <select id="themeNightPanel"><option value="dark">深色面板（毛玻璃黑）</option><option value="light">浅色面板（毛玻璃白）</option></select>
           </div>
         </div>
       </div>

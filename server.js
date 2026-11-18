@@ -95,7 +95,25 @@ const DEFAULT_CONFIG = {
     mobileMaxTabs: 0,       // 手机端最多显示标签数量，0 = 全部显示
     // v0.9：小组件 / 分组名称显示（名字放在框外底部，与图标下沿齐平）
     showWidgetName: true,   // 是否显示小组件名称
-    showGroupName: true     // 是否显示分组名称
+    showGroupName: true,    // 是否显示分组名称
+    // v0.11：日间 / 夜间主题。mode = day | night | auto(跟随系统) | time(自定义时段)
+    // 每个主题各自带一套背景与文字颜色；textColor 留空 = 沿用上面的 timeColor / tabColor
+    // bgMode = inherit(沿用站点背景) | image(用 bgImage) | grad(用 bgColor1→bgColor2 渐变)
+    theme: {
+      mode: 'night',
+      dayStart: '07:00',
+      dayEnd: '19:00',
+      day: {
+        bgMode: 'image', bgImage: '/bg/dawn.jpg',
+        bgColor1: '#f0f7ff', bgColor2: '#c2d7f0',
+        textColor: '#16203a', panel: 'light'
+      },
+      night: {
+        bgMode: 'inherit', bgImage: '',
+        bgColor1: '#0f1b2d', bgColor2: '#1b3a5c',
+        textColor: '', panel: 'dark'
+      }
+    }
   },
   // v0.6：多分页面。每个页面拥有独立的标签 / 小组件 / 分组 / 排序，
   // 首页左侧竖排切换栏切换；页面名可自定义。
@@ -292,6 +310,39 @@ const WIDGET_EFFECTS = ['none', 'glow', 'shadow', 'neon'];
 function hex6(v) {
   v = String(v == null ? '' : v).trim();
   return /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : '';
+}
+// v0.11：日间 / 夜间主题归一化（模式、时段、两套背景与文字颜色）
+function sanitizeTheme(t) {
+  t = (t && typeof t === 'object') ? t : {};
+  const mode = ['day', 'night', 'auto', 'time'].indexOf(t.mode) >= 0 ? t.mode : 'night';
+  const hhmm = (v, def) => {
+    const s = String(v == null ? '' : v).trim();
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s)) return def;
+    return s;
+  };
+  const one = (x) => {
+    x = (x && typeof x === 'object') ? x : {};
+    const bgMode = ['inherit', 'image', 'grad'].indexOf(x.bgMode) >= 0 ? x.bgMode : 'inherit';
+    let img = String(x.bgImage || '').slice(0, 800);
+    if (img && !/^(https?:\/\/|\/|data:image\/)/i.test(img)) img = ''; // 防 javascript: 等注入
+    const c1 = hex6(x.bgColor1) || '#eaf3ff';
+    const c2 = hex6(x.bgColor2) || '#c3d8f7';
+    return {
+      bgMode: bgMode,
+      bgImage: img,
+      bgColor1: c1,
+      bgColor2: c2,
+      textColor: hex6(x.textColor),           // 空 = 沿用全局 timeColor / tabColor
+      panel: x.panel === 'light' ? 'light' : 'dark'
+    };
+  };
+  return {
+    mode: mode,
+    dayStart: hhmm(t.dayStart, '07:00'),
+    dayEnd: hhmm(t.dayEnd, '19:00'),
+    day: one(t.day || { bgMode: 'image', bgImage: '/bg/dawn.jpg', textColor: '#16203a', panel: 'light' }),
+    night: one(t.night || { bgMode: 'inherit', panel: 'dark' })
+  };
 }
 function normWidgetStyle(s) {
   s = s || {};
@@ -527,6 +578,8 @@ function migrateConfig(cfg) {
     let sp = parseInt(cfg.style.iconSpread, 10);
     if (!sp || sp < 1) sp = 3; if (sp > 12) sp = 12;
     cfg.style.iconSpread = sp;
+    // v0.11：日间 / 夜间主题（模式 + 两套背景与文字颜色）
+    cfg.style.theme = sanitizeTheme(cfg.style.theme);
   }
   // v0.9：可编辑预设图标库（名称 + 图片地址，最多 200 条）
   cfg.presets = (Array.isArray(cfg.presets) ? cfg.presets : []).slice(0, 200)

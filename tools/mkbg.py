@@ -1,12 +1,10 @@
 # -*- coding: utf-8 -*-
 """OnlyTab v0.10 预设背景图生成脚本（Pillow + numpy，仅开发期使用，不进镜像）
 
-生成 5 张 1920x1080 的深色壁纸到 public/bg/：
-  aurora  极光
-  dusk    暮色山峦
-  sakura  樱粉云雾
-  ink     水墨青灰
-  nebula  深空星云
+生成 7 张 1920x1080 壁纸到 public/bg/（v0.11 增加两张日间浅色）：
+  aurora  极光        dusk   暮色山峦     sakura 樱粉云雾
+  ink     水墨青灰    nebula 深空星云
+  dawn    晨雾（日间浅色）          linen  亚麻（日间暖米色）
 全部是「模糊色块 + 噪点 + 暗角」，体积小（< 400KB）、适合做毛玻璃底图。
 用法：python tools/mkbg.py
 """
@@ -227,6 +225,29 @@ def mk_nebula():
     save(n, 'nebula.jpg')
 
 
+# ---------- 6 晨雾（日间专用浅色） ----------
+def mk_dawn():
+    n = base(W, H, (240, 247, 255), (194, 215, 240), 118)
+    n = blob(n, .22, .24, .58, (255, 255, 255), .55)
+    n = blob(n, .80, .16, .52, (255, 247, 237), .42)
+    n = blob(n, .58, .80, .60, (176, 203, 233), .32)
+    n = soft(n, 110)
+    n = grain(n, 1.4)
+    n = vignette(n, .10)
+    save(n, 'dawn.jpg')
+
+
+# ---------- 7 亚麻（日间暖米色） ----------
+def mk_linen():
+    n = base(W, H, (252, 249, 243), (230, 224, 212), 100)
+    n = blob(n, .30, .28, .60, (255, 255, 255), .40)
+    n = blob(n, .76, .72, .56, (233, 217, 197), .36)
+    n = soft(n, 120)
+    n = grain(n, 1.2)
+    n = vignette(n, .08)
+    save(n, 'linen.jpg')
+
+
 if __name__ == '__main__':
     np.random.seed(20261118)
     mk_aurora()
@@ -234,4 +255,6 @@ if __name__ == '__main__':
     mk_sakura()
     mk_ink()
     mk_nebula()
+    mk_dawn()
+    mk_linen()
     print('done ->', OUT)

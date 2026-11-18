@@ -9,6 +9,7 @@
 - **多用户与访客公开页（v0.7 / v0.8）**：管理员、普通用户两级权限。**未登录访客看到的是独立的「访客公开页」**（v0.8 起与管理员自己的分页面彻底分离，管理员可在控制台单独编辑）；普通用户登录后自动切到**自己的分页面**，互不可见、互不影响。普通用户账号由管理员创建，或**从登录页提交注册申请、管理员审批通过后自动开通**。
 - **v0.9 新增**：图标 / 分组名称**画在卡片框外底部**（可在控制台关掉，关掉后框体自动放大并与图标下沿齐平）；**预设图标可改可加**（新增、编辑名称与图标、恢复内置）；**标签支持 Excel 一键导出 / 导入**（五大列 + 可下载模板）；雨天水玻璃换成 **iOS 水滴质感**；新增 `/ad` 宣传页与 **1:1 / 4:3 / 16:9 / 6:1 四张广告图**。
 - **v0.10 新增**：控制台改成**宝塔 / 1Panel 那种面板式**（左侧深色导航 + 顶栏标题 + 内容区滚动 + 底部常驻保存条）；**图标底板背景可全局调色**（颜色 + 不透明度，0 = 无背景），**单个图标也能单独设**；**首页直接编辑**（编辑态单击图标开弹层改名称/网址/图标/底板/分组，右键空白处新增，控制台只保留「预设管理」+ 一键导入导出预设 Excel）；**字体**桌面 9 套 / 时钟 7 套可选；**图标分散程度放宽到 1~12**；**8 向缩放把手**（四边 + 四角）；分组浮层标题 **70px 加粗居中**、编辑态可直接点标题改名、组内图标也能编辑；页脚高度减半；新增 **5 张预设壁纸**。
+- **v0.11 新增**：**日间 / 夜间主题**——支持「固定日间 / 固定夜间 / 跟随系统 / 自定义时段」四种模式，日间与夜间可各配一套背景（沿用站点背景 / 壁纸 / 渐变色）与文字颜色、面板明暗；首页**左上角常驻样式按钮**一键切换（手动选择 12 小时内有效，之后回到模式默认）；新增 **2 张日间浅色壁纸**（晨雾 / 亚麻）；修掉**主页下滑后时间栏跳动**（头部紧凑态改为不影响布局的纯视觉变换 + 滚动滞回阈值）。
 - **数据持久化**：配置存于 `data/config.json`，上传图标/背景存于 `data/uploads/`，登录会话存于 `data/sessions.json`，用卷挂载即可永久保存。
 
 ---
@@ -29,7 +30,7 @@
 - **混排面板（v0.2）**：天气、日历、图片小组件、分组与所有标签统一排在同一个网格里，**编辑态下可直接拖动混排排序**（鼠标拖动 / 手机长按 220ms 后拖动）；顺序自动保存到服务端。**v0.3 起排序必须先登录**，v0.5 起还需进入编辑模式。插队时默认**自动补位**，可在控制台关闭（改为与目标位置互换）。
 - **标签**：每行个数可设，显示图标（URL / 本地上传 / 本地预设图标）与名称；**只有图标和名称两处可点**，容器没有背景、边框和焦点框，选中不会出现透明长方形框。
 - **底部**：版权（默认 `Fromeverywhere © 2026 OnlyTab`）、ICP 备案号、网安备案号（均可自定义，备案号自动链接到官方查询页）；**v0.6 网安备案图标改用公安部官方 `ghs.png`**（`https://www.beian.gov.cn/img/ghs.png`，已本地化到 `public/icons/ghs.png`）；**v0.7 把图标尺寸改为 `1em`**，与备案文字完全等高（不再固定 20px 显得过大），`inline-flex + 4px` 间距保证与文字同一基线。
-- **背景与特效（v0.4）**：内置默认渐变；「背景」页提供 5 套预设渐变、双十六进制色自定义、**5 张本地预设壁纸（v0.10 起，不再依赖境外图床，国内网络秒开）**，也可上传 / 填 URL；并有**背景整图特效**（无 / 整图毛玻璃 / 雨天水玻璃），带强度拖动条（0–20），只作用于背景不影响小组件。小组件自身毛玻璃移到「小组件」页调节。
+- **背景与特效（v0.4）**：内置默认渐变；「背景」页提供 5 套预设渐变、双十六进制色自定义、**7 张本地预设壁纸（v0.10 起不再依赖境外图床，国内网络秒开；v0.11 增加晨雾 / 亚麻两张日间浅色）**，也可上传 / 填 URL；并有**背景整图特效**（无 / 整图毛玻璃 / 雨天水玻璃），带强度拖动条（0–20），只作用于背景不影响小组件。小组件自身毛玻璃移到「小组件」页调节。
 - **图标分散程度（v0.4 起 / v0.10 放宽到 1–12）**：整数 1–12 控制整页图标的松紧与格子占比，越大越分散。实现是 `--spread` 参与行列间距（`row-gap = 10 + spread×1.9px`、`column-gap = 8 + spread×1.7px`）与名称行高，滑块与数字框双向联动，实测 1 → 6 → 12 时行距 11.9px → 21.4px → 32.8px。
 - **favicon（v0.5）**：新增 `public/favicon.svg`，圆角渐变底（紫 → 蓝 → 青）+ 白色细线浏览器窗口，简约线条风。
 - **自定义 CSS（v0.5）**：控制台可写任意 CSS 调节整体样式，首页注入到 `<style id="customCss">`，**优先级高于内置变量块 `#baseVars`**，写 `:root{--icon-size:54px}` 即可覆盖默认值。
@@ -183,11 +184,42 @@ environment:
 - **显示时**：`body.show-wname` / `body.show-gname` 生效，`.panel` 高度为 `calc(100% - var(--name-h))`；**关闭时**两行 `.panel` 高度回到 100%，框体自然变大（图标格也跟着变大），标签行 `opacity:0` 不占位。
 - 对应配置：`style.showWidgetName` / `style.showGroupName`（默认 `true`），小组件实例名存 `widgets[].name`（40 字上限，控制台「小组件」页填写）。
 
+## 日间 / 夜间主题（v0.11）
+
+四种模式，配置存在 `style.theme`：
+
+| 模式 | 行为 |
+|---|---|
+| `day` | 永远用日间那套 |
+| `night` | 永远用夜间那套（默认） |
+| `auto` | 跟随系统 `prefers-color-scheme`，系统切深浅色即时生效 |
+| `time` | 按 `dayStart` / `dayEnd`（`HH:MM`）自动切；**支持跨午夜**，如 `20:00~06:00` 表示这段时间算日间 |
+
+每套主题各有四个字段：`bgMode`（`inherit` 沿用「背景」页的站点背景 / `image` 用 `bgImage` / `grad` 用 `bgColor1→bgColor2` 渐变）、`bgImage`、`textColor`（留空 = 沿用全局 `timeColor` / `tabColor`）、`panel`（`light` / `dark`）。
+
+- **渲染**：`initTheme()` 先算出当前是日间还是夜间（`THEME_ON`），`applyBackground()` 按 `bgMode` 覆盖 `body` 背景，`applyStyle()` 把 `textColor` 写进 `--time-color` / `--tab-color`，`panel` 决定 `body.panel-light` 类——该类把 `--glass / --glass-strong / --text / --shadow` 整套换成浅色，并反转深色设计元素（分组浮层 `#goName` 与 `.go-panel`、8 向缩放把手、分页按钮、图标编辑弹层）。
+- **图标底板**：未指定 `style.iconBg` 时，浅色面板自动改用深色底板（`rgba(17,32,58, opacity×0.6)`），否则白底在白卡上看不见；用户手选了颜色则照用户。
+- **左上角按钮**：`#themeBtn` 常驻（不随角落按钮滑出），图标随当前状态切太阳 / 月亮，`title` 显示「当前：日间（跟随系统）」这类说明。点击即手动覆盖，写 `localStorage.onlytab_theme_ovr`（带时间戳，**12 小时**后失效回到模式默认），所以切页、刷新都不会丢。
+- **服务端净化**：`sanitizeTheme()` 把非法值全部拉回安全区——`mode` 白名单、`HH:MM` 正则、`bgMode` 白名单、`bgImage` 只允许 `http(s)://` / `/` / `data:image/`（挡 `javascript:`）、颜色走 `hex6`、`panel` 只认 `light`。
+
+## 滚动时头部不再跳（v0.11）
+
+v0.7 的紧凑态用 `margin-top` + `font-size` + 日期 `max-height:0` 实现，会真的改变 `.top` 的布局高度；`.board-wrap` 是 `flex:1`，它的可视高度随之变化，滚动位置被浏览器重算，停在阈值附近就会来回抖——表现为时间栏上下跳。
+
+v0.11 改成：
+
+- `.top.compact` 只用 `transform: translateY(-6px) scale(.88)`（`transform-origin: 50% 0`），**布局高度恒定**，`.board-wrap` 高度与 `scrollTop` 都不重算；
+- 日期只在紧凑态 `opacity: 0`，不再折叠高度；
+- 滚动监听加**滞回**：下滑超过 `72px` 才收紧，回到 `20px` 以内才还原，阈值附近不会来回切；
+- 切分页面时补派 `onlytab:scrolltop` 事件，`scrollTop` 本来就是 0、浏览器不派发 `scroll` 的情况下也能把头部复位。
+
+实测（1440×620，内容可滚 91px）：在 `100 / 60 / 50 / 55 / 58 / 54 / 300 / 10 / 90 / 0` 之间反复滚动，`wrapH` 始终 369px、布局高度恒定，只有视觉缩放，无抖动。
+
 ## 面板式控制台（v0.10）
 
 `/admin` 从「单列长表单」改成面板式三区布局，结构是 `.app > .side + .main`：
 
-- **左侧 `.side`（#131c2b 深蓝，240px）**：品牌区（logo + 「控制台 v0.10」）、按 `.ngt` 分组的 9 个导航——站点与样式 / 背景与特效 / 搜索引擎 / 分页面 / 小组件 / 标签清单 / 预设管理 / 账号与用户 / 备份与恢复，每项带 16px 线条 SVG 图标；底部固定「返回首页 / 退出登录」。**≤900px 自动折成顶部横排可横向滑动的菜单**。
+- **左侧 `.side`（#131c2b 深蓝，240px）**：品牌区（logo + 「控制台 v0.11」）、按 `.ngt` 分组的 9 个导航——站点与样式 / 背景与特效 / 搜索引擎 / 分页面 / 小组件 / 标签清单 / 预设管理 / 账号与用户 / 备份与恢复，每项带 16px 线条 SVG 图标；底部固定「返回首页 / 退出登录」。**≤900px 自动折成顶部横排可横向滑动的菜单**。
 - **顶栏 `.tophead`**：左侧是大标题 `#pageTitle` + 副标题 `#pageSub`（由 `PAGE_META` 按页切换并自动滚回顶部），右侧是当前账号与角色。
 - **内容区 `.content`**：独立滚动，卡片式分块（`.card`），每块有 `h2 > .dot + 标题` 与灰色 `desc`。
 - **底部 `.savebar` 常驻**：右侧「恢复默认 / 保存」，滚动时始终可见，不用再滑到页面最底。
@@ -470,16 +502,16 @@ v0.3 起，小组件占位列数由各自 `span` 决定（手机端自动钳制�
 
 本项目已接入 GitHub Actions：打 `v*` 标签或发布 Release 即自动构建并推送镜像，无需本地 Docker。`v0.8` 标签会产出 `0.8` 与 `latest` 两个 tag。
 
-- **GitHub Container Registry**：`ghcr.io/fromeverywhere/onlytab:0.9`（同时打 `:latest`）
-- **Docker Hub**：`fromeverywhere/onlytab:0.9`（同时打 `:latest`）
+- **GitHub Container Registry**：`ghcr.io/fromeverywhere/onlytab:0.11`（同时打 `:latest`）
+- **Docker Hub**：`fromeverywhere/onlytab:0.11`（同时打 `:latest`）
 - 旧版 `v0.1` ~ `v0.6` 镜像仍保留，可按需回退。
 
 拉取运行（**务必挂载数据卷**，否则重建容器会丢配置）：
 
 ```bash
-docker pull fromeverywhere/onlytab:0.9
+docker pull fromeverywhere/onlytab:0.11
 docker run -d --name onlytab -p 3000:3000 --restart unless-stopped \
-  -v /your/path/data:/app/data fromeverywhere/onlytab:0.9
+  -v /your/path/data:/app/data fromeverywhere/onlytab:0.11
 ```
 
 > CI 通过 GitHub Secrets（`DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`）推送 Docker Hub，凭据不入库、不明文。
@@ -490,9 +522,9 @@ docker run -d --name onlytab -p 3000:3000 --restart unless-stopped \
 
 ```bash
 cd /volume3/docker/build/onlytab
-docker build -t onlytab:0.9 -t onlytab:latest .
+docker build -t onlytab:0.11 -t onlytab:latest .
 docker run -d --name onlytab -p 19321:3000 --restart unless-stopped \
-  -v /volume3/docker/build/onlytab/data:/app/data onlytab:0.9
+  -v /volume3/docker/build/onlytab/data:/app/data onlytab:0.11
 # 浏览器访问 http://<绿联IP>:19321/
 ```
 
@@ -506,7 +538,7 @@ docker run -d --name onlytab -p 19321:3000 --restart unless-stopped \
 ```yaml
 services:
   onlytab:
-    image: fromeverywhere/onlytab:0.9
+    image: fromeverywhere/onlytab:0.11
     container_name: onlytab
     ports: ["3000:3000"]
     environment: [PORT=3000]
@@ -539,7 +571,7 @@ OnlyTab/
 ├── xlsx.js              # v0.9 零依赖 xlsx：自己写 zip（store+CRC32）与 OOXML，读也自己解析
 ├── tools/
 │   ├── mkad.py          # v0.9 广告图生成脚本（Pillow，仅开发期用，不进镜像）
-│   └── mkbg.py          # v0.10 壁纸生成脚本（同上）
+│   └── mkbg.py          # v0.10/0.11 壁纸生成脚本（同上）
 ├── public/
 │   ├── index.html       # 首页（分页栏 + 引擎下拉 + 混排 board + 滚动容器 + 分组全屏浮层 + 头像入口）
 │   ├── home.js          # 首页逻辑（个人页/访客页/滚轮翻页/时钟/引擎图标/天气缓存/日历/混排拖动/组件缩放/分组/自定义CSS/背景特效/边缘呼出）
@@ -549,7 +581,7 @@ OnlyTab/
 │   ├── admin.js         # 控制台逻辑（角色权限/访客公开页/用户与审批/头像/分页面图标/组件独立样式/分组管理/预设管理/导出导入/全局默认/未保存提醒）
 │   ├── ad.html          # v0.9 宣传落地页 /ad（页脚版权读站点配置）
 │   ├── ad/              # v0.9 广告素材：1x1 / 4x3 / 16x9 / 6x1 四张 PNG
-│   ├── bg/              # v0.10 五张 1920×1080 预设壁纸（aurora / dusk / sakura / ink / nebula）
+│   ├── bg/              # 7 张 1920×1080 预设壁纸（v0.10 五张深色 + v0.11 dawn / linen 两张日间浅色）
 │   ├── favicon.svg      # v0.5 站点图标（v0.8 登录页 logo 也用它）
 │   ├── lunar.js         # 农历计算（纯计算）
 │   ├── style.css        # 样式（分页栏 / 网格行列跨度 / 拖动反馈 / 8 向缩放把手 / 图标弹层 / 容器查询 / 分组 / 毛玻璃 / iOS 水珠背景 / 手机端）

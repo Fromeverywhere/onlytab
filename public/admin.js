@@ -23,10 +23,8 @@ var BG_PRESETS = [
 var BG_PRESET_LABELS = ['深蓝', '紫粉', '日落', '薄荷', '暗夜'];
 // v0.10：5 张本地壁纸（public/bg，随镜像一起打包，离线也能用）+ 3 张在线图床
 // v0.10：全部换成本地壁纸（public/bg），不再依赖境外图床，国内网络也能秒开
-var BG_IMAGES = [
-  '/bg/aurora.jpg', '/bg/dusk.jpg', '/bg/sakura.jpg', '/bg/ink.jpg', '/bg/nebula.jpg'
-];
-var BG_IMAGE_LABELS = ['极光', '暮色', '樱粉', '水墨', '星云'];
+var BG_IMAGES = ['/bg/dawn.jpg', '/bg/linen.jpg', '/bg/aurora.jpg', '/bg/dusk.jpg', '/bg/sakura.jpg', '/bg/ink.jpg', '/bg/nebula.jpg'];
+var BG_IMAGE_LABELS = ['晨雾', '亚麻', '极光', '暮色', '樱粉', '水墨', '星云'];
 // 预设图标：已保存到本地 public/icons，直接走 /icons/xxx.png，不再依赖图床
 // v0.9：内置一套作为初始值，之后可在控制台里新增 / 修改 / 删除，结果存 config.presets
 var BUILTIN_PRESETS = [
@@ -163,7 +161,12 @@ var DEFAULTS = {
     timeColor: '#ffffff', tabColor: '#ffffff', iconSpread: 3, mobileColumns: 4, mobileIconSize: 38, mobileTimeSize: 40,
     mobileTabFontSize: 12, mobileMaxTabs: 0,
     iconBg: '', iconBgOpacity: 22, fontFamily: '', timeFont: '',
-    showWidgetName: true, showGroupName: true },
+    showWidgetName: true, showGroupName: true,
+    theme: {
+      mode: 'night', dayStart: '07:00', dayEnd: '19:00',
+      day: { bgMode: 'image', bgImage: '/bg/dawn.jpg', bgColor1: '#f0f7ff', bgColor2: '#c2d7f0', textColor: '#16203a', panel: 'light' },
+      night: { bgMode: 'inherit', bgImage: '', bgColor1: '#0f1b2d', bgColor2: '#1b3a5c', textColor: '', panel: 'dark' }
+    } },
   layout: { order: [
     't:t1','t:t2','t:t3','t:t4','t:t5','t:t6','t:t7','t:t8','t:t9','t:t10','t:t11','t:t12',
     't:t13','t:t14','t:t15','t:t16','t:t17','t:t18','t:t19','t:t20','t:t21','t:t22','t:t23','t:t24',
@@ -1184,6 +1187,112 @@ function updateProviderNote() {
 }
 
 // ---------- 填充配置 ----------
+// ---------- v0.11：日间 / 夜间主题 ----------
+var THEME_FALLBACK = {
+  mode: 'night', dayStart: '07:00', dayEnd: '19:00',
+  day: { bgMode: 'image', bgImage: '/bg/dawn.jpg', bgColor1: '#f0f7ff', bgColor2: '#c2d7f0', textColor: '#16203a', panel: 'light' },
+  night: { bgMode: 'inherit', bgImage: '', bgColor1: '#0f1b2d', bgColor2: '#1b3a5c', textColor: '', panel: 'dark' }
+};
+function themeCfg() {
+  var t = (CONFIG.style || {}).theme;
+  return (t && typeof t === 'object') ? t : THEME_FALLBACK;
+}
+function themeSide(k) {
+  var t = themeCfg()[k];
+  return (t && typeof t === 'object') ? t : THEME_FALLBACK[k];
+}
+function buildThemeImages() {
+  ['Day', 'Night'].forEach(function (cap) {
+    var box = document.getElementById('theme' + cap + 'Images');
+    if (!box) return;
+    box.innerHTML = '';
+    BG_IMAGES.forEach(function (u, i) {
+      var d = document.createElement('div');
+      d.className = 'swatch'; d.style.backgroundImage = 'url("' + u + '")';
+      d.innerHTML = '<span class="lbl">' + (BG_IMAGE_LABELS[i] || '') + '</span>';
+      d.onclick = function () {
+        var sel = document.getElementById('theme' + cap + 'BgMode');
+        sel.value = 'image';
+        document.getElementById('theme' + cap + 'Image').value = u;
+        syncThemeSecs();
+        highlightThemeImages();
+      };
+      box.appendChild(d);
+    });
+  });
+}
+function highlightThemeImages() {
+  ['Day', 'Night'].forEach(function (cap) {
+    var box = document.getElementById('theme' + cap + 'Images');
+    var cur = (document.getElementById('theme' + cap + 'Image') || {}).value;
+    if (!box) return;
+    Array.prototype.forEach.call(box.children, function (x, i) {
+      x.classList.toggle('active', !!cur && cur === BG_IMAGES[i]);
+    });
+  });
+}
+// 背景模式切换时只显示对应设置块
+function syncThemeSecs() {
+  Array.prototype.forEach.call(document.querySelectorAll('.tsec'), function (sec) {
+    var cap = sec.getAttribute('data-t') === 'day' ? 'Day' : 'Night';
+    var sel = document.getElementById('theme' + cap + 'BgMode');
+    sec.classList.toggle('hidden', !sel || sel.value !== sec.getAttribute('data-for'));
+  });
+}
+function renderTheme() {
+  var t = themeCfg();
+  Array.prototype.forEach.call(document.querySelectorAll('#themeModeCards .mode-card'), function (c) {
+    var on = (t.mode || 'night') === c.getAttribute('data-tmode');
+    c.classList.toggle('active', on);
+    var inp = c.querySelector('input'); if (inp) inp.checked = on;
+  });
+  var ds = document.getElementById('themeDayStart'); if (ds) ds.value = t.dayStart || '07:00';
+  var de = document.getElementById('themeDayEnd'); if (de) de.value = t.dayEnd || '19:00';
+  ['Day', 'Night'].forEach(function (cap) {
+    var x = themeSide(cap === 'Day' ? 'day' : 'night');
+    var m = document.getElementById('theme' + cap + 'BgMode'); if (m) m.value = x.bgMode || 'inherit';
+    var im = document.getElementById('theme' + cap + 'Image'); if (im) im.value = x.bgImage || '';
+    var c1 = x.bgColor1 || (cap === 'Day' ? '#eaf3ff' : '#0f1b2d');
+    var c2 = x.bgColor2 || (cap === 'Day' ? '#c3d8f7' : '#1b3a5c');
+    var e1 = document.getElementById('theme' + cap + 'C1'); if (e1) e1.value = toColorInput(c1);
+    var h1 = document.getElementById('theme' + cap + 'C1Hex'); if (h1) h1.value = c1;
+    var e2 = document.getElementById('theme' + cap + 'C2'); if (e2) e2.value = toColorInput(c2);
+    var h2 = document.getElementById('theme' + cap + 'C2Hex'); if (h2) h2.value = c2;
+    var tc = x.textColor || '';
+    var et = document.getElementById('theme' + cap + 'Text');
+    if (et) et.value = toColorInput(tc || (cap === 'Day' ? '#16203a' : '#ffffff'));
+    var ht = document.getElementById('theme' + cap + 'TextHex'); if (ht) ht.value = tc;
+    var pn = document.getElementById('theme' + cap + 'Panel'); if (pn) pn.value = x.panel || (cap === 'Day' ? 'light' : 'dark');
+  });
+  syncThemeSecs();
+  highlightThemeImages();
+}
+function readTheme() {
+  var act = document.querySelector('#themeModeCards .mode-card.active');
+  var mode = act ? act.getAttribute('data-tmode') : 'night';
+  var hhmm = function (v, def) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : def; };
+  var out = {
+    mode: mode,
+    dayStart: hhmm((document.getElementById('themeDayStart') || {}).value, '07:00'),
+    dayEnd: hhmm((document.getElementById('themeDayEnd') || {}).value, '19:00')
+  };
+  ['day', 'night'].forEach(function (k) {
+    var cap = k === 'day' ? 'Day' : 'Night';
+    var bgMode = (document.getElementById('theme' + cap + 'BgMode') || {}).value || 'inherit';
+    var c1 = normHex((document.getElementById('theme' + cap + 'C1Hex') || {}).value) || normHex((document.getElementById('theme' + cap + 'C1') || {}).value) || '#eaf3ff';
+    var c2 = normHex((document.getElementById('theme' + cap + 'C2Hex') || {}).value) || normHex((document.getElementById('theme' + cap + 'C2') || {}).value) || '#c3d8f7';
+    out[k] = {
+      bgMode: bgMode,
+      bgImage: ((document.getElementById('theme' + cap + 'Image') || {}).value || '').trim().slice(0, 800),
+      bgColor1: c1, bgColor2: c2,
+      // 留空表示「沿用全局时钟 / 标签颜色」
+      textColor: normHex((document.getElementById('theme' + cap + 'TextHex') || {}).value) || '',
+      panel: (document.getElementById('theme' + cap + 'Panel') || {}).value === 'light' ? 'light' : 'dark'
+    };
+  });
+  return out;
+}
+
 function renderSite() {
   document.getElementById('siteTitle').value = CONFIG.site.title || '';
   document.getElementById('siteCopyright').value = CONFIG.site.copyright || '';
@@ -1214,6 +1323,8 @@ function renderSite() {
   document.getElementById('weatherKid').value = CONFIG.weather.qweatherKid || '';
   document.getElementById('weatherProjectId').value = CONFIG.weather.qweatherProjectId || '';
   updateProviderNote();
+
+  renderTheme();
 
   var st = CONFIG.style || {};
   document.getElementById('styleColumns').value = (st.columns != null) ? st.columns : 12;
@@ -1330,7 +1441,9 @@ function readSite() {
     mobileMaxTabs: Math.max(0, parseInt(document.getElementById('styleMobileMaxTabs').value, 10) || 0),
     // v0.9：小组件 / 分组名称是否显示
     showWidgetName: (document.getElementById('styleShowWidgetName') || {}).checked !== false,
-    showGroupName: (document.getElementById('styleShowGroupName') || {}).checked !== false
+    showGroupName: (document.getElementById('styleShowGroupName') || {}).checked !== false,
+    // v0.11：日间 / 夜间主题
+    theme: readTheme()
   };
   // v0.5：整体自定义 CSS 与拖动补位开关
   var ccEl = document.getElementById('siteCustomCss');
@@ -1865,6 +1978,35 @@ function bindPair(rangeId, numId, lo, hi, onChange) {
 bindPair('styleSpreadRange', 'styleSpreadNum', 1, 12);
 bindPair('styleIconBgOp', 'styleIconBgOpNum', 0, 100);
 bindColorPair('styleIconBg', 'styleIconBgHex');
+
+// v0.11：主题模式卡片 + 两套背景/文字颜色
+(function bindTheme() {
+  Array.prototype.forEach.call(document.querySelectorAll('#themeModeCards .mode-card'), function (card) {
+    card.addEventListener('click', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('#themeModeCards .mode-card'), function (c) {
+        c.classList.remove('active');
+        var i = c.querySelector('input'); if (i) i.checked = false;
+      });
+      card.classList.add('active');
+      var inp = card.querySelector('input'); if (inp) inp.checked = true;
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.theme-bgmode'), function (sel) {
+    sel.addEventListener('change', syncThemeSecs);
+  });
+  ['Day', 'Night'].forEach(function (cap) {
+    var im = document.getElementById('theme' + cap + 'Image');
+    if (im) im.addEventListener('input', highlightThemeImages);
+  });
+  bindColorPair('themeDayC1', 'themeDayC1Hex');
+  bindColorPair('themeDayC2', 'themeDayC2Hex');
+  bindColorPair('themeNightC1', 'themeNightC1Hex');
+  bindColorPair('themeNightC2', 'themeNightC2Hex');
+  bindColorPair('themeDayText', 'themeDayTextHex');
+  bindColorPair('themeNightText', 'themeNightTextHex');
+  buildThemeImages();
+})();
+
 ['styleFontMain', 'styleFontTime'].forEach(function (id) {
   var el = document.getElementById(id);
   if (el) el.addEventListener('change', updateTimePreview);
