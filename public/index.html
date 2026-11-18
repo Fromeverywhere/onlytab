@@ -96,6 +96,38 @@
   <!-- 提示 -->
   <div class="toast" id="toast"></div>
 
+  <!-- v0.10：图标编辑 / 预设选择弹层（编辑模式下单击图标、或右键空白处新增） -->
+  <div class="iemodal" id="ieModal" aria-hidden="true">
+    <div class="ie-box" role="dialog" aria-modal="true" aria-labelledby="ieTitle">
+      <div class="ie-head">
+        <b id="ieTitle">编辑图标</b>
+        <button class="ie-x" id="ieClose" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="ie-body">
+        <div class="ie-prevwrap"><div class="icon" id="iePrev">?</div></div>
+        <div class="ie-fields">
+          <label>名称<input id="ieName" type="text" maxlength="20" placeholder="例如 我的 NAS" /></label>
+          <label>网址<input id="ieUrl" type="text" placeholder="https://..." /></label>
+          <label>图标地址<input id="ieIcon" type="text" placeholder="/icons/xxx.png 或 https://..." /></label>
+          <div class="ie-row">
+            <label class="ie-chk"><input type="checkbox" id="ieBgOn" /> 自定义底板</label>
+            <input type="color" id="ieBg" value="#ffffff" />
+            <input type="range" id="ieBgOp" min="0" max="100" step="5" value="22" />
+            <span class="ie-op" id="ieBgVal">22%</span>
+          </div>
+          <label>所属分组<select id="ieGroup"></select></label>
+        </div>
+      </div>
+      <div class="ie-sub">点下面的预设图标可直接套用（预设可在控制台「预设管理」里增删改）</div>
+      <div class="ie-presets" id="iePresets"></div>
+      <div class="ie-foot">
+        <button class="ie-btn ghost danger" id="ieDel" type="button">删除</button>
+        <span class="ie-hint" id="ieHint"></span>
+        <button class="ie-btn" id="ieSave" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
   <script src="pageicons.js"></script>
   <script src="lunar.js"></script>
   <script src="home.js"></script>

@@ -78,8 +78,15 @@ const DEFAULT_CONFIG = {
     timeFontSize: 76,    // 时钟 字号(px)，日期按比例缩放
     timeColor: '#ffffff',// 时钟/日期 字体颜色（六位十六进制）
     tabColor: '#ffffff', // 标签下方名称 字体颜色（六位十六进制）
-    // v0.4：图标分散程度 1~6，越大格子间距越大、整页占比越松（整数）
+    // v0.10：图标分散程度 1~12，越大格子间距越大、整页占比越松（整数）
     iconSpread: 3,
+    // v0.10：图标底板背景（全局）。iconBg 为六位十六进制，空 = 用默认毛玻璃；
+    // iconBgOpacity 为 0~100（0 = 完全透明，即「无背景」）；单个图标可覆盖
+    iconBg: '',
+    iconBgOpacity: 22,
+    // v0.10：字体（空 = 系统默认）。fontFamily 作用于整页，timeFont 只作用于时钟/日期
+    fontFamily: '',
+    timeFont: '',
     // ---- 手机端适配（屏宽 <= 760px 生效，与桌面端互不干扰）----
     mobileColumns: 4,       // 手机端每行标签个数
     mobileIconSize: 38,     // 手机端图标大小 px
@@ -165,6 +172,37 @@ const DEFAULT_CONFIG = {
   // v0.9：可编辑的预设图标库（控制台「标签 → 预设图标」里可增删改）。空数组 = 用前端内置的一套
   presets: []
 };
+// v0.10：内置预设图标（用于「导出预设」在用户尚未自定义时给出一份完整清单）
+const DEFAULT_PRESETS = ('百度=/icons/baidu.png|Google=/icons/google.png|GitHub=/icons/github.png|哔哩哔哩=/icons/bilibili.png|YouTube=/icons/youtube.png' +
+  '|' +
+  'ChatGPT=/icons/chatgpt.png|DeepSeek=/icons/deepseek.png|Claude=/icons/claude.png|Gemini=/icons/gemini.png|Notion=/icons/notion.png' +
+  '|' +
+  'Telegram=/icons/telegram.png|豆瓣=/icons/douban.png|百度地图=/icons/baidumap.png|CloudFlare=/icons/cloudflare.png|Docker=/icons/docker.png' +
+  '|' +
+  'HomeAssistant=/icons/homeassistant.png|Vaultwarden=/icons/vaultwarden.png|天气=/icons/weather.png|immich=/icons/immich.png|Netflix=/icons/netflix.png' +
+  '|' +
+  'Cursor=/icons/cursor.png|Kimi=/icons/kimi.png|通义千问=/icons/qwen.png|豆包=/icons/doubao.png|Grok=/icons/grok.png' +
+  '|' +
+  'Manus=/icons/manus.png|Perplexity=/icons/perplexity.png|NVIDIA=/icons/nvidia.png|HuggingFace=/icons/huggingface.png|魔搭=/icons/modelscope.png' +
+  '|' +
+  'Ollama=/icons/ollama.png|VS Code=/icons/vscode.png|AWS=/icons/aws.png|阿里云=/icons/aliyun.png|腾讯云=/icons/tencentcloud.png' +
+  '|' +
+  '华为云=/icons/huawei.png|1Panel=/icons/1panel.png|AList=/icons/alist.png|AdGuard=/icons/adguard.png|Emby=/icons/emby.png' +
+  '|' +
+  'Jellyfin=/icons/jellyfin.png|Gitea=/icons/gitea.png|Grafana=/icons/grafana.png|Nextcloud=/icons/nextcloud.png|Node.js=/icons/nodejs.png' +
+  '|' +
+  'Python=/icons/python.png|PostgreSQL=/icons/postgresql.png|MySQL=/icons/mysql.png|青龙=/icons/qinglong.png|Uptime Kuma=/icons/uptimekuma.png' +
+  '|' +
+  'Tailscale=/icons/tailscale.png|RustDesk=/icons/rustdesk.png|WordPress=/icons/wordpress.png|qBittorrent=/icons/qbittorrent.png|飞牛 NAS=/icons/fnos.png' +
+  '|' +
+  '绿联 NAS=/icons/ugos.png|群晖=/icons/synology.png|OpenWrt=/icons/openwrt.png|Ubuntu=/icons/ubuntu.png|115网盘=/icons/115.png' +
+  '|' +
+  'PayPal=/icons/paypal.png|FlowUs=/icons/flowus.png|哪吒监控=/icons/nezha.png')
+  .split('|').filter(Boolean).map((s) => {
+    const i = s.lastIndexOf('=');
+    return { name: s.slice(0, i), url: s.slice(i + 1) };
+  });
+
 // 默认页模板（归一化时作为小组件兜底）
 const DEFAULT_PAGE = DEFAULT_CONFIG.pages[0];
 
@@ -301,12 +339,17 @@ function normalizePage(page) {
   page.tabs = page.tabs.filter(Boolean).map((t) => {
     if (!t.id || seen.has(t.id)) t.id = nextId();
     seen.add(t.id);
+    // v0.10：单个图标可自定义底板背景（'' = 跟随全局）
+    let ibo = parseInt(t.iconBgOpacity, 10);
+    if (isNaN(ibo)) ibo = -1; if (ibo > 100) ibo = 100;
     return {
       id: String(t.id).slice(0, 40),
       name: String(t.name || '').slice(0, 60),
       url: String(t.url || '').slice(0, 800),
       icon: String(t.icon || '').slice(0, 800),
-      group: String(t.group || '').slice(0, 40)
+      group: String(t.group || '').slice(0, 40),
+      iconBg: hex6(t.iconBg),
+      iconBgOpacity: ibo
     };
   });
 
@@ -470,6 +513,20 @@ function migrateConfig(cfg) {
   if (cfg.style) {
     cfg.style.showWidgetName = cfg.style.showWidgetName !== false;
     cfg.style.showGroupName = cfg.style.showGroupName !== false;
+    // v0.10：全局图标底板背景 / 字体
+    cfg.style.iconBg = hex6(cfg.style.iconBg);
+    let ibo = parseInt(cfg.style.iconBgOpacity, 10);
+    if (isNaN(ibo)) ibo = 22; if (ibo < 0) ibo = 0; if (ibo > 100) ibo = 100;
+    cfg.style.iconBgOpacity = ibo;
+    const famSafe = (v) => {
+      const s = String(v || '').slice(0, 160);
+      return /^[a-zA-Z0-9 ,'"\u4e00-\u9fa5_-]*$/.test(s) ? s : '';
+    };
+    cfg.style.fontFamily = famSafe(cfg.style.fontFamily);
+    cfg.style.timeFont = famSafe(cfg.style.timeFont);
+    let sp = parseInt(cfg.style.iconSpread, 10);
+    if (!sp || sp < 1) sp = 3; if (sp > 12) sp = 12;
+    cfg.style.iconSpread = sp;
   }
   // v0.9：可编辑预设图标库（名称 + 图片地址，最多 200 条）
   cfg.presets = (Array.isArray(cfg.presets) ? cfg.presets : []).slice(0, 200)
@@ -497,7 +554,8 @@ function migrateConfig(cfg) {
   }
   // 归一化 v0.4 新增字段（deepMerge 已补默认，这里做范围钳制）
   if (cfg.style) {
-    let sp = parseInt(cfg.style.iconSpread, 10); if (!sp || sp < 1) sp = 3; if (sp > 6) sp = 6;
+    // v0.10：分散程度上限从 6 放宽到 12（与前端滑块一致）
+    let sp = parseInt(cfg.style.iconSpread, 10); if (!sp || sp < 1) sp = 3; if (sp > 12) sp = 12;
     cfg.style.iconSpread = sp;
   }
   if (cfg.site) {
@@ -538,6 +596,10 @@ function sanitizeConfig(cfg) {
     delete w.qweatherKey;
     out.weather = w;
   }
+  // v0.10：预设图标库。用户没自定义过时下发内置清单，首页的图标选择弹层 / 控制台的预设管理都能直接用
+  out.presets = (Array.isArray(cfg.presets) && cfg.presets.length)
+    ? cfg.presets.map((p) => ({ name: p.name, url: p.url }))
+    : DEFAULT_PRESETS.map((p) => ({ name: p.name, url: p.url }));
   return out;
 }
 function cloneJSON(v) {
@@ -1546,6 +1608,163 @@ const server = http.createServer(async (req, res) => {
       });
       if (!out.length) { sendJSON(res, 400, { error: '没有读到有效数据行' }); return; }
       sendJSON(res, 200, { ok: true, total: out.length, tabs: out });
+      return;
+    }
+
+    // ---------- v0.10：首页直接编辑单个图标（新增 / 修改 / 删除） ----------
+    // 首页编辑模式下右键空白处选预设图标 → add；单击图标 → update；弹窗里删除 → delete
+    if (pathname === '/api/tabs' && req.method === 'POST') {
+      const sess = authInfo(req);
+      const buf = await readBody(req, 256 * 1024);
+      let posted;
+      try { posted = JSON.parse(buf.toString('utf8')); }
+      catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const myPages = pagesOf(sess, scopeOf(posted));
+      if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const page = getPage(myPages, posted && posted.pageId);
+      const action = String((posted && posted.action) || '');
+      const src = (posted && posted.tab) || {};
+      const gidSet = new Set((page.groups || []).map((g) => g.id));
+      const gid = gidSet.has(String(src.group || '')) ? String(src.group) : '';
+
+      const pick = (v, len) => String(v == null ? '' : v).trim().slice(0, len);
+      const iconOf = (v) => { const s = pick(v, 800); return (!s || /^(https?:\/\/|\/|data:image\/)/i.test(s)) ? s : ''; };
+      const applyTab = (t) => {
+        t.name = pick(src.name, 60) || t.name || '未命名';
+        t.url = pick(src.url, 800);
+        if (src.icon !== undefined) t.icon = iconOf(src.icon);
+        t.iconBg = hex6(src.iconBg);
+        let op = parseInt(src.iconBgOpacity, 10);
+        if (isNaN(op)) op = -1; if (op > 100) op = 100;
+        t.iconBgOpacity = op;
+        t.group = gid;
+      };
+
+      if (action === 'add') {
+        if ((page.tabs || []).length >= 400) { sendJSON(res, 400, { error: '图标数量已达上限' }); return; }
+        const used = new Set((page.tabs || []).map((t) => t.id));
+        let n = (page.tabs || []).length + 1, id = 't' + n;
+        while (used.has(id)) { n++; id = 't' + n; }
+        const t = { id: id, name: '', url: '', icon: '', group: gid, iconBg: '', iconBgOpacity: -1 };
+        applyTab(t);
+        page.tabs = (page.tabs || []).concat([t]);
+        const valid = topLevelValid(page);
+        let order = (page.layout.order || []).filter((x) => valid.indexOf(x) > -1);
+        valid.forEach((x) => { if (order.indexOf(x) < 0) order.push(x); });
+        const pos = order.indexOf('t:' + id);
+        if (!gid && pos > -1) { order.splice(pos, 1); order.push('t:' + id); }
+        page.layout.order = order;
+      } else if (action === 'update') {
+        const id = pick(src.id, 40);
+        const t = (page.tabs || []).find((x) => x.id === id);
+        if (!t) { sendJSON(res, 404, { error: '图标不存在' }); return; }
+        const oldGroup = t.group;
+        applyTab(t);
+        // 换组后要重建顶层顺序（进组不再占顶层位置，出组补回末尾）
+        if (oldGroup !== t.group) {
+          const valid = topLevelValid(page);
+          let order = (page.layout.order || []).filter((x) => valid.indexOf(x) > -1);
+          valid.forEach((x) => { if (order.indexOf(x) < 0) order.push(x); });
+          page.layout.order = order;
+        }
+      } else if (action === 'delete') {
+        const id = pick(src.id, 40);
+        const i = (page.tabs || []).findIndex((x) => x.id === id);
+        if (i < 0) { sendJSON(res, 404, { error: '图标不存在' }); return; }
+        page.tabs.splice(i, 1);
+        page.groups = (page.groups || []).filter((g) => page.tabs.some((t) => t.group === g.id));
+        const valid = topLevelValid(page);
+        page.layout.order = (page.layout.order || []).filter((x) => valid.indexOf(x) > -1);
+        valid.forEach((x) => { if (page.layout.order.indexOf(x) < 0) page.layout.order.push(x); });
+      } else {
+        sendJSON(res, 400, { error: 'unknown action' }); return;
+      }
+      saveConfig(config);
+      sendJSON(res, 200, {
+        ok: true, action: action, pageId: page.id,
+        tabs: page.tabs, groups: page.groups, order: page.layout.order
+      });
+      return;
+    }
+
+    // ---------- v0.10：预设图标 Excel（导出 / 模板 / 导入） ----------
+    if (pathname === '/api/presets/export.xlsx' && req.method === 'GET') {
+      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const list = (config.presets && config.presets.length) ? config.presets : DEFAULT_PRESETS;
+      const rows = [['名称', '图标地址']].concat(list.map((p) => [p.name, p.url]));
+      let buf;
+      try { buf = xlsx.build({ sheets: [{ name: '预设图标', rows: rows, widths: [24, 56] }] }); }
+      catch (e) { sendJSON(res, 500, { error: '生成失败：' + e.message }); return; }
+      const d = new Date(), pad = (n) => String(n).padStart(2, '0');
+      const name = `onlytab-presets-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.xlsx`;
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="${name}"`,
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store'
+      });
+      res.end(buf);
+      return;
+    }
+    if (pathname === '/api/presets/template.xlsx' && req.method === 'GET') {
+      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const head = ['名称', '图标地址'];
+      const sample = [
+        ['我的 NAS', 'https://example.com/nas.png'],
+        ['内网面板', '/icons/1panel.png']
+      ];
+      const help = [
+        ['OnlyTab 预设图标模板说明'],
+        ['1. 只在「预设图标」工作表填写，第一行表头请勿删除。'],
+        ['2. 名称：显示在图标选择弹层里的文字，最多 30 字。'],
+        ['3. 图标地址：https:// 图片地址、/icons/xxx.png 站内路径，或 /uploads/... 上传地址。'],
+        ['4. 导入后会整体替换当前预设图标库（上限 200 条），导入前建议先「导出预设」。'],
+        ['5. 留空的「名称」或「图标地址」行会被忽略。']
+      ];
+      let buf;
+      try {
+        buf = xlsx.build({ sheets: [
+          { name: '预设图标', rows: [head].concat(sample), widths: [24, 56] },
+          { name: '填写说明', rows: help, widths: [110], header: true, freeze: false }
+        ] });
+      } catch (e) { sendJSON(res, 500, { error: '生成失败：' + e.message }); return; }
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': 'attachment; filename="onlytab-presets-template.xlsx"',
+        'Content-Length': buf.length,
+        'Cache-Control': 'no-store'
+      });
+      res.end(buf);
+      return;
+    }
+    if (pathname === '/api/presets/import' && req.method === 'POST') {
+      if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const buf = await readBody(req, 8 * 1024 * 1024);
+      let posted;
+      try { posted = JSON.parse(buf.toString('utf8')); }
+      catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const b64 = String((posted && posted.data) || '').replace(/^data:[^;]*;base64,/, '');
+      if (!b64) { sendJSON(res, 400, { error: '缺少文件内容' }); return; }
+      let rows;
+      try { rows = xlsx.parse(Buffer.from(b64, 'base64')).rows; }
+      catch (e) { sendJSON(res, 400, { error: '解析失败：' + e.message }); return; }
+      rows = rows.filter((r) => r && r.some((c) => String(c || '').trim()));
+      if (!rows.length) { sendJSON(res, 400, { error: '表格是空的' }); return; }
+      const first = rows[0].map((c) => String(c || '').trim());
+      const hasHead = first.some((c) => /^(名称|图标地址|图标|name|url|icon)$/i.test(c));
+      const body = (hasHead ? rows.slice(1) : rows).slice(0, 200);
+      const out = [];
+      body.forEach((r) => {
+        const name = String(r[0] || '').trim().slice(0, 30);
+        let url = String(r[1] || '').trim().slice(0, 800);
+        if (url && !/^(https?:\/\/|\/|data:image\/)/i.test(url)) url = '';
+        if (!name || !url) return;
+        out.push({ name: name, url: url });
+      });
+      if (!out.length) { sendJSON(res, 400, { error: '没有读到有效的预设（名称 + 图标地址）' }); return; }
+      config.presets = out;
+      saveConfig(config);
+      sendJSON(res, 200, { ok: true, total: out.length, presets: out });
       return;
     }
 

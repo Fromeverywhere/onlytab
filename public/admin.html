@@ -257,29 +257,158 @@
       .savebar .inner { padding: 0 12px; gap: 8px; }
       .btn { padding: 9px 14px; }
     }
+
+    /* ==========================================================
+       v0.10 面板式布局（参考宝塔 / 1Panel）：左侧导航 + 顶部页头 + 内容卡片
+       ========================================================== */
+    :root { --side-w: 228px; --line: #e3eaf4; }
+    body { background: #f4f7fb; color: #1f2d3d; height: 100vh; min-height: 100vh; overflow: hidden; display: block; }
+    .app { display: flex; height: 100vh; overflow: hidden; }
+    .side { width: var(--side-w); flex: 0 0 var(--side-w); background: #131c2b; display: flex; flex-direction: column; overflow: hidden; }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 16px 16px 14px; border-bottom: 1px solid rgba(255,255,255,.07); }
+    .brand .logo { width: 34px; height: 34px; border-radius: 10px; flex: 0 0 34px;
+      background: linear-gradient(135deg,#3b82f6,#22d3ee); display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 6px 16px rgba(59,130,246,.42); }
+    .brand .logo svg { width: 19px; height: 19px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .brand b { display: block; color: #fff; font-size: 14.5px; letter-spacing: .4px; }
+    .brand small { display: block; color: #7d8ea8; font-size: 11px; margin-top: 2px; }
+    .nav { display: block; flex: 1 1 auto; overflow-y: auto; padding: 6px 10px 14px; margin: 0;
+      background: transparent; border: none; box-shadow: none; border-radius: 0; position: static; scrollbar-width: thin; }
+    .ngt { display: block; padding: 12px 10px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 1.4px; color: #5d6f8c; }
+    .nav button { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
+      padding: 9px 11px; margin-bottom: 2px; border: none; border-radius: 9px; background: transparent;
+      color: #b9c7db; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+      transition: background .16s, color .16s, box-shadow .16s; }
+    .nav button svg { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: currentColor;
+      stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+    .nav button:hover { background: rgba(255,255,255,.07); color: #eaf2ff; }
+    .nav button.active { background: linear-gradient(135deg,#2563eb,#3b82f6); color: #fff; box-shadow: 0 6px 16px rgba(37,99,235,.34); }
+    .nav button.active svg { opacity: 1; }
+    .side-foot { flex: 0 0 auto; padding: 10px; border-top: 1px solid rgba(255,255,255,.07); display: flex; flex-direction: column; gap: 6px; }
+    .side-foot button { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.04); color: #b9c7db; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+    .side-foot button:hover { background: rgba(255,255,255,.1); color: #fff; }
+    .main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .tophead { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 13px 22px; background: #fff; border-bottom: 1px solid var(--line); }
+    .tophead h1 { font-size: 17.5px; font-weight: 700; color: #0f2440; }
+    .tophead .th-sub { font-size: 12px; color: #7b8ca3; margin-top: 3px; }
+    .th-r { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+    .content { flex: 1 1 auto; overflow-y: auto; padding: 16px 22px 22px; scrollbar-width: thin; }
+    .content::-webkit-scrollbar { width: 9px; }
+    .content::-webkit-scrollbar-thumb { background: #cfdcec; border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+    .admin { max-width: none; margin: 0; padding: 0; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 15px 18px; margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(15,36,64,.05); }
+    .card h2 { font-size: 14.5px; margin-bottom: 12px; color: #1b3150; }
+    .card h2 .dot { width: 3px; height: 15px; border-radius: 2px; background: linear-gradient(180deg,#3b82f6,#22d3ee); }
+    .savebar { flex: 0 0 auto; position: static; background: #fff; border-top: 1px solid var(--line);
+      padding: 10px 22px; margin: 0; backdrop-filter: none; z-index: 1; }
+    .savebar .inner { max-width: none; padding: 0; justify-content: flex-end; }
+    .topbar { display: none; }
+    .pair { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+    .pair input[type=range] { flex: 1 1 auto; min-width: 80px; accent-color: #3b82f6; height: 22px; padding: 0; border: none; background: transparent; box-shadow: none; }
+    .pair input[type=number] { flex: 0 0 78px; width: 78px; }
+    /* 预设管理页 */
+    .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; margin-top: 10px; }
+    .pcell { position: relative; background: #f7fbff; border: 1px solid #e3edfb; border-radius: 10px; padding: 8px 4px; text-align: center; }
+    .pcell img { width: 40px; height: 40px; object-fit: cover; border-radius: 9px; background: #eaf3ff; }
+    .pcell .n { font-size: 11px; color: #334e68; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pcell .act { position: absolute; inset: auto 0 0 0; display: flex; justify-content: center; gap: 4px; opacity: 0; transition: opacity .15s; padding-bottom: 3px; }
+    .pcell:hover .act { opacity: 1; }
+    .pcell .act button { border: none; border-radius: 6px; font-size: 10.5px; padding: 2px 6px; cursor: pointer; background: #dbeafe; color: #1f4d8f; }
+    .pcell .act button.del { background: #fee2e2; color: #b91c1c; }
+
+    /* 窄屏：侧栏折成顶部横向菜单 */
+    @media (max-width: 900px) {
+      .app { flex-direction: column; }
+      .side { width: 100%; flex: 0 0 auto; flex-direction: row; align-items: center; }
+      .brand { padding: 8px 12px; border-bottom: none; border-right: 1px solid rgba(255,255,255,.08); flex: 0 0 auto; }
+      .brand b { font-size: 13px; } .brand small { display: none; }
+      .brand .logo { width: 28px; height: 28px; flex-basis: 28px; border-radius: 8px; }
+      .brand .logo svg { width: 16px; height: 16px; }
+      .nav { display: flex; flex: 1 1 auto; overflow-x: auto; overflow-y: hidden; padding: 6px 8px; gap: 2px; }
+      .ngt { display: none; }
+      .nav button { width: auto; flex: 0 0 auto; margin: 0; padding: 7px 10px; font-size: 12px; }
+      .nav button svg { display: none; }
+      .side-foot { flex-direction: row; padding: 6px; border-top: none; border-left: 1px solid rgba(255,255,255,.08); }
+      .side-foot button { width: auto; padding: 6px 9px; font-size: 11.5px; }
+      .tophead { padding: 10px 14px; }
+      .content { padding: 12px 14px 18px; }
+      .savebar { padding: 8px 14px; }
+    }
   </style>
 </head>
 <body>
-  <div class="admin">
-    <div class="topbar">
-      <span class="who hidden" id="whoami">控制台</span>
-      <div class="tb-actions">
-        <button class="btn ghost sm" type="button" id="homeBtn">← 返回首页</button>
-        <button class="btn ghost sm hidden" type="button" id="logoutBtn">退出登录</button>
+  <div class="app">
+    <aside class="side">
+      <div class="brand">
+        <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h6"/></svg></span>
+        <div><b>OnlyTab</b><small>控制台 · v0.10</small></div>
       </div>
-    </div>
-    <h1>OnlyTab 控制台</h1>
+      <nav class="nav" id="nav">
+        <div class="ngroup">
+          <span class="ngt">站点</span>
+          <button type="button" data-page="site" class="active" data-admin-only>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/><path d="M4 6h2M10 6h10M4 12h10M18 12h2M4 18h4M12 18h8"/></svg>
+            <span>站点与样式</span>
+          </button>
+          <button type="button" data-page="bg" data-admin-only>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-6 6"/></svg>
+            <span>背景与特效</span>
+          </button>
+          <button type="button" data-page="search" data-admin-only>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+            <span>搜索引擎</span>
+          </button>
+        </div>
+        <div class="ngroup">
+          <span class="ngt">内容</span>
+          <button type="button" data-page="pages">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="12" height="14" rx="2"/><path d="M8 21h9a2 2 0 0 0 2-2V8"/></svg>
+            <span>分页面</span>
+          </button>
+          <button type="button" data-page="widgets">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>
+            <span>小组件</span>
+          </button>
+          <button type="button" data-page="tabs">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+            <span>标签清单</span>
+          </button>
+          <button type="button" data-page="presets">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><path d="M17 13v8M13 17h8"/></svg>
+            <span>预设管理</span>
+          </button>
+        </div>
+        <div class="ngroup">
+          <span class="ngt">系统</span>
+          <button type="button" data-page="accounts" id="accountNav">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6"/></svg>
+            <span>账号与用户</span>
+          </button>
+          <button type="button" data-page="backup" data-admin-only>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="M8 10l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <span>备份与恢复</span>
+          </button>
+        </div>
+      </nav>
+      <div class="side-foot">
+        <button type="button" id="homeBtn">← 返回首页</button>
+        <button type="button" id="logoutBtn" class="hidden">退出登录</button>
+      </div>
+    </aside>
 
-    <nav class="nav" id="nav">
-      <button type="button" data-page="site" class="active" data-admin-only>站点与样式</button>
-      <button type="button" data-page="bg" data-admin-only>背景</button>
-      <button type="button" data-page="search" data-admin-only>搜索引擎</button>
-      <button type="button" data-page="widgets">小组件</button>
-      <button type="button" data-page="pages">分页面</button>
-      <button type="button" data-page="tabs">标签</button>
-      <button type="button" data-page="accounts" id="accountNav">账号与用户</button>
-      <button type="button" data-page="backup" data-admin-only>备份与恢复</button>
-    </nav>
+    <main class="main">
+      <header class="tophead">
+        <div>
+          <h1 id="pageTitle">站点与样式</h1>
+          <div class="th-sub" id="pageSub">站点标题、版权备案、字号字体与布局</div>
+        </div>
+        <div class="th-r"><span class="who hidden" id="whoami">控制台</span></div>
+      </header>
+      <div class="content">
+        <div class="admin">
 
     <!-- ============ 站点与样式 ============ -->
     <section class="page" data-page="site">
@@ -305,38 +434,73 @@
       </div>
 
       <div class="card">
-        <h2><span class="dot"></span>样式设置（桌面端）</h2>
+        <h2><span class="dot"></span>样式 · 桌面端</h2>
         <div class="row">
-          <div><label>每行标签个数（横排，默认 12）</label><input type="number" id="styleColumns" min="1" max="16" step="1" /></div>
-          <div><label>图标大小 (px)</label><input type="number" id="styleIconSize" min="24" max="128" step="2" /></div>
+          <div><label>桌面端 · 每行图标个数</label><input type="number" id="styleColumns" min="1" max="16" step="1" /></div>
+          <div><label>桌面端 · 图标大小 (px)</label><input type="number" id="styleIconSize" min="24" max="128" step="2" /></div>
         </div>
         <div class="row">
           <div style="flex:1 1 100%;">
-            <label>图标分散程度（1 最紧凑 ~ 6 最分散，控制整页图标占比）</label>
-            <select id="styleIconSpread">
-              <option value="1">1 · 很紧凑</option><option value="2">2 · 紧凑</option>
-              <option value="3" selected>3 · 适中（默认）</option><option value="4">4 · 舒展</option>
-              <option value="5">5 · 较散</option><option value="6">6 · 最分散</option>
-            </select>
+            <label>桌面端 · 图标分散程度（1 最紧凑 ~ 12 最分散，控制整页留白与间距）</label>
+            <div class="pair">
+              <input type="range" id="styleSpreadRange" min="1" max="12" step="1" />
+              <input type="number" id="styleSpreadNum" min="1" max="12" step="1" />
+            </div>
           </div>
         </div>
         <div class="row">
           <div>
-            <label>标签名称 粗细</label>
+            <label>桌面端 · 图标名称粗细</label>
             <select id="styleWeight">
               <option value="300">细 (300)</option><option value="400">常规 (400)</option>
               <option value="500">中等 (500)</option><option value="600">加粗 (600)</option><option value="700">特粗 (700)</option>
             </select>
           </div>
           <div>
-            <label>显示读秒</label>
+            <label>时钟 · 是否显示秒</label>
             <select id="styleSeconds"><option value="1">显示（时:分:秒）</option><option value="0">不显示（时:分）</option></select>
           </div>
         </div>
+
+        <!-- v0.10：字体（整页 / 时钟分开选） -->
+        <div style="margin-top:10px; border-top:1px dashed #cdd9e8; padding-top:12px;">
+          <label style="font-weight:600; color:#243b5e; margin-top:0;">字体</label>
+          <div class="row" style="margin-top:6px;">
+            <div>
+              <label>整页字体（图标名称 / 小组件 / 分组）</label>
+              <select id="styleFontMain"></select>
+            </div>
+            <div>
+              <label>时钟 / 日期 字体</label>
+              <select id="styleFontTime"></select>
+            </div>
+          </div>
+          <div class="hint" style="font-size:12px;">字体来自系统已安装的字库；换设备后如果没装某款字体会自动回落到系统默认。</div>
+        </div>
+
+        <!-- v0.10：全局图标底板颜色 -->
+        <div style="margin-top:10px; border-top:1px dashed #cdd9e8; padding-top:12px;">
+          <label style="font-weight:600; color:#243b5e; margin-top:0;">图标底板</label>
+          <div class="desc" style="margin:4px 0 8px;">统一给所有图标铺一层底色；透明度过低等于「没有背景」。单个图标可在首页编辑模式下单独设置，覆盖这里的全局值。</div>
+          <div class="row">
+            <div style="flex:0 0 190px;">
+              <label>底色</label>
+              <div class="color-row"><input type="color" id="styleIconBg" /><input type="text" id="styleIconBgHex" placeholder="#ffffff" maxlength="7" /></div>
+            </div>
+            <div style="flex:1 1 220px;">
+              <label>不透明度（0 = 完全透明，即无背景）</label>
+              <div class="pair">
+                <input type="range" id="styleIconBgOp" min="0" max="100" step="2" />
+                <input type="number" id="styleIconBgOpNum" min="0" max="100" step="2" />
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- v0.9：小组件 / 分组名称显示开关 -->
-        <div style="margin-top:8px; border-top:1px dashed #cdd9e8; padding-top:12px;">
+        <div style="margin-top:10px; border-top:1px dashed #cdd9e8; padding-top:12px;">
           <label style="font-weight:600; color:#243b5e; margin-top:0;">名称显示（小组件 / 分组）</label>
-          <div class="desc" style="margin:4px 0 8px;">名字画在卡片<b>框外底部</b>，与图标最下沿对齐；关闭后卡片会占满整格（更高）。</div>
+          <div class="desc" style="margin:4px 0 8px;">名字画在卡片<b>框外底部居中</b>，卡片下边与同排图标下沿齐平；关闭后卡片会占满整格（更高）。</div>
           <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;margin:0 0 8px;">
             <input type="checkbox" id="styleShowWidgetName" style="width:auto;" checked />
             显示小组件名称（天气 / 日历 / 图片 …）
@@ -348,12 +512,12 @@
           </label>
         </div>
 
-        <div style="margin-top:6px; border-top:1px dashed #cdd9e8; padding-top:12px;">
-          <label style="font-weight:600; color:#243b5e;">时钟 / 日期 字体（时钟与日期同步生效）</label>
+        <div style="margin-top:10px; border-top:1px dashed #cdd9e8; padding-top:12px;">
+          <label style="font-weight:600; color:#243b5e;">时钟 / 日期 字号与颜色</label>
           <div class="row" style="margin-top:6px;">
-            <div><label>字号 (px)</label><input type="number" id="styleTimeSize" min="32" max="160" step="2" /></div>
+            <div><label>桌面端 · 时钟字号 (px)</label><input type="number" id="styleTimeSize" min="32" max="160" step="2" /></div>
             <div>
-              <label>粗细</label>
+              <label>桌面端 · 时钟粗细</label>
               <select id="styleTimeWeight">
                 <option value="100">极细 (100)</option><option value="200">特细 (200)</option>
                 <option value="300">细 (300)</option><option value="400">常规 (400)</option>
@@ -367,7 +531,7 @@
               <div class="color-row"><input type="color" id="styleTimeColor" /><input type="text" id="styleTimeColorHex" placeholder="#ffffff" maxlength="7" /></div>
             </div>
             <div>
-              <label>标签名称 颜色（六位十六进制）</label>
+              <label>图标名称 颜色（六位十六进制）</label>
               <div class="color-row"><input type="color" id="styleTabColor" /><input type="text" id="styleTabColorHex" placeholder="#ffffff" maxlength="7" /></div>
             </div>
           </div>
@@ -375,22 +539,23 @@
             <div class="tp-clock" id="tpClock">12:34:56</div>
             <div class="tp-date" id="tpDate">2026年11月11日 星期三</div>
           </div>
-          <div class="hint" style="font-size:12px;">↑ 实时预览，字号/粗细/颜色同时作用于时钟与日期两行。</div>
+          <div class="hint" style="font-size:12px;">↑ 实时预览，字号 / 粗细 / 字体 / 颜色同时作用于时钟与日期两行。</div>
         </div>
+      </div>
 
-        <div style="margin-top:12px; border-top:1px dashed #cdd9e8; padding-top:12px;">
-          <label style="font-weight:600; color:#243b5e; margin-top:0;">📱 手机端适配（屏宽 ≤ 760px 生效）</label>
-          <div class="row" style="margin-top:6px;">
-            <div><label>手机端 每行标签个数</label><input type="number" id="styleMobileColumns" min="1" max="10" step="1" /></div>
-            <div><label>手机端 图标大小 (px)</label><input type="number" id="styleMobileIcon" min="24" max="96" step="2" /></div>
-          </div>
-          <div class="row">
-            <div><label>手机端 时钟字号 (px)</label><input type="number" id="styleMobileTime" min="30" max="80" step="2" /></div>
-            <div><label>手机端 标签名称字号 (px)</label><input type="number" id="styleMobileFont" min="10" max="20" step="1" /></div>
-          </div>
-          <div class="row">
-            <div><label>手机端 最多显示标签数量（0 = 全部显示）</label><input type="number" id="styleMobileMaxTabs" min="0" max="200" step="1" /></div>
-          </div>
+      <div class="card">
+        <h2><span class="dot"></span>样式 · 手机端（屏宽 ≤ 760px 生效）</h2>
+        <div class="desc">与桌面端同一套配置体系，只是各管各的数值，互不影响。</div>
+        <div class="row">
+          <div><label>手机端 · 每行图标个数</label><input type="number" id="styleMobileColumns" min="1" max="10" step="1" /></div>
+          <div><label>手机端 · 图标大小 (px)</label><input type="number" id="styleMobileIcon" min="24" max="96" step="2" /></div>
+        </div>
+        <div class="row">
+          <div><label>手机端 · 时钟字号 (px)</label><input type="number" id="styleMobileTime" min="30" max="80" step="2" /></div>
+          <div><label>手机端 · 图标名称字号 (px)</label><input type="number" id="styleMobileFont" min="10" max="20" step="1" /></div>
+        </div>
+        <div class="row">
+          <div><label>手机端 · 最多显示图标数量（0 = 全部显示）</label><input type="number" id="styleMobileMaxTabs" min="0" max="200" step="1" /></div>
         </div>
       </div>
 
@@ -674,6 +839,27 @@
       </div>
     </section>
 
+    <!-- ============ 预设管理（v0.10） ============ -->
+    <section class="page hidden" data-page="presets">
+      <div class="card">
+        <h2><span class="dot"></span>预设图标库</h2>
+        <div class="desc">
+          这里管理首页「添加 / 编辑图标」时弹出的那套预设。可以新增、改名称、换图片、删除，也可以整库导入导出。
+          <b>单个图标的名称 / 网址 / 底板颜色，已经改到首页编辑模式里直接点图标修改</b>。
+        </div>
+        <div class="pg-tools" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 4px;">
+          <button class="btn sm" type="button" id="presetAddBtn">＋ 新增预设</button>
+          <button class="btn ghost sm" type="button" id="presetManageBtn">图标库（弹层管理）</button>
+          <button class="btn ghost sm" type="button" id="presetExExportBtn">⬇ 导出预设（Excel）</button>
+          <button class="btn ghost sm" type="button" id="presetExTplBtn">⬇ 下载预设模板</button>
+          <button class="btn ghost sm" type="button" id="presetExImportBtn">⬆ 导入预设（Excel）</button>
+          <span class="status" id="presetStatus" style="font-size:12px;"></span>
+        </div>
+        <input type="file" id="presetExFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" />
+        <div class="pgrid" id="presetGrid"></div>
+      </div>
+    </section>
+
     <!-- ============ 备份与恢复 ============ -->
     <section class="page hidden" data-page="backup">
       <div class="card">
@@ -767,14 +953,17 @@
       </div>
     </section>
 
-    <div class="savebar">
-      <div class="inner">
-        <span class="status" id="status"></span>
-        <button class="btn ghost" type="button" id="resetBtn">恢复默认</button>
-        <button class="btn" type="button" id="saveBtn">保存</button>
+        </div><!-- /.admin -->
+      </div><!-- /.content -->
+      <div class="savebar">
+        <div class="inner">
+          <span class="status" id="status"></span>
+          <button class="btn ghost" type="button" id="resetBtn">恢复默认</button>
+          <button class="btn" type="button" id="saveBtn">保存</button>
+        </div>
       </div>
-    </div>
-  </div>
+    </main>
+  </div><!-- /.app -->
 
   <!-- 预设图标选择弹层（v0.9：支持新增 / 修改 / 删除预设） -->
   <div class="iconpick" id="iconPick">

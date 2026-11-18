@@ -21,11 +21,12 @@ var BG_PRESETS = [
   'linear-gradient(135deg,#0f2027 0%,#203a43 50%,#2c5364 100%)'
 ];
 var BG_PRESET_LABELS = ['深蓝', '紫粉', '日落', '薄荷', '暗夜'];
+// v0.10：5 张本地壁纸（public/bg，随镜像一起打包，离线也能用）+ 3 张在线图床
+// v0.10：全部换成本地壁纸（public/bg），不再依赖境外图床，国内网络也能秒开
 var BG_IMAGES = [
-  'https://picsum.photos/seed/onlytab-a/1920/1080',
-  'https://picsum.photos/seed/onlytab-b/1920/1080',
-  'https://picsum.photos/seed/onlytab-c/1920/1080'
+  '/bg/aurora.jpg', '/bg/dusk.jpg', '/bg/sakura.jpg', '/bg/ink.jpg', '/bg/nebula.jpg'
 ];
+var BG_IMAGE_LABELS = ['极光', '暮色', '樱粉', '水墨', '星云'];
 // 预设图标：已保存到本地 public/icons，直接走 /icons/xxx.png，不再依赖图床
 // v0.9：内置一套作为初始值，之后可在控制台里新增 / 修改 / 删除，结果存 config.presets
 var BUILTIN_PRESETS = [
@@ -106,6 +107,42 @@ function syncPresetsFromConfig() {
   PRESET_ICONS = list.length ? list : BUILTIN_PRESETS.slice();
 }
 
+// v0.10：字体候选（存的是完整 CSS font-family 栈，直接写进 --font-main / --font-time）
+var FONT_MAIN = [
+  ['系统默认（苹方 / 微软雅黑）', ''],
+  ['微软雅黑 / 苹方', '"Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif'],
+  ['思源黑体 / Noto Sans SC', '"Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei", sans-serif'],
+  ['苹方 PingFang SC（macOS 原生）', '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif'],
+  ['等线 DengXian（细净）', '"DengXian", "等线", "PingFang SC", "Microsoft YaHei", sans-serif'],
+  ['宋体 / SimSun（衬线）', '"Songti SC", "SimSun", "宋体", "Noto Serif SC", Georgia, serif'],
+  ['楷体 / Kaiti（手写感）', '"Kaiti SC", "KaiTi", "楷体", "STKaiti", serif'],
+  ['仿宋 / FangSong', '"FangSong", "仿宋", "STFangsong", serif'],
+  ['等宽 Consolas / JetBrains Mono', 'Consolas, "JetBrains Mono", "Cascadia Mono", "Courier New", monospace']
+];
+var FONT_TIME = [
+  ['跟随整页字体', ''],
+  ['细体 Segoe UI Light', '"Segoe UI Light", "Segoe UI", "Helvetica Neue", sans-serif'],
+  ['Bahnschrift（数字科技感）', '"Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif'],
+  ['Arial Black（粗壮）', '"Arial Black", Arial, sans-serif'],
+  ['Georgia（衬线）', '"Georgia", "Times New Roman", "Songti SC", serif'],
+  ['Consolas（等宽数字）', 'Consolas, "SF Mono", "Courier New", monospace'],
+  ['Impact（超粗）', 'Impact, "Arial Black", sans-serif']
+];
+function fillFontSelects() {
+  var a = document.getElementById('styleFontMain');
+  if (a && !a.options.length) {
+    a.innerHTML = FONT_MAIN.map(function (f) {
+      return '<option value="' + escapeAttr(f[1]) + '">' + escapeHtml(f[0]) + '</option>';
+    }).join('');
+  }
+  var b = document.getElementById('styleFontTime');
+  if (b && !b.options.length) {
+    b.innerHTML = FONT_TIME.map(function (f) {
+      return '<option value="' + escapeAttr(f[1]) + '">' + escapeHtml(f[0]) + '</option>';
+    }).join('');
+  }
+}
+
 // 与服务端默认一致的兜底默认（用于「恢复默认」）
 var DEFAULTS = {
   site: { title: 'OnlyTab', copyright: 'Fromeverywhere © 2026 OnlyTab', icp: '', police: '', policeIcon: true, background: '',
@@ -124,7 +161,9 @@ var DEFAULTS = {
   weather: { mode: 'auto', city: '', provider: 'chinaweather', qweatherPrivateKey: '', qweatherKid: '', qweatherProjectId: '' },
   style: { columns: 12, iconSize: 46, fontWeight: 400, showSeconds: true, timeFontWeight: 400, timeFontSize: 76,
     timeColor: '#ffffff', tabColor: '#ffffff', iconSpread: 3, mobileColumns: 4, mobileIconSize: 38, mobileTimeSize: 40,
-    mobileTabFontSize: 12, mobileMaxTabs: 0 },
+    mobileTabFontSize: 12, mobileMaxTabs: 0,
+    iconBg: '', iconBgOpacity: 22, fontFamily: '', timeFont: '',
+    showWidgetName: true, showGroupName: true },
   layout: { order: [
     't:t1','t:t2','t:t3','t:t4','t:t5','t:t6','t:t7','t:t8','t:t9','t:t10','t:t11','t:t12',
     't:t13','t:t14','t:t15','t:t16','t:t17','t:t18','t:t19','t:t20','t:t21','t:t22','t:t23','t:t24',
@@ -165,6 +204,18 @@ var DEFAULTS = {
 };
 
 // ---------- 子页面导航 ----------
+// v0.10：面板式布局 —— 顶栏标题 / 副标题随菜单切换
+var PAGE_META = {
+  site: ['站点与样式', '站点标题、版权备案、字号字体、图标底板与布局'],
+  bg: ['背景与特效', '背景模式、预设壁纸、整图毛玻璃 / 雨天水珠'],
+  search: ['搜索引擎', '默认引擎与自定义搜索链接'],
+  pages: ['分页面', '像浏览器标签页一样分屏，访客公开页与我的分页面互不影响'],
+  widgets: ['小组件', '天气 / 日历 / 图片组件实例与毛玻璃'],
+  tabs: ['标签清单', '逐条改名称与网址，图标颜色去首页编辑模式里改'],
+  presets: ['预设管理', '预设图标库的增删改与 Excel 导入导出'],
+  accounts: ['账号与用户', '登录账号、头像、注册审批与普通用户'],
+  backup: ['备份与恢复', '配置导出导入与全局默认']
+};
 function switchPage(name) {
   Array.prototype.forEach.call(document.querySelectorAll('.nav button'), function (b) {
     b.classList.toggle('active', b.dataset.page === name);
@@ -172,6 +223,13 @@ function switchPage(name) {
   Array.prototype.forEach.call(document.querySelectorAll('.page'), function (s) {
     s.classList.toggle('hidden', s.dataset.page !== name);
   });
+  var meta = PAGE_META[name] || ['控制台', ''];
+  var t = document.getElementById('pageTitle');
+  var sub = document.getElementById('pageSub');
+  if (t) t.textContent = meta[0];
+  if (sub) sub.textContent = meta[1];
+  var c = document.querySelector('.content');
+  if (c) c.scrollTop = 0;
 }
 document.getElementById('nav').addEventListener('click', function (e) {
   var b = e.target.closest('.nav button');
@@ -497,23 +555,24 @@ function renderTabs() {
     item.className = 'tedit';
     item.innerHTML =
       '<div class="trow">' +
-        '<div class="ic" id="prev-' + i + '" title="点击选预设图标">' + iconPreview(t.icon, t.name) + '</div>' +
+        '<div class="ic" title="图标在首页编辑模式下单击修改">' + iconPreview(t.icon, t.name) + '</div>' +
         '<input type="text" placeholder="名称" value="' + escapeAttr(t.name) + '" data-i="' + i + '" class="t-name" style="flex:1">' +
       '</div>' +
       '<input type="text" placeholder="跳转 URL（https://...）" value="' + escapeAttr(t.url) + '" data-i="' + i + '" class="t-url" style="width:100%;margin-bottom:6px">' +
-      '<input type="text" placeholder="图标 URL 或选预设" value="' + escapeAttr(t.icon) + '" data-i="' + i + '" class="t-icon" style="width:100%;margin-bottom:6px">' +
       '<select class="t-group" data-i="' + i + '" style="width:100%;margin-bottom:6px">' + groupOptions(t.group) + '</select>' +
       '<div class="mini">' +
-        '<span class="pickbtn" data-pick="' + i + '">预设图标</span>' +
-        '<span class="pickbtn" id="up-' + i + '">上传</span>' +
-        '<input type="file" id="upf-' + i + '" accept="image/*" class="hidden">' +
         '<button class="btn ghost sm" type="button" data-up="' + i + '">↑</button>' +
         '<button class="btn ghost sm" type="button" data-down="' + i + '">↓</button>' +
         '<button class="btn danger sm" type="button" data-del="' + i + '">删</button>' +
+        '<span class="hint" style="font-size:11px;">图标：首页「编辑」后单击图标即可改</span>' +
       '</div>';
     box.appendChild(item);
-    item.querySelector('.t-name').oninput = function (e) { EP.tabs[i].name = e.target.value; document.getElementById('prev-' + i).innerHTML = iconPreview(EP.tabs[i].icon, EP.tabs[i].name); };
-    item.querySelector('.t-url').oninput = function (e) { EP.tabs[i].url = e.target.value; };
+    item.querySelector('.t-name').oninput = function (e) {
+      EP.tabs[i].name = e.target.value;
+      item.querySelector('.ic').innerHTML = iconPreview(EP.tabs[i].icon, EP.tabs[i].name);
+      markDirty();
+    };
+    item.querySelector('.t-url').oninput = function (e) { EP.tabs[i].url = e.target.value; markDirty(); };
     var gsel = item.querySelector('.t-group');
     if (gsel) gsel.onchange = function () {
       EP.tabs[i].group = gsel.value;
@@ -523,23 +582,10 @@ function renderTabs() {
       markDirty();
       setStatus(gsel.value ? '已加入分组，点「保存」生效' : '已移出分组，点「保存」生效', true);
     };
-    var iconInput = item.querySelector('.t-icon');
-    iconInput.oninput = function (e) { EP.tabs[i].icon = e.target.value; document.getElementById('prev-' + i).innerHTML = iconPreview(EP.tabs[i].icon, EP.tabs[i].name); };
-    document.getElementById('prev-' + i).onclick = function () { openIconPick(i); };
-    item.querySelector('[data-pick]').onclick = function () { openIconPick(i); };
-    document.getElementById('up-' + i).onclick = function () { document.getElementById('upf-' + i).click(); };
-    document.getElementById('upf-' + i).onchange = function () {
-      if (this.files && this.files[0]) {
-        uploadFile(this.files[0]).then(function (url) {
-          EP.tabs[i].icon = url; iconInput.value = url;
-          document.getElementById('prev-' + i).innerHTML = iconPreview(url, EP.tabs[i].name);
-        }).catch(function (e) { alert('上传失败：' + e.message); });
-      }
-    };
   });
-  box.querySelectorAll('[data-up]').forEach(function (b) { b.onclick = function () { move(EP.tabs, +b.dataset.up, -1); renderTabs(); }; });
-  box.querySelectorAll('[data-down]').forEach(function (b) { b.onclick = function () { move(EP.tabs, +b.dataset.down, 1); renderTabs(); }; });
-  box.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { EP.tabs.splice(+b.dataset.del, 1); renderTabs(); }; });
+  box.querySelectorAll('[data-up]').forEach(function (b) { b.onclick = function () { move(EP.tabs, +b.dataset.up, -1); renderTabs(); markDirty(); }; });
+  box.querySelectorAll('[data-down]').forEach(function (b) { b.onclick = function () { move(EP.tabs, +b.dataset.down, 1); renderTabs(); markDirty(); }; });
+  box.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { EP.tabs.splice(+b.dataset.del, 1); renderTabs(); markDirty(); }; });
 }
 
 // ---------- 渲染：小组件实例（可重复添加 / 调整大小 / 图片组件） ----------
@@ -868,9 +914,10 @@ function buildBgSwatches() {
   });
   var im = document.getElementById('bgImages');
   im.innerHTML = '';
-  BG_IMAGES.forEach(function (u) {
+  BG_IMAGES.forEach(function (u, i) {
     var d = document.createElement('div');
     d.className = 'swatch'; d.style.backgroundImage = 'url("' + u + '")';
+    d.innerHTML = '<span class="lbl">' + (BG_IMAGE_LABELS[i] || '') + '</span>';
     d.onclick = function () {
       setBgMode('image');
       document.getElementById('bgImage').value = u; _selImage = u;
@@ -979,6 +1026,7 @@ function buildIconPick() {
       if (e.target.closest('.cel-x,.cel-e')) return;
       var p = PRESET_ICONS[+cell.dataset.i];
       if (!p) return;
+      if (_pickTabIndex < 0) { setStatus('点格子右上角的 ✎ 改名称/图标，✕ 删除', true); return; }
       applyPresetToTab(p.url);
       closeIconPick();
     };
@@ -1012,6 +1060,7 @@ function applyPresetToTab(url) {
 function commitPresets() {
   CONFIG.presets = clonePresets(PRESET_ICONS);
   buildIconPick();
+  if (typeof renderPresetGrid === 'function') renderPresetGrid();
   markDirty();
   setStatus('预设图标已更新，点底部「保存」写入服务器', true);
 }
@@ -1168,9 +1217,26 @@ function renderSite() {
 
   var st = CONFIG.style || {};
   document.getElementById('styleColumns').value = (st.columns != null) ? st.columns : 12;
-  var spreadSel = document.getElementById('styleIconSpread');
-  if (spreadSel) spreadSel.value = String(Math.max(1, Math.min(6, parseInt(st.iconSpread, 10) || 3)));
+  // v0.10：分散程度 1~12（range + number 联动）
+  var sp = Math.max(1, Math.min(12, parseInt(st.iconSpread, 10) || 3));
+  var spR = document.getElementById('styleSpreadRange'); if (spR) spR.value = String(sp);
+  var spN = document.getElementById('styleSpreadNum'); if (spN) spN.value = String(sp);
   document.getElementById('styleIconSize').value = (st.iconSize != null) ? st.iconSize : 46;
+  // v0.10：字体（值不存在时回落系统默认）
+  fillFontSelects();
+  var fm = document.getElementById('styleFontMain');
+  if (fm) { fm.value = st.fontFamily || ''; if (fm.selectedIndex < 0) fm.value = ''; }
+  var ft = document.getElementById('styleFontTime');
+  if (ft) { ft.value = st.timeFont || ''; if (ft.selectedIndex < 0) ft.value = ''; }
+  // v0.10：全局图标底板
+  var ibg = document.getElementById('styleIconBg');
+  if (ibg) ibg.value = toColorInput(st.iconBg || '#ffffff');
+  var ibh = document.getElementById('styleIconBgHex');
+  if (ibh) ibh.value = st.iconBg || '#ffffff';
+  var ibo = (st.iconBgOpacity == null) ? 22 : parseInt(st.iconBgOpacity, 10);
+  if (isNaN(ibo)) ibo = 22;
+  var iboR = document.getElementById('styleIconBgOp'); if (iboR) iboR.value = String(ibo);
+  var iboN = document.getElementById('styleIconBgOpNum'); if (iboN) iboN.value = String(ibo);
   document.getElementById('styleWeight').value = (st.fontWeight != null) ? st.fontWeight : 400;
   document.getElementById('styleSeconds').value = (st.showSeconds !== false) ? '1' : '0';
   document.getElementById('styleTimeSize').value = (st.timeFontSize != null) ? st.timeFontSize : 76;
@@ -1237,10 +1303,19 @@ function readSite() {
   CONFIG.weather.qweatherProjectId = document.getElementById('weatherProjectId').value.trim();
 
   CONFIG.search.defaultEngine = document.getElementById('searchDefault').value;
-  var spreadEl = document.getElementById('styleIconSpread');
+  var spreadEl = document.getElementById('styleSpreadNum') || document.getElementById('styleSpreadRange');
+  var fmEl = document.getElementById('styleFontMain');
+  var ftEl = document.getElementById('styleFontTime');
+  var ibgHexEl = document.getElementById('styleIconBgHex');
+  var ibgEl = document.getElementById('styleIconBg');
+  var iboEl = document.getElementById('styleIconBgOpNum') || document.getElementById('styleIconBgOp');
   CONFIG.style = {
     columns: parseInt(document.getElementById('styleColumns').value, 10) || 12,
-    iconSpread: spreadEl ? Math.max(1, Math.min(6, parseInt(spreadEl.value, 10) || 3)) : 3,
+    iconSpread: spreadEl ? Math.max(1, Math.min(12, parseInt(spreadEl.value, 10) || 3)) : 3,
+    iconBg: normHex(ibgHexEl && ibgHexEl.value) || normHex(ibgEl && ibgEl.value) || '',
+    iconBgOpacity: Math.max(0, Math.min(100, parseInt(iboEl && iboEl.value, 10) || 0)),
+    fontFamily: fmEl ? fmEl.value : '',
+    timeFont: ftEl ? ftEl.value : '',
     iconSize: parseInt(document.getElementById('styleIconSize').value, 10) || 46,
     fontWeight: parseInt(document.getElementById('styleWeight').value, 10) || 400,
     showSeconds: document.getElementById('styleSeconds').value === '1',
@@ -1656,6 +1731,98 @@ document.getElementById('addEngine').onclick = function () {
 };
 document.getElementById('addPageBtn').onclick = addPage;
 
+// ---------- v0.10：预设管理页（增删改 + Excel 导入导出） ----------
+function presetStatus(msg, ok) {
+  var el = document.getElementById('presetStatus');
+  if (!el) return;
+  el.style.color = ok === false ? '#dc2626' : '#16a34a';
+  el.textContent = msg || '';
+  clearTimeout(el._t);
+  if (msg) el._t = setTimeout(function () { el.textContent = ''; }, 6000);
+}
+function renderPresetGrid() {
+  var grid = document.getElementById('presetGrid');
+  if (!grid) return;
+  if (!PRESET_ICONS.length) {
+    grid.innerHTML = '<div class="hint" style="font-size:12px;">还没有预设图标，点上面「＋ 新增预设」加一个。</div>';
+    return;
+  }
+  grid.innerHTML = PRESET_ICONS.map(function (p, i) {
+    return '<div class="pcell" data-i="' + i + '">' +
+      '<img src="' + escapeAttr(p.url) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'" />' +
+      '<div class="n" title="' + escapeAttr(p.name) + '">' + escapeHtml(p.name) + '</div>' +
+      '<div class="act"><button type="button" data-pe="' + i + '">改</button>' +
+      '<button class="del" type="button" data-pd="' + i + '">删</button></div>' +
+      '</div>';
+  }).join('');
+  grid.querySelectorAll('[data-pe]').forEach(function (b) {
+    b.onclick = function () { openIconPick(-1); openIpEdit(+b.dataset.pe); };
+  });
+  grid.querySelectorAll('[data-pd]').forEach(function (b) {
+    b.onclick = function () {
+      var i = +b.dataset.pd, p = PRESET_ICONS[i];
+      if (!p) return;
+      if (!confirm('删除预设图标「' + p.name + '」？已用到它的图标不受影响。')) return;
+      PRESET_ICONS.splice(i, 1);
+      commitPresets();
+      renderPresetGrid();
+      presetStatus('已删除「' + p.name + '」，点底部「保存」写入服务器', true);
+    };
+  });
+}
+(function bindPresetPage() {
+  var add = document.getElementById('presetAddBtn');
+  if (add) add.onclick = function () { openIconPick(-1); openIpEdit(-1); };
+  var manage = document.getElementById('presetManageBtn');
+  if (manage) manage.onclick = function () { openIconPick(-1); };
+  var ex = document.getElementById('presetExExportBtn');
+  if (ex) ex.onclick = async function () {
+    ex.disabled = true;
+    try {
+      var blob = await fetchBlob('/api/presets/export.xlsx');
+      saveBlob(blob, 'onlytab-presets.xlsx');
+      presetStatus('已导出 ' + PRESET_ICONS.length + ' 个预设图标', true);
+    } catch (e) { presetStatus('导出失败：' + e.message, false); }
+    ex.disabled = false;
+  };
+  var tpl = document.getElementById('presetExTplBtn');
+  if (tpl) tpl.onclick = async function () {
+    tpl.disabled = true;
+    try {
+      var blob = await fetchBlob('/api/presets/template.xlsx');
+      saveBlob(blob, 'onlytab-presets-template.xlsx');
+      presetStatus('模板已下载：名称 + 图标地址两列', true);
+    } catch (e) { presetStatus('下载失败：' + e.message, false); }
+    tpl.disabled = false;
+  };
+  var imp = document.getElementById('presetExImportBtn');
+  var file = document.getElementById('presetExFile');
+  if (imp && file) {
+    imp.onclick = function () { file.value = ''; file.click(); };
+    file.onchange = function () {
+      var f = file.files && file.files[0];
+      if (!f) return;
+      if (!/\.xlsx$/i.test(f.name)) { presetStatus('请选择 .xlsx 文件', false); return; }
+      var fr = new FileReader();
+      fr.onload = function () {
+        presetStatus('正在解析 ' + f.name + ' …', true);
+        api('/api/presets/import', 'POST', { filename: f.name, data: String(fr.result || '') })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (!j || !j.ok) { presetStatus((j && j.error) || '解析失败', false); return; }
+            PRESET_ICONS = clonePresets(j.presets);
+            CONFIG.presets = clonePresets(j.presets);
+            renderPresetGrid();
+            buildIconPick();
+            presetStatus('已导入 ' + j.total + ' 个预设图标（已写入服务器）', true);
+          })
+          .catch(function (e) { presetStatus('导入失败：' + e.message, false); });
+      };
+      fr.readAsDataURL(f);
+    };
+  }
+})();
+
 // ---------- 初始化绑定 ----------
 bindUpload('siteBgUp', 'siteBgFile', function (url) {
   document.getElementById('bgImage').value = url;
@@ -1680,6 +1847,29 @@ bindBgFxPair();
 buildBgSwatches();
 buildIconPick();
 
+// v0.10：分散程度 / 图标底板透明度（range + number 联动）
+function bindPair(rangeId, numId, lo, hi, onChange) {
+  var r = document.getElementById(rangeId), n = document.getElementById(numId);
+  if (!r || !n) return;
+  function set(v, from) {
+    v = Math.max(lo, Math.min(hi, parseInt(v, 10)));
+    if (isNaN(v)) v = lo;
+    if (from !== 'range') r.value = String(v);
+    if (from !== 'num') n.value = String(v);
+    if (onChange) onChange(v);
+  }
+  r.addEventListener('input', function () { set(r.value, 'range'); });
+  n.addEventListener('input', function () { set(n.value, 'num'); });
+  n.addEventListener('change', function () { set(n.value, 'num'); });
+}
+bindPair('styleSpreadRange', 'styleSpreadNum', 1, 12);
+bindPair('styleIconBgOp', 'styleIconBgOpNum', 0, 100);
+bindColorPair('styleIconBg', 'styleIconBgHex');
+['styleFontMain', 'styleFontTime'].forEach(function (id) {
+  var el = document.getElementById(id);
+  if (el) el.addEventListener('change', updateTimePreview);
+});
+
 // v0.4 导出/导入/设为默认按钮
 (function bindBackupBtns() {
   var map = {
@@ -1702,6 +1892,7 @@ function renderAll() {
   renderTabs();
   renderGroupList();
   renderPageList();
+  renderPresetGrid();
 }
 // v0.6：控制台编辑的是「某一个分页面」，EP 指向它
 var EP = null;
@@ -2203,11 +2394,19 @@ function applyRoleUI() {
   var lo = document.getElementById('logoutBtn');
   if (lo) lo.classList.remove('hidden');
   var an = document.getElementById('accountNav');
-  if (an) an.textContent = isAdmin ? '账号与用户' : '我的账号';
+  if (an) {
+    var asp = an.querySelector('span');
+    if (asp) asp.textContent = isAdmin ? '账号与用户' : '我的账号';
+    else an.textContent = isAdmin ? '账号与用户' : '我的账号';
+  }
   var rb = document.getElementById('resetBtn');
   if (rb) rb.classList.toggle('hidden', !isAdmin);
-  var h1 = document.querySelector('.admin h1');
-  if (h1) h1.textContent = isAdmin ? 'OnlyTab 控制台' : 'OnlyTab 控制台 · 我的标签页';
+  if (!isAdmin) {
+    var pt = document.getElementById('pageTitle');
+    if (pt) pt.textContent = '我的标签页';
+    var ps2 = document.getElementById('pageSub');
+    if (ps2) ps2.textContent = '这里只管理你自己的分页面与图标';
+  }
   var active = document.querySelector('.nav button.active');
   if (active && active.classList.contains('hidden')) switchPage('pages');
 }

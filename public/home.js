@@ -338,20 +338,29 @@ function applyStyle(cfg) {
   v['--mtab-font'] = (s.mobileTabFontSize || 12) + 'px';
   var blur = parseInt(site.bgBlur, 10);
   v['--glass-blur'] = (isNaN(blur) ? 14 : blur) + 'px';
-  // v0.4 图标分散程度 1~6：写入 --spread（影响格子间距）
-  var spread = parseInt(s.iconSpread, 10); if (!spread || spread < 1) spread = 3; if (spread > 6) spread = 6;
+  // v0.10 图标分散程度 1~12：写入 --spread（同时放大行列间距）
+  var spread = parseInt(s.iconSpread, 10); if (!spread || spread < 1) spread = 3; if (spread > 12) spread = 12;
   v['--spread'] = spread;
-  // 一个图标格高度：图标 + 名称 + 留白，随图标大小与分散度微调；小组件跨行据此对齐
+  // 一个图标格高度 = 上留白(10) + 图标 + 名称带；名称带 = 名称行高，
+  // 所以卡片框体底边始终等于同一行图标的下沿（框外文字与图标名同一基线）
   var iconH = parseInt(s.iconSize, 10) || 46;
-  var cellH = Math.round(iconH + 34 + spread * 2);
+  var nameH1 = 30 + Math.round(spread * 0.7);
+  var cellH = Math.round(iconH + 10 + nameH1);
   v['--cell-h'] = cellH + 'px';
+  v['--name-h'] = nameH1 + 'px';
   var miconH = parseInt(s.mobileIconSize, 10) || 38;
-  var cellHM = Math.round(miconH + 30 + spread * 2);
+  var nameH2 = 26 + Math.round(spread * 0.4);
+  var cellHM = Math.round(miconH + 8 + nameH2);
   v['--cell-h-m'] = cellHM + 'px';
-  // v0.9：名称行高 = 格子高度 - 图标上留白 - 图标高度，
-  // 这样卡片框体底边正好与同一行图标的下沿齐平，框外文字与图标名对齐
-  v['--name-h'] = Math.max(20, Math.min(34, cellH - 10 - iconH)) + 'px';
-  v['--name-h-m'] = Math.max(18, Math.min(30, cellHM - 8 - miconH)) + 'px';
+  v['--name-h-m'] = nameH2 + 'px';
+  // v0.10 字体（存的是完整 CSS font-family 栈；空 = 系统默认）
+  if (s.fontFamily) v['--font-main'] = s.fontFamily;
+  if (s.timeFont) v['--font-time'] = s.timeFont;
+  // v0.10 全局图标底板颜色（透明度 0 = 完全透明，即「无背景」）
+  var ibg = s.iconBg || '#ffffff';
+  var ibo = (s.iconBgOpacity == null) ? 22 : parseInt(s.iconBgOpacity, 10);
+  if (isNaN(ibo)) ibo = 22;
+  v['--icon-bg'] = ibo <= 0 ? 'transparent' : (hexToRgba(ibg, ibo / 100) || 'rgba(255,255,255,.22)');
   // v0.4 背景整图特效
   var fx = site.bgFxMode || 'none';
   var intensity = parseInt(site.bgFxIntensity, 10); if (isNaN(intensity)) intensity = 8;
@@ -373,16 +382,12 @@ function applyStyle(cfg) {
   initRainFx(CONFIG);
 }
 
-// v0.9：名称行高（与 applyStyle 写入 --name-h / --name-h-m 的算法保持一致）
+// v0.10：名称行高直接读 CSS 变量（与 applyStyle 写入的值 / 手机端那套完全一致）
 function nameH() {
-  var s = (CONFIG && CONFIG.style) || {};
-  var spread = Math.max(1, Math.min(6, parseInt(s.iconSpread, 10) || 3));
-  if (window.matchMedia('(max-width: 760px)').matches) {
-    var mi = parseInt(s.mobileIconSize, 10) || 38;
-    return Math.max(18, Math.min(30, (mi + 30 + spread * 2) - 8 - mi));
-  }
-  var ic = parseInt(s.iconSize, 10) || 46;
-  return Math.max(20, Math.min(34, (ic + 34 + spread * 2) - 10 - ic));
+  var cs = window.getComputedStyle(document.documentElement);
+  var mobile = window.matchMedia('(max-width: 760px)').matches;
+  var v = parseFloat(cs.getPropertyValue(mobile ? '--name-h-m' : '--name-h'));
+  return isNaN(v) ? 30 : v;
 }
 
 // v0.9：是否显示小组件 / 分组名称（缺省显示）
@@ -514,16 +519,31 @@ function iconHTML(icon, name) {
   return letter;
 }
 
+// v0.10：图标底板颜色 —— 单个图标可覆盖全局（tab.iconBg / tab.iconBgOpacity，-1 = 跟随全局）
+function iconBgColor(bg, op) {
+  var s = (CONFIG && CONFIG.style) || {};
+  var hex = bg || s.iconBg || '#ffffff';
+  var o = (op == null || op < 0) ? (s.iconBgOpacity == null ? 22 : parseInt(s.iconBgOpacity, 10)) : parseInt(op, 10);
+  if (isNaN(o)) o = 22;
+  o = Math.max(0, Math.min(100, o));
+  if (o === 0) return 'transparent';
+  return hexToRgba(hex, o / 100) || '';
+}
+function tabIconStyle(t) {
+  if (!t) return '';
+  var custom = t.iconBg || (t.iconBgOpacity != null && t.iconBgOpacity >= 0);
+  if (!custom) return '';
+  var c = iconBgColor(t.iconBg, t.iconBgOpacity);
+  return c ? ' style="--icon-bg:' + c + '"' : '';
+}
+
+// v0.10：缩放把手 —— 4 个角 + 上下左右 4 条边（编辑模式才有）
 function resizeControls(w) {
   if (!CAN_EDIT || !EDIT_MODE) return '';
-  return '<div class="widget-resize" title="拖动调整大小（宽高均对齐网格）">' +
-    '<span class="rz-wminus" title="缩小一列">−</span>' +
-    '<span class="rz-grip" title="左右拖动调宽度">⋮⋮</span>' +
-    '<span class="rz-wplus" title="放大一列">＋</span>' +
-    '<span class="rz-sep"></span>' +
-    '<span class="rz-hminus" title="缩小一行">−</span>' +
-    '<span class="rz-grip-v" title="上下拖动调高度">≣</span>' +
-    '<span class="rz-hplus" title="放大一行">＋</span></div>';
+  var dirs = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+  return dirs.map(function (d) {
+    return '<button class="rz-h ' + d + '" type="button" data-rz="' + d + '" aria-label="调整大小"></button>';
+  }).join('');
 }
 
 var WIDGET_NAMES = { weather: '天气', calendar: '日历', image: '图片' };
@@ -597,7 +617,7 @@ function tabHTML(t, id) {
   var title = esc(t.name + (t.url ? '  •  ' + t.url : ''));
   return '<div class="board-item tab" data-id="' + esc(id) + '" data-tab="' + esc(t.id) + '">' +
     '<a class="hit icon-hit" href="' + url + '" target="_blank" rel="noopener noreferrer" draggable="false" title="' + title + '">' +
-      '<div class="icon">' + iconHTML(t.icon, t.name) + '</div></a>' +
+      '<div class="icon"' + tabIconStyle(t) + '>' + iconHTML(t.icon, t.name) + '</div></a>' +
     '<a class="hit name-hit" href="' + url + '" target="_blank" rel="noopener noreferrer" draggable="false" title="' + title + '">' +
       '<div class="name">' + esc(t.name || '') + '</div></a>' +
     '</div>';
@@ -640,12 +660,25 @@ function groupLayout(g, m) {
   var innerW = Math.max(40, W - PAD * 2);
   var innerH = Math.max(40, H - PAD * 2 - NAME_H);
   var base = parseInt((CONFIG.style || {}).iconSize, 10) || 46;
+  var n = groupMembers(g.id).length;
+  // v0.10：先按宽度选列数，再按「行数 × 行高 ≤ 可用高度」反推，避免图标越出卡片压住名称
+  var ROW_FIX = 16;   // 图标下方名称(gap 2 + 文字 13)的固定高度
+  function fitOf(c) {
+    var cellW = (innerW - (c - 1) * GAP) / c;
+    var rows = Math.max(1, Math.ceil(n / c));
+    return { cellW: cellW, rows: rows, h: rows * (cellW + ROW_FIX + GAP) - GAP };
+  }
   var cols = clampNum(Math.floor((innerW + GAP) / (base + GAP)), 2, 6);
-  var size = Math.floor((innerW - (cols - 1) * GAP) / cols);
-  var rowUnit = size + LABEL + GAP;
+  var fit = fitOf(cols);
+  for (var c = cols; c <= 6; c++) {
+    var f = fitOf(c);
+    cols = c; fit = f;
+    if (f.h <= innerH) break;
+  }
+  var size = Math.floor(fit.cellW);
+  var rowUnit = size + ROW_FIX + GAP;
   var rowsFit = Math.max(1, Math.floor((innerH + GAP) / rowUnit));
   var cells = rowsFit * cols;
-  var n = groupMembers(g.id).length;
 
   if (n <= cells) {
     return { span: span, rowSpan: rowSpan, cols: cols, size: size, big: n,
@@ -668,7 +701,7 @@ function groupAppHTML(t, gid) {
   return '<a class="g-app" data-gapp="' + esc(t.id) + '" data-ingroup="' + esc(gid || '') + '" href="' + esc(t.url || '#') +
     '" target="_blank" rel="noopener noreferrer" draggable="false" title="' +
     esc(t.name + (t.url ? '  •  ' + t.url : '')) + '">' +
-    '<span class="g-ico">' + iconHTML(t.icon, t.name) + '</span>' +
+    '<span class="g-ico"' + tabIconStyle(t) + '>' + iconHTML(t.icon, t.name) + '</span>' +
     '<span class="g-name">' + esc(t.name || '') + '</span></a>';
 }
 
@@ -1005,9 +1038,10 @@ function openGroupView(gid) {
   document.getElementById('goName').innerHTML = esc(g.name) +
     '<span class="go-count">' + mem.length + ' 个</span>';
   document.getElementById('goGrid').innerHTML = mem.map(function (t) {
-    return '<a class="go-app" href="' + esc(t.url || '#') + '" target="_blank" rel="noopener noreferrer" title="' +
+    return '<a class="go-app" data-gapp="' + esc(t.id) + '" data-ingroup="' + esc(gid) + '" href="' + esc(t.url || '#') +
+      '" target="_blank" rel="noopener noreferrer" title="' +
       esc(t.name + (t.url ? '  •  ' + t.url : '')) + '">' +
-      '<span class="go-ico">' + iconHTML(t.icon, t.name) + '</span>' +
+      '<span class="go-ico"' + tabIconStyle(t) + '>' + iconHTML(t.icon, t.name) + '</span>' +
       '<span class="go-name">' + esc(t.name || '') + '</span></a>';
   }).join('');
   // v0.9：面板宽度随图标数量自适应（少量图标时不再是一条长空板）
@@ -1032,6 +1066,7 @@ function initGroupOverlay() {
   if (!ov) return;
   var close = document.getElementById('goClose');
   var openAll = document.getElementById('goOpenAll');
+  var title = document.getElementById('goName');
   if (close) close.onclick = closeGroupView;
   if (openAll) openAll.onclick = function () { if (_goGid) openAllInGroup(_goGid); };
   ov.addEventListener('click', function (e) {
@@ -1040,6 +1075,56 @@ function initGroupOverlay() {
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && ov.classList.contains('show')) closeGroupView();
   });
+
+  // v0.10：编辑模式下分组内的图标也能编辑（单击弹层里改名 / 换图标 / 删除）
+  document.getElementById('goGrid').addEventListener('click', function (e) {
+    if (!EDIT_MODE) return;
+    var app = e.target.closest('.go-app');
+    if (!app) return;
+    e.preventDefault(); e.stopPropagation();
+    openIconEditor(app.dataset.gapp, _goGid);
+  }, true);
+
+  // v0.10：编辑模式下点大分组名直接改名
+  if (title) {
+    title.addEventListener('click', function (e) {
+      if (!EDIT_MODE || !_goGid) return;
+      e.stopPropagation();
+      editGroupTitle(title, _goGid);
+    });
+  }
+}
+
+// 分组名就地编辑（大标题 / 框外标签共用）
+function editGroupTitle(el, gid) {
+  if (!el || el.getAttribute('contenteditable') === 'true') return;
+  var old = (el.textContent || '').replace(/\s*\d+\s*个$/, '').trim();
+  el.setAttribute('contenteditable', 'true');
+  el.textContent = old;
+  el.focus();
+  try {
+    var sel = window.getSelection(); var rg = document.createRange();
+    rg.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(rg);
+  } catch (err) {}
+  function done(save) {
+    el.removeAttribute('contenteditable');
+    var v = (el.textContent || '').trim().slice(0, 40) || old;
+    el.removeEventListener('blur', onBlur);
+    el.removeEventListener('keydown', onKey);
+    if (save && v !== old) {
+      renameGroup(gid, v);
+      if (_goGid === gid) setTimeout(function () { if (_goGid === gid) openGroupView(gid); }, 460);
+    } else if (!save) {
+      if (_goGid === gid) openGroupView(gid); else el.textContent = old;
+    }
+  }
+  function onBlur() { done(true); }
+  function onKey(ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); done(false); }
+  }
+  el.addEventListener('blur', onBlur);
+  el.addEventListener('keydown', onKey);
 }
 
 // 分组卡片大小（像小组件一样缩放）
@@ -1169,7 +1254,7 @@ function initBoardInteractions() {
   }
 
   board.addEventListener('pointerdown', function (e) {
-    if (e.target.closest('.widget-resize, .rz-grip, .rz-grip-v')) return;
+    if (e.target.closest('.rz-h, .widget-resize, .rz-grip, .rz-grip-v')) return;
     var item = itemFrom(e.target);
     if (!item) return;
     // v0.5：只有「已登录 + 编辑模式」才能拖动
@@ -1256,65 +1341,68 @@ function initBoardInteractions() {
     if (_suppressClick) { e.preventDefault(); e.stopPropagation(); _suppressClick = false; }
   }, true);
 
-  // 大小调整：宽/高 − ＋ 按钮 + grip 拖动（按格子吸附）；小组件与分组都支持
-  board.addEventListener('click', function (e) {
-    var wm = e.target.closest('.rz-wminus'), wp = e.target.closest('.rz-wplus');
-    var hm = e.target.closest('.rz-hminus'), hp = e.target.closest('.rz-hplus');
-    if (!wm && !wp && !hm && !hp) return;
-    e.preventDefault(); e.stopPropagation();
-    var item = e.target.closest('.board-item.widget, .board-item.group');
-    if (!item) return;
-    var id = item.dataset.id || '';
-    var span = parseInt(item.dataset.span, 10) || 4;
-    var rowSpan = parseInt(item.dataset.rowspan, 10) || 2;
-    if (wm || wp) span += (wp ? 1 : -1);
-    if (hm || hp) rowSpan += (hp ? 1 : -1);
-    if (id.indexOf('g:') === 0) setGroupSize(id.slice(2), span, rowSpan);
-    else setWidgetSize(id.replace(/^w:/, ''), span, rowSpan);
-  });
-
-  board.addEventListener('pointerdown', function (e) {
-    var gripW = e.target.closest('.rz-grip');
-    var gripH = e.target.closest('.rz-grip-v');
-    if ((!gripW && !gripH) || !EDIT_MODE) return;
-    var item = (gripW || gripH).closest('.board-item');
-    if (!item) return;
-    e.preventDefault(); e.stopPropagation();
-    var boardRect = board.getBoundingClientRect();
-    var css = window.getComputedStyle(board);
+  // v0.10：缩放 —— 8 个把手（4 角 + 4 边），按网格列/行吸附，拖动时显示「宽 × 高」徽标
+  function boardStep() {
+    var r = board.getBoundingClientRect();
+    var cs = window.getComputedStyle(board);
+    var padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
+    var gapX = parseFloat(cs.columnGap) || 10, gapY = parseFloat(cs.rowGap) || 14;
     var cols = currentCols();
-    var colW = boardRect.width / cols;
-    var rowH = parseFloat(css.gridAutoRows) || 96;
-    var rowGap = parseFloat(css.rowGap) || 14;
-    _resize = { id: item.dataset.id, isGroup: (item.dataset.id || '').indexOf('g:') === 0,
+    var innerW = Math.max(100, r.width - padL - padR);
+    var colW = (innerW - (cols - 1) * gapX) / cols;
+    var rowH = parseFloat(cs.gridAutoRows) || 96;
+    return { colStep: Math.max(20, colW + gapX), rowStep: Math.max(20, rowH + gapY) };
+  }
+  board.addEventListener('pointerdown', function (e) {
+    var h = e.target.closest('.rz-h');
+    if (!h || !EDIT_MODE) return;
+    var item = h.closest('.board-item');
+    if (!item) return;
+    e.preventDefault(); e.stopPropagation();
+    var st = boardStep();
+    _resize = {
+      id: item.dataset.id, dir: h.dataset.rz || 'se',
+      isGroup: (item.dataset.id || '').indexOf('g:') === 0,
       startX: e.clientX, startY: e.clientY,
       startSpan: parseInt(item.dataset.span, 10) || 4,
       startRowSpan: parseInt(item.dataset.rowspan, 10) || 2,
-      colW: colW, rowUnit: rowH + rowGap, vertical: !!gripH, pid: e.pointerId };
+      colStep: st.colStep, rowStep: st.rowStep, pid: e.pointerId,
+      el: item, span: 0, rowSpan: 0, badge: null
+    };
+    item.classList.add('resizing');
+    var badge = document.createElement('div');
+    badge.className = 'rz-badge';
+    badge.textContent = (_resize.startSpan) + ' × ' + (_resize.startRowSpan);
+    item.appendChild(badge);
+    _resize.badge = badge;
   });
   window.addEventListener('pointermove', function (e) {
     if (!_resize || e.pointerId !== _resize.pid) return;
-    e.preventDefault();
-    var el = document.querySelector('.board-item[data-id="' + _resize.id + '"]');
-    if (!el) return;
-    if (_resize.vertical) {
-      var dRow = Math.round((e.clientY - _resize.startY) / (_resize.rowUnit || 96));
-      var r = Math.max(1, Math.min(currentRowMax(), _resize.startRowSpan + dRow));
-      el.dataset.rowspan = r; el.style.gridRow = 'span ' + r;
-    } else {
-      var dCol = Math.round((e.clientX - _resize.startX) / (_resize.colW || 60));
-      var s = Math.max(1, Math.min(currentCols(), _resize.startSpan + dCol));
-      el.dataset.span = s; el.style.gridColumn = 'span ' + s;
-    }
+    if (e.cancelable) e.preventDefault();
+    var d = _resize, dir = d.dir;
+    var ds = 0, dr = 0;
+    if (dir.indexOf('e') > -1) ds = Math.round((e.clientX - d.startX) / d.colStep);
+    if (dir.indexOf('w') > -1) ds = -Math.round((e.clientX - d.startX) / d.colStep);
+    if (dir.indexOf('s') > -1) dr = Math.round((e.clientY - d.startY) / d.rowStep);
+    if (dir.indexOf('n') > -1) dr = -Math.round((e.clientY - d.startY) / d.rowStep);
+    var span = Math.max(1, Math.min(currentCols(), d.startSpan + ds));
+    var rowSpan = Math.max(1, Math.min(currentRowMax(), d.startRowSpan + dr));
+    if (span === d.span && rowSpan === d.rowSpan) return;
+    d.span = span; d.rowSpan = rowSpan;
+    d.el.dataset.span = span; d.el.dataset.rowspan = rowSpan;
+    d.el.style.gridColumn = 'span ' + span;
+    d.el.style.gridRow = 'span ' + rowSpan;
+    if (d.badge) d.badge.textContent = span + ' × ' + rowSpan;
   }, { passive: false });
   window.addEventListener('pointerup', function () {
     if (!_resize) return;
-    var el = document.querySelector('.board-item[data-id="' + _resize.id + '"]');
-    var span = el ? (parseInt(el.dataset.span, 10) || 3) : 3;
-    var rowSpan = el ? (parseInt(el.dataset.rowspan, 10) || 2) : 2;
-    if (_resize.isGroup) setGroupSize(_resize.id.slice(2), span, rowSpan);
-    else setWidgetSize(_resize.id.replace(/^w:/, ''), span, rowSpan);
+    var d = _resize;
     _resize = null;
+    d.el.classList.remove('resizing');
+    if (d.badge && d.badge.parentNode) d.badge.parentNode.removeChild(d.badge);
+    if (!d.span) return;  // 只是点了一下把手，不触发保存
+    if (d.isGroup) setGroupSize(d.id.slice(2), d.span, d.rowSpan);
+    else setWidgetSize(d.id.replace(/^w:/, ''), d.span, d.rowSpan);
   });
   // v0.6：点小图标 / 分组空白处 → 全屏展示分组；点大图标 → 正常跳转
   board.addEventListener('click', function (e) {
@@ -1367,6 +1455,45 @@ function initBoardInteractions() {
     var a = e.target.closest('a');
     if (a) e.preventDefault();
   }, true);
+
+  // v0.10：编辑模式下单击图标 → 打开「编辑图标」弹层（名称 / 网址 / 图标 / 底板颜色 / 分组）
+  board.addEventListener('click', function (e) {
+    if (!EDIT_MODE || _suppressClick) return;
+    if (e.target.closest('.rz-h, .g-small')) return;
+    var app = e.target.closest('.g-app');
+    if (app && app.dataset.gapp) {
+      e.preventDefault(); e.stopPropagation();
+      openIconEditor(app.dataset.gapp, app.dataset.ingroup || '');
+      return;
+    }
+    var item = itemFrom(e.target);
+    if (!item) return;
+    var id = item.dataset.id || '';
+    if (id.indexOf('t:') === 0) {
+      e.preventDefault(); e.stopPropagation();
+      openIconEditor(id.slice(2), '');
+    }
+  }, true);
+
+  // v0.10：编辑模式下右键 → 选预设图标放到桌面（右键已有图标 = 编辑它）
+  function boardContextMenu(e) {
+    if (!EDIT_MODE) return;
+    var inBoard = e.target.closest('#board, #boardWrap');
+    if (!inBoard) return;
+    e.preventDefault();
+    var app = e.target.closest('.g-app');
+    if (app && app.dataset.gapp) { openIconEditor(app.dataset.gapp, app.dataset.ingroup || ''); return; }
+    var item = itemFrom(e.target);
+    var id = item ? (item.dataset.id || '') : '';
+    if (id.indexOf('t:') === 0) { openIconEditor(id.slice(2), ''); return; }
+    openIconEditor(null, id.indexOf('g:') === 0 ? id.slice(2) : '');
+  }
+  board.addEventListener('contextmenu', boardContextMenu);
+  var bw = document.getElementById('boardWrap');
+  if (bw) bw.addEventListener('contextmenu', function (e) {
+    if (e.target.closest('#board')) return;
+    boardContextMenu(e);
+  });
 }
 // ---------- 底部 / 控制台入口 ----------
 // v0.6：改用公安部备案官方图标（beian.gov.cn/img/ghs.png，已本地化到 /icons/ghs.png）
@@ -1626,6 +1753,164 @@ function toggleEdit() {
   toast(EDIT_MODE ? '编辑模式：拖动排序、调整大小，两个图标重叠可建分组' : '已锁定，链接可正常点击');
 }
 
+// ---------- v0.10：首页图标编辑弹层（单击图标 / 右键新增 / 分组内编辑） ----------
+var _ie = { tabId: '', gid: '', isNew: true };
+function presetList() {
+  var list = (CONFIG && Array.isArray(CONFIG.presets)) ? CONFIG.presets : [];
+  return list.filter(function (p) { return p && p.name && p.url; });
+}
+function ieEl(id) { return document.getElementById(id); }
+function iePaint() {
+  var name = ieEl('ieName').value.trim();
+  var icon = ieEl('ieIcon').value.trim();
+  var on = ieEl('ieBgOn').checked;
+  var bg = ieEl('ieBg').value;
+  var op = parseInt(ieEl('ieBgOp').value, 10);
+  if (isNaN(op)) op = 22;
+  var prev = ieEl('iePrev');
+  prev.innerHTML = iconHTML(icon, name);
+  var c = on ? iconBgColor(bg, op) : iconBgColor('', -1);
+  prev.style.setProperty('--icon-bg', c || 'transparent');
+  ieEl('ieBgVal').textContent = op + '%';
+  ieEl('ieBg').disabled = !on;
+  ieEl('ieBgOp').disabled = !on;
+}
+function openIconEditor(tabId, gid) {
+  if (!CAN_EDIT) { toast('请先登录控制台'); return; }
+  if (!EDIT_MODE) { toast('点左上角「编辑」进入编辑模式后再改图标'); return; }
+  var t = tabId ? findTab(tabId) : null;
+  _ie.tabId = t ? t.id : '';
+  _ie.isNew = !t;
+  _ie.gid = (t && t.group) || gid || '';
+
+  ieEl('ieTitle').textContent = t ? '编辑图标' : '添加图标';
+  ieEl('ieName').value = t ? (t.name || '') : '';
+  ieEl('ieUrl').value = t ? (t.url || '') : '';
+  ieEl('ieIcon').value = t ? (t.icon || '') : '';
+
+  var st = (CONFIG && CONFIG.style) || {};
+  var custom = !!(t && (t.iconBg || (t.iconBgOpacity != null && t.iconBgOpacity >= 0)));
+  ieEl('ieBgOn').checked = custom;
+  ieEl('ieBg').value = (t && t.iconBg) || st.iconBg || '#ffffff';
+  var op = (t && t.iconBgOpacity != null && t.iconBgOpacity >= 0)
+    ? t.iconBgOpacity : (st.iconBgOpacity == null ? 22 : st.iconBgOpacity);
+  ieEl('ieBgOp').value = String(op);
+
+  var sel = ieEl('ieGroup');
+  sel.innerHTML = '<option value="">（不分组）</option>' + (PAGE.groups || []).map(function (g) {
+    return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>';
+  }).join('');
+  sel.value = _ie.gid;
+
+  ieEl('ieDel').style.display = t ? '' : 'none';
+  ieEl('ieHint').textContent = t ? '' : '选一个预设图标，填好名称与网址后点保存即可放到桌面';
+
+  var box = ieEl('iePresets');
+  var list = presetList();
+  box.innerHTML = list.length
+    ? list.map(function (p, i) {
+        return '<button class="p" type="button" data-p="' + i + '" title="' + esc(p.name) + '">' +
+          '<img src="' + esc(p.url) + '" alt="" loading="lazy" />' +
+          '<span>' + esc(p.name) + '</span></button>';
+      }).join('')
+    : '<div class="ie-hint" style="padding:10px;">还没有预设图标，去控制台「预设管理」里加几个</div>';
+  Array.prototype.forEach.call(box.querySelectorAll('[data-p]'), function (b) {
+    b.onclick = function () {
+      var p = list[parseInt(b.dataset.p, 10)];
+      if (!p) return;
+      ieEl('ieIcon').value = p.url;
+      if (!ieEl('ieName').value.trim()) ieEl('ieName').value = p.name;
+      iePaint();
+      ieEl('ieUrl').focus();
+    };
+  });
+
+  iePaint();
+  ieEl('ieModal').classList.add('show');
+  ieEl('ieModal').setAttribute('aria-hidden', 'false');
+  setTimeout(function () { if (_ie.isNew) ieEl('ieName').focus(); }, 120);
+}
+function closeIconEditor() {
+  var m = ieEl('ieModal');
+  if (!m) return;
+  m.classList.remove('show');
+  m.setAttribute('aria-hidden', 'true');
+}
+function applyTabResult(j) {
+  if (!j) return;
+  if (Array.isArray(j.tabs)) PAGE.tabs = j.tabs;
+  if (Array.isArray(j.groups)) PAGE.groups = j.groups;
+  if (Array.isArray(j.order)) { PAGE.layout = PAGE.layout || {}; PAGE.layout.order = j.order; }
+  refreshBoard();
+  if (_goGid && document.getElementById('groupOverlay').classList.contains('show')) openGroupView(_goGid);
+}
+function saveIconEditor() {
+  var name = ieEl('ieName').value.trim().slice(0, 20);
+  var url = ieEl('ieUrl').value.trim();
+  var icon = ieEl('ieIcon').value.trim();
+  if (!name) { ieEl('ieHint').textContent = '请填写名称'; ieEl('ieName').focus(); return; }
+  if (url && !/^(https?:\/\/|\/)/i.test(url)) url = 'https://' + url;
+  if (icon && !/^(https?:\/\/|\/|data:image\/)/i.test(icon)) icon = '';
+  var on = ieEl('ieBgOn').checked;
+  var op = parseInt(ieEl('ieBgOp').value, 10);
+  if (isNaN(op)) op = 22;
+  var body = {
+    pageId: PAGE.id,
+    action: _ie.isNew ? 'add' : 'update',
+    tab: {
+      id: _ie.tabId, name: name, url: url, icon: icon,
+      group: ieEl('ieGroup').value || '',
+      iconBg: on ? ieEl('ieBg').value : '',
+      iconBgOpacity: on ? op : -1
+    }
+  };
+  var btn = ieEl('ieSave');
+  btn.disabled = true;
+  fetch('/api/tabs', { method: 'POST', headers: adminHeaders(), body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      btn.disabled = false;
+      if (!j || !j.ok) { ieEl('ieHint').textContent = (j && j.error) || '保存失败'; return; }
+      applyTabResult(j);
+      closeIconEditor();
+      toast(_ie.isNew ? '已添加图标' : '已保存');
+    })
+    .catch(function () { btn.disabled = false; ieEl('ieHint').textContent = '保存失败（网络错误）'; });
+}
+function deleteIcon() {
+  if (!_ie.tabId) return;
+  var t = findTab(_ie.tabId);
+  if (!confirm('删除图标「' + ((t && t.name) || '') + '」？')) return;
+  fetch('/api/tabs', {
+    method: 'POST', headers: adminHeaders(),
+    body: JSON.stringify({ pageId: PAGE.id, action: 'delete', tab: { id: _ie.tabId } })
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j || !j.ok) { ieEl('ieHint').textContent = (j && j.error) || '删除失败'; return; }
+    applyTabResult(j);
+    closeIconEditor();
+    toast('已删除');
+  }).catch(function () { ieEl('ieHint').textContent = '删除失败（网络错误）'; });
+}
+function initIconEditor() {
+  var m = ieEl('ieModal');
+  if (!m) return;
+  ieEl('ieClose').onclick = closeIconEditor;
+  ieEl('ieSave').onclick = saveIconEditor;
+  ieEl('ieDel').onclick = deleteIcon;
+  m.addEventListener('click', function (e) { if (e.target === m) closeIconEditor(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && m.classList.contains('show')) closeIconEditor();
+  });
+  ['ieName', 'ieIcon'].forEach(function (k) {
+    ieEl(k).addEventListener('input', iePaint);
+  });
+  ieEl('ieBgOn').addEventListener('change', iePaint);
+  ieEl('ieBg').addEventListener('input', iePaint);
+  ieEl('ieBgOp').addEventListener('input', iePaint);
+  ieEl('ieName').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveIconEditor(); } });
+  ieEl('ieUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveIconEditor(); } });
+}
+
 // ---------- 启动 ----------
 async function boot() {
   tickClock();
@@ -1685,6 +1970,7 @@ async function boot() {
   initPageWheel();
   initScrollFx();
   initGroupOverlay();
+  initIconEditor();
   renderWeather();
   renderCalendar();
   initCarousels();
