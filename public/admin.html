@@ -144,7 +144,7 @@
     /* 颜色选择行 */
     .color-row { display: flex; gap: 8px; align-items: center; }
     .color-row input[type=color] { width: 44px; height: 38px; padding: 2px; border: 1px solid #cdd9e8; border-radius: 8px; background: #f7fbff; cursor: pointer; flex: 0 0 44px; }
-    .color-row input[type=text] { flex: 1; }
+    .color-row input[type=text] { flex: 1 1 auto; min-width: 88px; }
     /* 背景色板 / 模式卡片 */
     .mode-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
     .mode-card { display: block; border: 2px solid #dbe7f5; border-radius: 12px; padding: 8px;
@@ -483,7 +483,7 @@
           <label style="font-weight:600; color:#243b5e; margin-top:0;">图标底板</label>
           <div class="desc" style="margin:4px 0 8px;">统一给所有图标铺一层底色；透明度过低等于「没有背景」。单个图标可在首页编辑模式下单独设置，覆盖这里的全局值。</div>
           <div class="row">
-            <div style="flex:0 0 190px;">
+            <div style="flex:0 0 230px;">
               <label>底色</label>
               <div class="color-row"><input type="color" id="styleIconBg" /><input type="text" id="styleIconBgHex" placeholder="#ffffff" maxlength="7" /></div>
             </div>
