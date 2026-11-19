@@ -178,6 +178,52 @@ const DEFAULT_CONFIG = {
         { id: 't15', name: 'icons+', url: 'https://iconsplus.325hub.top', icon: '/icons/iconsplus.svg' },
         { id: 't16', name: 'Webhook-To', url: 'https://webhook-to.325hub.top', icon: '/icons/webhook-to.svg' }
       ]
+    },
+    // v1.1：分组演示页 —— 用本地图标把常用站点归类到 4 个分组，展示分组功能。
+    // 4 组桌面 2×2（每组 span4/rowSpan3），手机端每组占满一行竖排。
+    {
+      id: 'p2',
+      name: '分组',
+      icon: 'preset:grid',
+      groups: [
+        { id: 'gsearch', name: '搜索引擎', span: 4, rowSpan: 3 },
+        { id: 'gai', name: 'AI 工具', span: 4, rowSpan: 3 },
+        { id: 'gdev', name: '开发运维', span: 4, rowSpan: 3 },
+        { id: 'glife', name: '影音生活', span: 4, rowSpan: 3 }
+      ],
+      // 显式放一个天气组件，避免 normalizePage 用默认三组件兜底（避免混入广告轮播）
+      widgets: [
+        { id: 'weather', type: 'weather', span: 4, rowSpan: 3, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} }
+      ],
+      tabs: [
+        { id: 's1', name: '百度', url: 'https://www.baidu.com', icon: '/icons/baidu.png', group: 'gsearch' },
+        { id: 's2', name: '必应', url: 'https://www.bing.com', icon: '/icons/engine-bing.svg', group: 'gsearch' },
+        { id: 's3', name: 'Google', url: 'https://www.google.com', icon: '/icons/google.png', group: 'gsearch' },
+        { id: 's4', name: '搜狗', url: 'https://www.sogou.com', icon: '/icons/engine-sogou.svg', group: 'gsearch' },
+        { id: 'a1', name: 'DeepSeek', url: 'https://www.deepseek.com', icon: '/icons/deepseek.png', group: 'gai' },
+        { id: 'a2', name: '通义千问', url: 'https://tongyi.aliyun.com', icon: '/icons/qwen.png', group: 'gai' },
+        { id: 'a3', name: '豆包', url: 'https://www.doubao.com', icon: '/icons/doubao.png', group: 'gai' },
+        { id: 'a4', name: 'Kimi', url: 'https://www.kimi.com', icon: '/icons/kimi.png', group: 'gai' },
+        { id: 'a5', name: 'ChatGPT', url: 'https://chatgpt.com', icon: '/icons/chatgpt.png', group: 'gai' },
+        { id: 'a6', name: 'Claude', url: 'https://claude.ai', icon: '/icons/claude.png', group: 'gai' },
+        { id: 'd1', name: 'GitHub', url: 'https://github.com', icon: '/icons/github.png', group: 'gdev' },
+        { id: 'd2', name: 'Gitea', url: 'https://gitea.com', icon: '/icons/gitea.png', group: 'gdev' },
+        { id: 'd3', name: 'Docker', url: 'https://hub.docker.com', icon: '/icons/docker.png', group: 'gdev' },
+        { id: 'd4', name: '1Panel', url: 'https://1panel.cn', icon: '/icons/1panel.png', group: 'gdev' },
+        { id: 'd5', name: '阿里云', url: 'https://www.aliyun.com', icon: '/icons/aliyun.png', group: 'gdev' },
+        { id: 'd6', name: '腾讯云', url: 'https://cloud.tencent.com', icon: '/icons/tencentcloud.png', group: 'gdev' },
+        { id: 'l1', name: '哔哩哔哩', url: 'https://www.bilibili.com', icon: '/icons/bilibili.png', group: 'glife' },
+        { id: 'l2', name: '豆瓣', url: 'https://www.douban.com', icon: '/icons/douban.png', group: 'glife' },
+        { id: 'l3', name: '网易云音乐', url: 'https://music.163.com', icon: '', group: 'glife' },
+        { id: 'l4', name: 'Netflix', url: 'https://www.netflix.com', icon: '/icons/netflix.png', group: 'glife' },
+        { id: 'l5', name: 'YouTube', url: 'https://www.youtube.com', icon: '/icons/youtube.png', group: 'glife' },
+        { id: 'l6', name: '高清地图', url: 'https://map.baidu.com', icon: '/icons/baidumap.png', group: 'glife' }
+      ],
+      layout: {
+        order: ['g:gsearch', 'g:gai', 'g:gdev', 'g:glife'],
+        publicReorder: false,
+        autoCompact: true
+      }
     }
   ],
   // 图标托管（xg-icons-hub）地址，仅用于自定义外链图标代理；内置预设图标已本地化到 public/icons
@@ -619,6 +665,20 @@ function migrateConfig(cfg) {
     }
     cfg._v10 = true;
   }
+  // v1.1：补一页「分组」演示页，展示分组功能（幂等：已存在 id=p2 或名为「分组」的页则跳过）。
+  // 只补管理员 pages 与访客 guest.pages，不动普通用户自己的分页面。
+  if (!cfg._v11) {
+    const groupPageTpl = JSON.parse(JSON.stringify(DEFAULT_CONFIG.pages[1]));
+    const hasGroupPage = (list) => (Array.isArray(list) && list.some((p) =>
+      p && (p.id === 'p2' || String(p.name || '') === '分组')));
+    if (!hasGroupPage(cfg.pages) && cfg.pages.length < 12) {
+      cfg.pages.push(normalizePage(JSON.parse(JSON.stringify(groupPageTpl))));
+    }
+    if (!hasGroupPage(cfg.guest && cfg.guest.pages) && cfg.guest && Array.isArray(cfg.guest.pages) && cfg.guest.pages.length < 12) {
+      cfg.guest.pages.push(normalizePage(JSON.parse(JSON.stringify(groupPageTpl))));
+    }
+    cfg._v11 = true;
+  }
   // 归一化 v0.4 新增字段（deepMerge 已补默认，这里做范围钳制）
   if (cfg.style) {
     // v0.10：分散程度上限从 6 放宽到 12（与前端滑块一致）
@@ -867,10 +927,17 @@ function serveStatic(res, filePath) {
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404); res.end('Not Found'); return; }
     const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': 'no-cache'
-    });
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff'
+    };
+    // 上传目录里可能残留历史 svg/html/js：即便被当文档打开也禁脚本，杜绝同源存储型 XSS。
+    if (filePath.indexOf(UPLOAD_DIR) === 0 && ['.svg', '.html', '.htm', '.js', '.mjs'].indexOf(ext) > -1) {
+      headers['Content-Security-Policy'] = "default-src 'none'; sandbox";
+      headers['Content-Disposition'] = 'attachment';
+    }
+    res.writeHead(200, headers);
     fs.createReadStream(filePath).pipe(res);
   });
 }
@@ -2129,9 +2196,11 @@ const server = http.createServer(async (req, res) => {
       const bin = Buffer.from(b64, 'base64');
       if (bin.length > 8 * 1024 * 1024) { sendJSON(res, 413, { error: 'file too large' }); return; }
 
-      // 文件名安全化
-      const extMap = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'image/x-icon': '.ico' };
-      const ext = extMap[mime] || path.extname(filename).toLowerCase() || '.bin';
+      // 文件名安全化：上传只允许栅格图片白名单，svg 可内嵌脚本会造成同源存储型 XSS，拒绝。
+      const extMap = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/x-icon': '.ico' };
+      let ext = extMap[mime] || path.extname(filename).toLowerCase() || '';
+      const IMG_EXT = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico'];
+      if (IMG_EXT.indexOf(ext) < 0) { sendJSON(res, 400, { error: '仅支持 png/jpg/gif/webp/ico 图片' }); return; }
       const safeName = (crypto.randomBytes(8).toString('hex') + ext).replace(/[^a-zA-Z0-9._-]/g, '');
       fs.mkdirSync(UPLOAD_DIR, { recursive: true });
       fs.writeFileSync(path.join(UPLOAD_DIR, safeName), bin);

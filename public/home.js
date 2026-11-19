@@ -27,6 +27,8 @@ var GUEST_EDIT = false;
 var PAGE = null;
 // v0.8：访客公开页与登录用户的分页面各记各的，避免 id 相同互相串页
 var PAGE_KEY = 'onlytab_page';
+// v1.1：排序/尺寸本机缓存也按身份隔离，避免访客与管理员同名页(p1)互相污染
+var SCOPE_TAG = 'guest';
 function pickPage(cfg) {
   var ps = (cfg && cfg.pages) || [];
   if (!ps.length) return { id: 'p1', name: '首页', tabs: [], widgets: [], groups: [], layout: { order: [] } };
@@ -264,7 +266,7 @@ function initSearch(cfg) {
     b.onclick = function (ev) {
       ev.stopPropagation();
       cur = b.dataset.key;
-      localStorage.setItem('onlytab_engine', cur);
+      try { localStorage.setItem('onlytab_engine', cur); } catch (e) {}
       paint();
       open(false);
       var inp = document.getElementById('searchInput');
@@ -933,7 +935,7 @@ function groupHTML(g, m) {
 
 // 顶层顺序：分组 / 小组件 / 未分组标签（分组内的标签不占顶层位置）
 // v1.0：访客可调整时，组件尺寸只存本机浏览器缓存
-function wSizeKey() { return 'onlytab_wsize:' + (PAGE && PAGE.id ? PAGE.id : 'p1'); }
+function wSizeKey() { return 'onlytab_wsize:' + SCOPE_TAG + ':' + (PAGE && PAGE.id ? PAGE.id : 'p1'); }
 function loadLocalSizes() {
   try { return JSON.parse(localStorage.getItem(wSizeKey()) || '{}') || {}; } catch (e) { return {}; }
 }
@@ -958,7 +960,7 @@ function validIds() {
   return ids;
 }
 
-function orderKey() { return 'onlytab_order:' + (PAGE && PAGE.id ? PAGE.id : 'p1'); }
+function orderKey() { return 'onlytab_order:' + SCOPE_TAG + ':' + (PAGE && PAGE.id ? PAGE.id : 'p1'); }
 
 function getOrder() {
   var ids = validIds();
@@ -1263,7 +1265,7 @@ function setOrder(order) {
   var ids = validIds();
   var clean = order.filter(function (x) { return ids.indexOf(x) > -1; });
   ids.forEach(function (x) { if (clean.indexOf(x) < 0) clean.push(x); });
-  localStorage.setItem(orderKey(), JSON.stringify(clean));
+  try { localStorage.setItem(orderKey(), JSON.stringify(clean)); } catch (e) {}
   applyOrderToDOM(clean);
   // v1.0：未登录访客只改本机缓存（清浏览器缓存即还原），不发请求、不弹提示
   if (!CAN_EDIT) return;
@@ -2424,6 +2426,7 @@ async function boot() {
   if (!CONFIG) CONFIG = { site: {}, search: { engines: [] }, weather: {}, pages: [] };
   if (!CONFIG.style) CONFIG.style = {};
   // v0.8：访客公开页与登录用户各用一份本地记忆，避免同名分页面互相串页
+  SCOPE_TAG = me ? (me.role === 'admin' ? 'admin' : 'u:' + String(me.user || 'user')) : 'guest';
   PAGE_KEY = 'onlytab_page:' + (me ? String(me.user || 'user') : 'guest');
   if (me && Array.isArray(me.pages) && me.pages.length) {
     CONFIG.pages = me.pages;
