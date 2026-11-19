@@ -271,8 +271,11 @@
        v0.10 面板式布局（参考宝塔 / 1Panel）：左侧导航 + 顶部页头 + 内容卡片
        ========================================================== */
     :root { --side-w: 228px; --line: #e3eaf4; }
-    body { background: #f4f7fb; color: #1f2d3d; height: 100vh; min-height: 100vh; overflow: hidden; display: block; }
-    .app { display: flex; height: 100vh; overflow: hidden; }
+    /* v1.0.1：手机端 100vh 会把底部保存栏顶到浏览器地址栏 / 安全区下面，
+       改用 dvh（动态视口高度），老浏览器仍走 vh 回退 */
+    body { background: #f4f7fb; color: #1f2d3d; height: 100vh; height: 100dvh;
+      min-height: 100vh; min-height: 100dvh; overflow: hidden; display: block; }
+    .app { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
     .side { width: var(--side-w); flex: 0 0 var(--side-w); background: #131c2b; display: flex; flex-direction: column; overflow: hidden; }
     .brand { display: flex; align-items: center; gap: 10px; padding: 16px 16px 14px; border-bottom: 1px solid rgba(255,255,255,.07); }
     .brand .logo { width: 34px; height: 34px; border-radius: 10px; flex: 0 0 34px;
@@ -312,7 +315,7 @@
     .card h2 { font-size: 14.5px; margin-bottom: 12px; color: #1b3150; }
     .card h2 .dot { width: 3px; height: 15px; border-radius: 2px; background: linear-gradient(180deg,#3b82f6,#22d3ee); }
     .savebar { flex: 0 0 auto; position: static; background: #fff; border-top: 1px solid var(--line);
-      padding: 10px 22px; margin: 0; backdrop-filter: none; z-index: 1; }
+      padding: 10px 22px calc(10px + env(safe-area-inset-bottom, 0px)); margin: 0; backdrop-filter: none; z-index: 1; }
     .savebar .inner { max-width: none; padding: 0; justify-content: flex-end; }
     .topbar { display: none; }
     .pair { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
@@ -343,7 +346,7 @@
       .side-foot button { width: auto; padding: 6px 9px; font-size: 11.5px; }
       .tophead { padding: 10px 14px; }
       .content { padding: 12px 14px 18px; }
-      .savebar { padding: 8px 14px; }
+      .savebar { padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); }
     }
   </style>
 </head>
