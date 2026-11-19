@@ -234,11 +234,28 @@ function switchPage(name) {
   if (sub) sub.textContent = meta[1];
   var c = document.querySelector('.content');
   if (c) c.scrollTop = 0;
+  // 手机端：选完菜单项后自动收起抽屉
+  document.body.classList.remove('side-open');
 }
 document.getElementById('nav').addEventListener('click', function (e) {
   var b = e.target.closest('.nav button');
   if (b) switchPage(b.dataset.page);
 });
+
+// 手机端左侧抽屉菜单：汉堡开合 / 遮罩关闭 / Esc 关闭
+(function () {
+  var menuBtn = document.getElementById('menuBtn');
+  var mask = document.getElementById('sideMask');
+  if (menuBtn) menuBtn.addEventListener('click', function () {
+    document.body.classList.toggle('side-open');
+  });
+  if (mask) mask.addEventListener('click', function () {
+    document.body.classList.remove('side-open');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') document.body.classList.remove('side-open');
+  });
+})();
 
 // ---------- API ----------
 async function api(path, method, body) {
@@ -2572,6 +2589,23 @@ function applyRoleUI() {
 
 // ---------- v1.0：控制台指引 ----------
 function adminTourSteps() {
+  // 手机端：侧栏收进汉堡按钮，换一套指向始终可见元素的指引，避免挖孔定位到抽屉外
+  if (window.innerWidth <= 900) {
+    return [
+      { sel: '#menuBtn', pad: 8, radius: 12,
+        title: '点这里打开菜单',
+        desc: '左边的功能菜单收进了这个按钮，点一下就会从左侧滑出来，像面板一样。' },
+      { sel: '#pageTitle', pad: 8,
+        title: '当前页面',
+        desc: '顶部显示你正在编辑的功能页；选完菜单项会自动切到这里，并收起菜单。' },
+      { sel: '.savebar', pad: 4, radius: 10,
+        title: '改完记得保存',
+        desc: '保存后首页立刻生效；想反悔可以到「备份与恢复」导出 / 导入整份配置。' },
+      { sel: '#menuBtn', pad: 8,
+        title: '回首页看效果',
+        desc: '从左侧菜单点「← 返回首页」即可。首页空白处右键能添加图标，图标右键有打开 / 复制链接 / 编辑。' }
+    ];
+  }
   return [
     { sel: '.brand', pad: 6, radius: 12,
       title: '这里是 OnlyTab 控制台',

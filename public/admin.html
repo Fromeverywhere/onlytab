@@ -331,20 +331,47 @@
     .pcell .act button { border: none; border-radius: 6px; font-size: 10.5px; padding: 2px 6px; cursor: pointer; background: #dbeafe; color: #1f4d8f; }
     .pcell .act button.del { background: #fee2e2; color: #b91c1c; }
 
-    /* 窄屏：侧栏折成顶部横向菜单 */
+    /* 窄屏：侧栏改为左侧抽屉（汉堡按钮唤出，像面板一样） */
+    .menu-btn { display: none; }
+    .side-mask { display: none; }
     @media (max-width: 900px) {
       .app { flex-direction: column; }
-      .side { width: 100%; flex: 0 0 auto; flex-direction: row; align-items: center; }
-      .brand { padding: 8px 12px; border-bottom: none; border-right: 1px solid rgba(255,255,255,.08); flex: 0 0 auto; }
-      .brand b { font-size: 13px; } .brand small { display: none; }
-      .brand .logo { width: 28px; height: 28px; flex-basis: 28px; border-radius: 8px; }
-      .nav { display: flex; flex: 1 1 auto; overflow-x: auto; overflow-y: hidden; padding: 6px 8px; gap: 2px; }
-      .ngt { display: none; }
-      .nav button { width: auto; flex: 0 0 auto; margin: 0; padding: 7px 10px; font-size: 12px; }
-      .nav button svg { display: none; }
-      .side-foot { flex-direction: row; padding: 6px; border-top: none; border-left: 1px solid rgba(255,255,255,.08); }
-      .side-foot button { width: auto; padding: 6px 9px; font-size: 11.5px; }
-      .tophead { padding: 10px 14px; }
+      /* 顶栏：汉堡 + 标题 */
+      .tophead { padding: 9px 12px; gap: 10px; }
+      .th-l { min-width: 0; flex: 1 1 auto; }
+      .tophead h1 { font-size: 15.5px; }
+      .tophead .th-sub { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .menu-btn {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 38px; height: 38px; flex: 0 0 38px; padding: 0;
+        border: 1px solid var(--line); border-radius: 10px; background: #fff;
+        color: #2563eb; cursor: pointer; box-shadow: 0 1px 3px rgba(15,36,64,.06);
+      }
+      .menu-btn svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      /* 侧栏 = 从左边滑出的抽屉 */
+      .side {
+        position: fixed; top: 0; left: 0; bottom: 0; z-index: 120;
+        width: min(290px, 82vw); flex: none;
+        transform: translateX(-105%);
+        transition: transform .26s cubic-bezier(.2,.8,.25,1);
+        box-shadow: 6px 0 26px rgba(15,36,64,.26);
+      }
+      body.side-open .side { transform: translateX(0); }
+      /* 抽屉遮罩 */
+      .side-mask {
+        display: block; position: fixed; inset: 0; z-index: 110;
+        background: rgba(10,20,36,.46); opacity: 0; pointer-events: none;
+        transition: opacity .26s;
+      }
+      body.side-open .side-mask { opacity: 1; pointer-events: auto; }
+      /* 抽屉内恢复完整纵向菜单（图标 + 分组标题） */
+      .nav { display: block; overflow-y: auto; padding: 6px 10px 14px; }
+      .ngt { display: block; }
+      .nav button { width: 100%; padding: 10px 12px; font-size: 13.5px; }
+      .nav button svg { display: block; width: 18px; height: 18px; flex-basis: 18px; }
+      .side-foot { flex-direction: column; padding: 10px; border-top: 1px solid rgba(255,255,255,.08); border-left: none; }
+      .side-foot button { width: 100%; padding: 10px; font-size: 12.5px; }
+      /* 内容区 */
       .content { padding: 12px 14px 18px; }
       .savebar { padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); }
     }
@@ -409,10 +436,14 @@
         <button type="button" id="logoutBtn" class="hidden">退出登录</button>
       </div>
     </aside>
+    <div class="side-mask" id="sideMask"></div>
 
     <main class="main">
       <header class="tophead">
-        <div>
+        <button type="button" class="menu-btn" id="menuBtn" aria-label="打开菜单">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div class="th-l">
           <h1 id="pageTitle">站点与样式</h1>
           <div class="th-sub" id="pageSub">站点标题、版权备案、字号字体与布局</div>
         </div>
