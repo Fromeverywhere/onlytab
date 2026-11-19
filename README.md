@@ -228,7 +228,7 @@ environment:
 `public/tour.js` 一套引擎，两处使用：首页「开站指引」（主题按钮 → 搜索 → 小组件 → 右键图标 → 登录 / 控制台）与控制台「控制台指引」（品牌区 → 站点与样式 → 分页面 → 小组件 → 标签清单 → 保存条 → 返回首页）。
 
 - 配置项 `guide = { home, admin }`：`home` 可取 `off / first / always`，`admin` 取 `off / first`。
-- `first`：本机看过一次（`localStorage.onlytab_tour_home`）就不再弹；`always`：每次新会话都弹（示范站 https://325hub.top 用这个）。
+- `first`：本机看过一次（`localStorage.onlytab_tour_home`）就不再弹；`always`：每次新会话都弹（示范站 https://otab.325hub.top 用这个）。
 - 控制台「站点与样式 → 访客与新手指引」可切换，也能点「预览首页指引 / 预览控制台指引」立即重看；首页加 `?tour=1` 可强制播放。
 - 指引期间左上角按钮组强制显示（`body.on-tour`），否则高亮会落在屏幕外。
 
