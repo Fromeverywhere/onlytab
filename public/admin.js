@@ -214,7 +214,7 @@ var PAGE_META = {
   bg: ['背景与特效', '背景模式、预设壁纸、整图毛玻璃 / 雨天水珠'],
   search: ['搜索引擎', '默认引擎与自定义搜索链接'],
   pages: ['分页面', '像浏览器标签页一样分屏，访客公开页与我的分页面互不影响'],
-  widgets: ['小组件', '天气 / 日历 / 图片组件实例与毛玻璃'],
+  widgets: ['小组件', '天气 / 日历 / 图片 / 时钟组件实例与样式（时钟组件可全透明背景）'],
   tabs: ['标签清单', '逐条改名称与网址，图标颜色去首页编辑模式里改'],
   presets: ['预设管理', '预设图标库的增删改与 Excel 导入导出'],
   net: ['内外网自适应', '标签双地址、三态切换与自动判定（DDNS / IPv6 / 内网段）'],
@@ -228,6 +228,9 @@ function switchPage(name) {
   Array.prototype.forEach.call(document.querySelectorAll('.page'), function (s) {
     s.classList.toggle('hidden', s.dataset.page !== name);
   });
+  // v1.0.3：内外网页有自己的「保存网络设置」，隐藏底部全局保存栏，避免同屏两个保存按钮
+  var sb = document.querySelector('.savebar');
+  if (sb) sb.classList.toggle('hidden', name === 'net');
   var meta = PAGE_META[name] || ['控制台', ''];
   var t = document.getElementById('pageTitle');
   var sub = document.getElementById('pageSub');
@@ -628,7 +631,7 @@ function renderTabs() {
 }
 
 // ---------- 渲染：小组件实例（可重复添加 / 调整大小 / 图片组件） ----------
-var WIDGET_LABELS = { weather: '天气', calendar: '日历', image: '图片' };
+var WIDGET_LABELS = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟' };
 var FONT_CHOICES = [
   { v: '', n: '跟随全局' },
   { v: 'PingFang SC', n: '苹方' },
@@ -740,7 +743,7 @@ function renderWidgetList() {
     var item = document.createElement('div');
     item.className = 'wedit';
     var typeSel = '<select class="w-type" data-i="' + i + '">' +
-      ['weather', 'calendar', 'image'].map(function (t) {
+      ['weather', 'calendar', 'image', 'clock'].map(function (t) {
         return '<option value="' + t + '"' + (w.type === t ? ' selected' : '') + '>' + WIDGET_LABELS[t] + '</option>';
       }).join('') + '</select>';
     var spanOpts = '';

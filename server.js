@@ -487,7 +487,7 @@ function normalizePage(page) {
     let id = String(w.id || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
     if (wids.has(id)) id = id + '_' + (i + 1);
     wids.add(id);
-    const type = (['weather', 'calendar', 'image'].indexOf(w.type) > -1) ? w.type : 'calendar';
+    const type = (['weather', 'calendar', 'image', 'clock'].indexOf(w.type) > -1) ? w.type : 'calendar';
     let span = parseInt(w.span, 10); if (!span || span < 1) span = 4; if (span > 16) span = 16;
     let rowSpan = parseInt(w.rowSpan, 10); if (!rowSpan || rowSpan < 1) rowSpan = 2; if (rowSpan > 8) rowSpan = 8;
     // 多图：兼容旧的单图 image/link；images 里每项为 {url, link}
@@ -1628,7 +1628,7 @@ const server = http.createServer(async (req, res) => {
         let id = String((w && w.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
         if (wids.has(id)) id = id + '_' + (i + 1);
         wids.add(id);
-        const type = (w && ['weather', 'calendar', 'image'].indexOf(w.type) > -1) ? w.type : 'calendar';
+        const type = (w && ['weather', 'calendar', 'image', 'clock'].indexOf(w.type) > -1) ? w.type : 'calendar';
         let span = parseInt(w && w.span, 10); if (!span || span < 1) span = 4; if (span > 16) span = 16;
         let rowSpan = parseInt(w && w.rowSpan, 10); if (!rowSpan || rowSpan < 1) rowSpan = 2; if (rowSpan > 8) rowSpan = 8;
         let images = [];

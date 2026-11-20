@@ -64,7 +64,8 @@ var NET_MODE = 'auto';       // 用户选择：lan | wan | auto
 var NET_RESULT = 'wan';      // 当前实际生效：lan | wan
 var NET_CHECK = null;        // /api/netcheck 返回
 var NET_REASON = '';         // 判定依据（展示用）
-var NET_WEBRTC = '';         // WebRTC 拿到的本机内网 IP
+var NET_WEBRTC = '';         // （兼容保留）WebRTC 拿到的本机内网 IP
+var NET_ICE = null;          // v1.0.3：WebRTC/STUN 收集的双栈信号 { lanIp, pubV4, pubV6 }
 var NET_KEY_MODE = 'onlytab_net_mode';
 var NET_KEY_MARKS = 'onlytab_net_marks';
 
@@ -134,29 +135,46 @@ function v6Match(a, b, prefix) {
   return !!(pa && pb && pa === pb);
 }
 
-// WebRTC 拿本机内网 IP（Chrome 会把本地 IP mDNS 化成xxx.local，拿不到就跳过该信号）
-function netGetWebRTC(cb) {
+// WebRTC + STUN 收集本机网络信号（v1.0.3：双栈反射，v4/v6 任一命中即可判内网）
+// lanIp = host 候选里的内网 IPv4（Chrome mDNS 化时拿不到，拿不到就跳过该信号）
+// pubV4 / pubV6 = STUN 反射出的公网出口（srflx）——访客走 v6 时也能拿到 v4 出口
+var NET_STUN = ['stun:stun.qq.com:3478', 'stun:stun.miwifi.com:3478', 'stun:stun.l.google.com:19302'];
+function netGetICE(cb) {
   try {
-    var RTCPeerConnection = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
-    if (!RTCPeerConnection) { cb(''); return; }
-    var pc = new RTCPeerConnection({ iceServers: [] });
-    var found = '';
+    var RTC = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
+    if (!RTC) { cb({ lanIp: '', pubV4: '', pubV6: '' }); return; }
+    var pc = new RTC({ iceServers: NET_STUN.map(function (u) { return { urls: u }; }) });
+    var out = { lanIp: '', pubV4: '', pubV6: '' };
     var done = false;
-    var finish = function () { if (done) return; done = true; try { pc.close(); } catch (e) {} cb(found); };
+    function finish() { if (done) return; done = true; try { pc.close(); } catch (e) {} cb(out); }
+    function priv4(ip) { return /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|127\.)/.test(ip); }
+    function finishPair() { if (out.pubV4 && out.pubV6) finish(); }
     pc.createDataChannel('');
     pc.onicecandidate = function (e) {
-      if (!e || !e.candidate || done) { if (!e || !e.candidate) finish(); return; }
-      var txt = String(e.candidate.candidate || '');
-      var m = txt.match(/(?:^|\s)(\d{1,3}(?:\.\d{1,3}){3})(?:\s|$)/);
-      if (m) { found = m[1]; finish(); }
+      if (!e || !e.candidate) { finish(); return; }
+      var m = String(e.candidate.candidate || '').match(/^candidate:\S+ \d+ \S+ \d+ (\S+) \d+ typ (\S+)/);
+      if (!m) return;
+      var ip = (m[1] || '').toLowerCase(), typ = m[2];
+      if (!ip || ip.indexOf('.local') > -1) return;
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
+        if (typ === 'host' && priv4(ip) && !out.lanIp) out.lanIp = ip;
+        if ((typ === 'srflx' || typ === 'prflx') && !priv4(ip) && !out.pubV4) out.pubV4 = ip;
+      } else if (ip.indexOf(':') > -1) {
+        // 排除链路本地 fe80::/10 与 ULA fc00::/7
+        if ((typ === 'srflx' || typ === 'prflx') && !/^(fe80|f[cd][0-9a-f]{2}:)/i.test(ip) && !out.pubV6) out.pubV6 = ip;
+      }
+      finishPair();
     };
     pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(function () { finish(); });
-    setTimeout(finish, 1500); // 兜底超时
-  } catch (e) { cb(''); }
+    setTimeout(finish, 3500); // 兜底超时
+  } catch (e) { cb({ lanIp: '', pubV4: '', pubV6: '' }); }
 }
 
 // 融合判定：返回 { result, reason, signals }
-function computeNetResult(check, webrtc) {
+// v1.0.3：ice = { lanIp, pubV4, pubV6 }。IPv4 与 IPv6 双通道都参与检测，任一命中即内网——
+// 访客走 v6 时，浏览器也能经 STUN 拿到本机公网 v4 出口，弥补 DDNS AAAA 前缀过期导致 v6 判不中的情况。
+function computeNetResult(check, ice) {
+  ice = ice || {};
   var signals = { v6: false, v4: false, subnet: false, memory: false };
   var result = 'wan', reason = '未命中任何内网信号，按公网';
   var vip = String(check && check.visitorIp || '');
@@ -165,6 +183,9 @@ function computeNetResult(check, webrtc) {
   var v6 = String(check && check.ddnsV6 || '');
   var prefix = String(check && check.ipv6Prefix || '');
   var subs = Array.isArray(check && check.lanSubnets) ? check.lanSubnets : [];
+  var lanIp = String(ice.lanIp || '');
+  var pubV4 = String(ice.pubV4 || '');
+  var pubV6 = String(ice.pubV6 || '');
 
   // S4：本机记忆指纹（出口 IP / IPv6 前缀），命中优先
   var fp = (fam === 6 ? v6PrefixOf(vip, prefix) : vip);
@@ -177,25 +198,35 @@ function computeNetResult(check, webrtc) {
       return { result: result, reason: reason, signals: signals, fp: fp };
     }
   }
-  // S1：IPv6 前缀匹配（CGNAT 下仍有效）
-  if (fam === 6 && v6 && v6Match(vip, v6, prefix)) {
-    signals.v6 = true; result = 'lan'; reason = 'IPv6 前缀匹配（与家里一致）';
+  // 疑似共享出口（CGNAT 撞 IP）：v4 命中但本机内网 IP 明确不在预设网段 → 以网段为准
+  function v4Suspect() {
+    return !!(lanIp && subs.length && !subs.some(function (s) { return ipInCidr(lanIp, s); }));
+  }
+  function v4Hit(txt) {
+    signals.v4 = true; result = 'lan'; reason = txt;
+    if (v4Suspect()) { signals.v4 = false; result = 'wan'; reason = '出口 IP 命中但本机 IP 不在内网段（疑似共享出口），按公网'; }
     return { result: result, reason: reason, signals: signals, fp: fp };
   }
-  // S2：出口 IPv4 与 DDNS A 记录相等
-  if (fam === 4 && v4 && vip && v4 === vip) {
-    signals.v4 = true; result = 'lan'; reason = '出口 IP 与 DDNS 域名一致';
-    // S2 命中但 WebRTC 本机 IP 明确不在预设网段 → CGNAT 撞 IP，以网段为准
-    if (webrtc && subs.length) {
-      var inSub = subs.some(function (s) { return ipInCidr(webrtc, s); });
-      if (!inSub) { signals.v4 = false; result = 'wan'; reason = '出口 IP 命中但本机 IP 不在内网段（疑似共享出口），按公网'; }
+  // S1：IPv6 前缀匹配（CGNAT 下仍有效）——访问出口 v6 或 STUN 反射 v6 任一命中
+  if (v6) {
+    if (fam === 6 && vip && v6Match(vip, v6, prefix)) {
+      signals.v6 = true;
+      return { result: 'lan', reason: 'IPv6 前缀匹配（访问出口与家里一致）', signals: signals, fp: fp };
     }
-    return { result: result, reason: reason, signals: signals, fp: fp };
+    if (pubV6 && v6Match(pubV6, v6, prefix)) {
+      signals.v6 = true;
+      return { result: 'lan', reason: 'IPv6 前缀匹配（本机公网出口与家里一致）', signals: signals, fp: fp };
+    }
+  }
+  // S2：IPv4 出口与 DDNS A 记录相等——访客出口 v4 或 STUN 反射 v4 任一命中
+  if (v4) {
+    if (fam === 4 && vip && v4 === vip) return v4Hit('出口 IP 与 DDNS 域名一致');
+    if (pubV4 && v4 === pubV4) return v4Hit('本机公网出口与 DDNS 域名一致');
   }
   // S3：WebRTC 本机 IP 落在预设内网段（CGNAT 补偿）
-  if (webrtc && subs.length) {
-    var hit = subs.some(function (s) { return ipInCidr(webrtc, s); });
-    if (hit) { signals.subnet = true; result = 'lan'; reason = '本机 IP 在内网段（' + webrtc + '）'; }
+  if (lanIp && subs.length) {
+    var hit = subs.some(function (s) { return ipInCidr(lanIp, s); });
+    if (hit) { signals.subnet = true; result = 'lan'; reason = '本机 IP 在内网段（' + lanIp + '）'; }
   }
   return { result: result, reason: reason, signals: signals, fp: fp };
 }
@@ -260,12 +291,12 @@ async function initNetMode() {
     NET_RESULT = NET_MODE;
     NET_REASON = '手动选择' + (NET_MODE === 'lan' ? '局域网' : '公网');
   } else {
-    // 自动：先用服务端信号判一次，再等 WebRTC 补偿重判
-    var r0 = computeNetResult(NET_CHECK || {}, '');
+    // 自动：先用服务端信号判一次，再等 WebRTC/STUN 双栈信号补偿重判
+    var r0 = computeNetResult(NET_CHECK || {}, null);
     NET_RESULT = r0.result; NET_REASON = r0.reason; applyNetResult();
-    netGetWebRTC(function (ip) {
-      NET_WEBRTC = ip;
-      var r = computeNetResult(NET_CHECK || {}, ip);
+    netGetICE(function (ice) {
+      NET_ICE = ice;
+      var r = computeNetResult(NET_CHECK || {}, ice);
       NET_RESULT = r.result; NET_REASON = r.reason;
       applyNetResult(); refreshNetUrls();
     });
@@ -277,7 +308,7 @@ async function initNetMode() {
       var next = NET_MODE === 'lan' ? 'wan' : NET_MODE === 'wan' ? 'auto' : 'lan';
       netSetMode(next);
       if (next === 'auto') {
-        var r = computeNetResult(NET_CHECK || {}, NET_WEBRTC);
+        var r = computeNetResult(NET_CHECK || {}, NET_ICE);
         NET_RESULT = r.result; NET_REASON = r.reason;
       } else { NET_RESULT = next; NET_REASON = '手动选择'; }
       applyNetResult(); refreshNetUrls();
@@ -293,7 +324,7 @@ async function initNetMode() {
       if (!fp) { toast('还没取到网络标识，稍后再试'); return; }
       var want = NET_RESULT === 'lan' ? 'wan' : 'lan';
       netSaveMark(fp, want);
-      var r = computeNetResult(NET_CHECK || {}, NET_WEBRTC);
+      var r = computeNetResult(NET_CHECK || {}, NET_ICE);
       NET_RESULT = r.result; NET_REASON = r.reason;
       applyNetResult(); refreshNetUrls();
       toast('已记住当前网络为' + (want === 'lan' ? '内网' : '公网'));
@@ -454,10 +485,23 @@ function tickClock() {
   var t = p(now.getHours()) + ':' + p(now.getMinutes());
   if (SHOW_SECONDS) t += ':' + p(now.getSeconds());
   var c = document.getElementById('clock'); if (c) c.textContent = t;
+  var dTxt = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 星期' + WEEK[now.getDay()];
   var d = document.getElementById('date');
-  if (d) d.textContent = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 星期' + WEEK[now.getDay()];
+  if (d) d.textContent = dTxt;
+  // v1.0.3：时钟小组件同步刷新
+  Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clock"] .wc-time'), function (el) { el.textContent = t; });
+  Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clock"] .wc-date'), function (el) { el.textContent = dTxt; });
   // v0.11：每 20 秒检查一次主题（自定义时段到点 / 系统深浅色变化时自动切换）
   if ((++THEME_TICK % 20) === 0) refreshTheme();
+}
+
+// v1.0.3：当前分页面里放了「时钟」小组件时，隐藏顶部固定的时间/日期，
+// 整页布局全部交给组件自由排布；删掉组件即恢复
+function syncTopClock() {
+  var top = document.querySelector('.top');
+  if (!top) return;
+  var has = !!(PAGE && Array.isArray(PAGE.widgets) && PAGE.widgets.some(function (w) { return w && w.type === 'clock'; }));
+  top.classList.toggle('no-clock', has);
 }
 
 // ---------- 搜索（v0.5：引擎用图标按钮） ----------
@@ -982,7 +1026,7 @@ function resizeControls(w) {
   }).join('');
 }
 
-var WIDGET_NAMES = { weather: '天气', calendar: '日历', image: '图片' };
+var WIDGET_NAMES = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟' };
 
 function widgetHTML(w) {
   var id = 'w:' + w.id;
@@ -1006,6 +1050,10 @@ function widgetHTML(w) {
       '<div class="weather-desc"></div>' +
       '<div class="weather-hl"></div>' +
       '<div class="forecast"></div></div>' + label + ctrl + '</div>';
+  }
+  if (w.type === 'clock') {
+    // v1.0.3：时钟/日期小组件——默认全透明背景（独立样式里可调背景色 / 不透明度 / 毛玻璃）
+    return open + '<div class="wclock"><div class="wc-time">--:--</div><div class="wc-date">加载中…</div></div></div>' + label + ctrl + '</div>';
   }
   if (w.type === 'image') {
     var imgs = (Array.isArray(w.images) ? w.images : []).filter(function (im) { return im && String(im.url || '').trim(); });
@@ -1232,6 +1280,7 @@ function refreshBoard() {
   renderWeather();
   renderCalendar();
   initCarousels();
+  syncTopClock();
 }
 
 // 只重排分组（窗口尺寸变化时用，避免整块重绘天气/日历）

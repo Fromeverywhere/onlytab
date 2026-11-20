@@ -1035,7 +1035,7 @@
             <input type="checkbox" id="netEnabled" /> <b>启用内外网自适应</b>
           </label>
         </div>
-        <div class="hint" style="margin-top:6px;">本页设置<b>单独保存</b>（点下方「保存网络设置」），不随页面底部的全局保存栏。模式选择与网络记忆由每位用户/访客存在自己浏览器里，互不影响。</div>
+        <div class="hint" style="margin-top:6px;">本页设置<b>单独保存</b>（点下方「保存网络设置」）；进入本页时底部全局保存栏会自动隐藏，避免混淆。模式选择与网络记忆由每位用户/访客存在自己浏览器里，互不影响。</div>
       </div>
 
       <div class="card">
@@ -1044,23 +1044,23 @@
           自动模式要判断「访问者现在是不是在家里这张网」。服务端只做两件事：<b>解析你填的 DDNS 域名拿到 IP</b>，
           再和访问者的公网出口 IP 比对；浏览器端再用 WebRTC 取本机内网 IP 匹配你设的网段。多信号融合，判错可手动兜底。
         </div>
-        <div class="row" style="margin-top:10px; flex-wrap:wrap;">
+        <label>DDNS 域名（A / AAAA 记录指向你家宽带的公网 IP）</label>
+        <div class="row" style="margin-top:10px; flex-wrap:wrap; align-items:flex-end;">
           <div style="flex:1 1 320px;">
-            <label>DDNS 域名（A / AAAA 记录指向你家宽带的公网 IP）</label>
             <input type="text" id="netDdnsHost" placeholder="home.325net.fun" style="width:100%;" />
-            <div class="hint" style="margin-top:4px;">必须<b>仅 DNS（灰云）</b>，不能开 Cloudflare CDN 代理（橙云）；走 frp / CF Tunnel 内网穿透的域名解析到隧道 IP，不能用于判定。端口会被忽略。</div>
           </div>
-          <div style="flex:0 0 auto; align-self:flex-end; padding-bottom:2px;">
-            <button class="btn ghost sm" type="button" id="netTestBtn">测试解析</button>
+          <div style="flex:0 0 auto;">
+            <button class="btn ghost" type="button" id="netTestBtn">测试解析</button>
           </div>
         </div>
+        <div class="hint" style="margin-top:4px;">必须<b>仅 DNS（灰云）</b>，不能开 Cloudflare CDN 代理（橙云）；走 frp / CF Tunnel 内网穿透的域名解析到隧道 IP，不能用于判定。端口会被忽略。用的是表单当前值，无需先保存。</div>
         <div id="netTestResult" class="status" style="font-size:12px; margin-top:8px;"></div>
 
         <div class="row" style="margin-top:12px;">
           <div style="flex:1 1 320px;">
             <label>IPv6 前缀（可选，留空则从 DDNS 域名的 AAAA 自动取 /64）</label>
             <input type="text" id="netIpv6Prefix" placeholder="例如 240e:390:354:7d84（前 4 组）" style="width:100%;" />
-            <div class="hint" style="margin-top:4px;">移动 / 电信宽带常有公网 IPv6，比 IPv4 更适合判定（不受 CGNAT 共享出口影响）。建议填<b>前 4 组（/64）</b>或带掩码（<code>/56</code>、<code>/48</code>）；只填 1~2 组是运营商级前缀，会把同运营商的用户都误判成内网，系统会自动按至少 /64 比对。</div>
+            <div class="hint" style="margin-top:4px;">移动 / 电信宽带常有公网 IPv6，比 IPv4 更适合判定（不受 CGNAT 共享出口影响）。建议填<b>前 4 组（/64）</b>或带掩码（<code>/56</code>、<code>/48</code>）；只填 1~2 组是运营商级前缀，会把同运营商的用户都误判成内网，系统会自动按至少 /64 比对。<b>注意：家宽 IPv6 前缀会随重拨变化，域名 AAAA 记录可能滞后于实际前缀</b>，导致怎么填都匹配不上——好在判定是 v4 / v6 双通道的，v6 判不中时浏览器会经 STUN 拿本机公网 v4 出口补判，有独立公网 v4 时照样能判内网。</div>
           </div>
         </div>
 
@@ -1086,7 +1086,7 @@
           <p style="margin:8px 0;"><b>② 选判据（按你的网络情况三选一）：</b></p>
           <ul style="margin:6px 0 10px 22px;">
             <li><b>有独立公网 IPv4</b>（如 115.x.x.x）：填 DDNS 域名即可，出口 IP 比对最准。</li>
-            <li><b>移动 / 联通大内网（CGNAT）、但有 IPv6</b>：填 DDNS 域名的 AAAA 记录或手动填 IPv6 前缀，按前缀判定，不受共享出口影响。</li>
+            <li><b>移动 / 联通大内网（CGNAT）、但有 IPv6</b>：填 DDNS 域名的 AAAA 记录或手动填 IPv6 前缀，按前缀判定，不受共享出口影响。判定是 v4 / v6 双通道的，浏览器端还会用 STUN 反射拿本机两个栈的公网出口，<b>任一命中 DDNS 即判内网</b>。</li>
             <li><b>纯 CGNAT 且无 IPv6</b>：DDNS 失效，改填「内网段白名单」，靠浏览器 WebRTC 本机 IP 判定；再不济在首页按钮上<b>右键记住当前网络</b>，手动兜底。</li>
           </ul>
           <p style="margin:8px 0;"><b>③ DDNS 域名怎么来。</b>用你自己的域名加一条子域（如 <code>home.你的域名</code>），在路由器 / NAS 的 DDNS 客户端里定期更新它的 IP；或直接用已有的、A 记录指向家宽公网 IP 的域名（不必为 OnlyTab 单开一个）。<b>本工具只解析域名拿 IP，不会访问该域名的网页，也不要求它在线。</b></p>
