@@ -214,7 +214,7 @@ var PAGE_META = {
   bg: ['背景与特效', '背景模式、预设壁纸、整图毛玻璃 / 雨天水珠'],
   search: ['搜索引擎', '默认引擎与自定义搜索链接'],
   pages: ['分页面', '像浏览器标签页一样分屏，访客公开页与我的分页面互不影响'],
-  widgets: ['小组件', '组件实例 + 类型默认样式（首页右键组件可单独编辑，时钟默认全透明无名称）'],
+  widgets: ['小组件', '类型默认样式（全局）——添加 / 编辑组件在首页右键操作，时钟默认全透明无阴影无名称'],
   tabs: ['标签清单', '逐条改名称与网址，图标颜色去首页编辑模式里改'],
   presets: ['预设管理', '预设图标库的增删改与 Excel 导入导出'],
   net: ['内外网自适应', '标签双地址、三态切换与自动判定（DDNS / IPv6 / 内网段）'],
@@ -630,7 +630,7 @@ function renderTabs() {
   box.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { EP.tabs.splice(+b.dataset.del, 1); renderTabs(); markDirty(); }; });
 }
 
-// ---------- 渲染：小组件实例（可重复添加 / 调整大小 / 图片组件） ----------
+// ---------- 小组件标签 / 字体等公共定义（实例编辑已移到首页右键弹窗） ----------
 var WIDGET_LABELS = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟', search: '搜索框' };
 var FONT_CHOICES = [
   { v: '', n: '跟随全局' },
@@ -770,147 +770,6 @@ function renderTypeDefaults() {
     bindTypeStyleBlock(item, t);
   });
 }
-function nextWidgetId() {
-  var seq = 1;
-  var ids = (EP.widgets || []).map(function (w) { return w.id; });
-  while (ids.indexOf('w' + seq) > -1) seq++;
-  return 'w' + seq;
-}
-function renderWidgetList() {
-  var box = document.getElementById('widgetList');
-  if (!box) return;
-  box.innerHTML = '';
-  (EP.widgets || []).forEach(function (w, i) {
-    if (!Array.isArray(w.images)) w.images = [];
-    var item = document.createElement('div');
-    item.className = 'wedit';
-    var typeSel = '<select class="w-type" data-i="' + i + '">' +
-      ['weather', 'calendar', 'image', 'clock', 'search'].map(function (t) {
-        return '<option value="' + t + '"' + (w.type === t ? ' selected' : '') + '>' + WIDGET_LABELS[t] + '</option>';
-      }).join('') + '</select>';
-    var spanOpts = '';
-    for (var c = 1; c <= 16; c++) spanOpts += '<option value="' + c + '"' + ((parseInt(w.span, 10) || 4) === c ? ' selected' : '') + '>' + c + ' 列</option>';
-    var rowOpts = '';
-    for (var r = 1; r <= 8; r++) rowOpts += '<option value="' + r + '"' + ((parseInt(w.rowSpan, 10) || 2) === r ? ' selected' : '') + '>' + r + ' 行</option>';
-    var detail = '';
-    if (w.type === 'image') {
-      var imgRows = w.images.map(function (im, j) {
-        return '<div class="wimg-row" data-j="' + j + '">' +
-          '<div class="row" style="gap:6px;margin-bottom:4px">' +
-            '<div style="flex:1"><label class="wlabel">图 ' + (j + 1) + ' 图片地址</label>' +
-            '<input type="text" class="wimg-url" data-i="' + i + '" data-j="' + j + '" value="' + escapeAttr(im.url || '') + '" placeholder="https://... 或 /uploads/..."></div>' +
-            '<div style="flex:0 0 auto;display:flex;align-items:flex-end;gap:4px;padding-bottom:1px">' +
-              '<button class="btn ghost sm" type="button" data-wimganyup="' + i + '-' + j + '">上传</button>' +
-              '<input type="file" id="wimgf-' + i + '-' + j + '" accept="image/*" class="hidden">' +
-              '<button class="btn danger sm" type="button" data-wimgdel="' + i + '-' + j + '">✕</button>' +
-            '</div></div>' +
-          '<input type="text" class="wimg-link" data-i="' + i + '" data-j="' + j + '" value="' + escapeAttr(im.link || '') + '" placeholder="图 ' + (j + 1) + ' 点击跳转 URL（留空不可点）">' +
-        '</div>';
-      }).join('');
-      detail =
-        '<label class="wlabel">单图模式（兼容旧版，未添加多图时使用）</label>' +
-        '<div class="row" style="gap:6px"><div style="flex:1"><input type="text" class="w-image" data-i="' + i + '" value="' + escapeAttr(w.image || '') + '" placeholder="https://... 或 /uploads/..."></div>' +
-        '<div style="flex:0 0 auto"><button class="btn ghost sm" type="button" data-wimgup="' + i + '">上传</button>' +
-        '<input type="file" id="wimgf-single-' + i + '" accept="image/*" class="hidden"></div></div>' +
-        '<input type="text" class="w-link" data-i="' + i + '" value="' + escapeAttr(w.link || '') + '" placeholder="单图点击跳转 URL（留空不可点）">' +
-        '<div style="margin-top:8px;border-top:1px dashed #cdd9e8;padding-top:8px">' +
-        '<label class="wlabel" style="font-weight:600;color:#243b5e;">多图轮播（每张图可配独立跳转 URL）</label>' +
-        '<div id="wimgs-' + i + '">' + imgRows + '</div>' +
-        '<button class="btn ghost sm" type="button" data-wimgadd="' + i + '" style="margin-top:6px;">+ 添加图片</button>' +
-        '<div class="row" style="gap:8px;margin-top:8px;align-items:flex-end">' +
-          '<label style="margin:0;flex:0 0 auto;font-size:12px;"><input type="checkbox" class="w-scroll" data-i="' + i + '"' + (w.scroll ? ' checked' : '') + '> 开启滚动轮播</label>' +
-          '<div style="flex:0 0 110px"><label class="wlabel" style="margin:0;">切换间隔(秒)</label><input type="number" class="w-interval" data-i="' + i + '" min="1" max="60" step="1" value="' + (w.scrollInterval || 4) + '"></div>' +
-        '</div></div>';
-    }
-    item.innerHTML =
-      '<div class="whd"><div class="wtype">' + WIDGET_LABELS[w.type] + '<span class="badge">' + w.id + '</span></div>' +
-      '<button class="btn danger sm" type="button" data-wdel="' + i + '">删除</button></div>' +
-      '<div class="row" style="gap:8px"><div style="flex:1"><label class="wlabel">类型</label>' + typeSel + '</div>' +
-      '<div style="flex:0 0 96px"><label class="wlabel">宽度</label><select class="w-span" data-i="' + i + '">' + spanOpts + '</select></div>' +
-      '<div style="flex:0 0 84px"><label class="wlabel">高度</label><select class="w-rowspan" data-i="' + i + '">' + rowOpts + '</select></div></div>' +
-      // v0.9：小组件名称（显示在卡片框外底部，留空则用类型名）
-      '<label class="wlabel">名称（显示在卡片下方，留空则用类型名）</label>' +
-      '<input type="text" class="w-name" data-i="' + i + '" value="' + escapeAttr(w.name || '') + '" placeholder="' + WIDGET_LABELS[w.type] + '" maxlength="40">' +
-      '<div class="hint" style="font-size:11.5px;margin-top:6px;">样式与名称显示可在首页<b>右键组件 → 编辑此组件</b>里单独设置；留空跟随上方「类型默认样式」。</div>';
-    box.appendChild(item);
-  });
-
-  box.querySelectorAll('.w-name').forEach(function (inp) {
-    inp.oninput = function () { EP.widgets[+inp.dataset.i].name = inp.value.slice(0, 40); };
-  });
-
-  box.querySelectorAll('.w-type').forEach(function (sel) {
-    sel.onchange = function () { EP.widgets[+sel.dataset.i].type = sel.value; renderWidgetList(); };
-  });
-  box.querySelectorAll('.w-span').forEach(function (sel) {
-    sel.onchange = function () { EP.widgets[+sel.dataset.i].span = parseInt(sel.value, 10) || 4; };
-  });
-  box.querySelectorAll('.w-rowspan').forEach(function (sel) {
-    sel.onchange = function () { EP.widgets[+sel.dataset.i].rowSpan = parseInt(sel.value, 10) || 2; };
-  });
-  box.querySelectorAll('.w-image').forEach(function (inp) {
-    inp.oninput = function () { EP.widgets[+inp.dataset.i].image = inp.value.trim(); };
-  });
-  box.querySelectorAll('.w-link').forEach(function (inp) {
-    inp.oninput = function () { EP.widgets[+inp.dataset.i].link = inp.value.trim(); };
-  });
-  box.querySelectorAll('.wimg-url').forEach(function (inp) {
-    inp.oninput = function () { EP.widgets[+inp.dataset.i].images[+inp.dataset.j].url = inp.value.trim(); };
-  });
-  box.querySelectorAll('.wimg-link').forEach(function (inp) {
-    inp.oninput = function () { EP.widgets[+inp.dataset.i].images[+inp.dataset.j].link = inp.value.trim(); };
-  });
-  box.querySelectorAll('.w-scroll').forEach(function (inp) {
-    inp.onchange = function () { EP.widgets[+inp.dataset.i].scroll = inp.checked; };
-  });
-  box.querySelectorAll('.w-interval').forEach(function (inp) {
-    inp.oninput = function () { EP.widgets[+inp.dataset.i].scrollInterval = Math.max(1, Math.min(60, parseInt(inp.value, 10) || 4)); };
-  });
-  box.querySelectorAll('[data-wdel]').forEach(function (b) {
-    b.onclick = function () { EP.widgets.splice(+b.dataset.wdel, 1); renderWidgetList(); };
-  });
-  box.querySelectorAll('[data-wimgadd]').forEach(function (b) {
-    b.onclick = function () {
-      EP.widgets[+b.dataset.wimgadd].images.push({ url: '', link: '' });
-      renderWidgetList();
-    };
-  });
-  box.querySelectorAll('[data-wimgdel]').forEach(function (b) {
-    b.onclick = function () {
-      var p = b.dataset.wimgdel.split('-');
-      EP.widgets[+p[0]].images.splice(+p[1], 1);
-      renderWidgetList();
-    };
-  });
-  box.querySelectorAll('[data-wimgup]').forEach(function (b) {
-    var i = +b.dataset.wimgup;
-    var f = document.getElementById('wimgf-single-' + i);
-    b.onclick = function () { f.click(); };
-    f.onchange = function () {
-      if (f.files && f.files[0]) {
-        b.textContent = '上传中';
-        uploadFile(f.files[0]).then(function (url) {
-          EP.widgets[i].image = url; renderWidgetList();
-        }).catch(function (e) { alert('上传失败：' + e.message); b.textContent = '上传'; });
-      }
-    };
-  });
-  box.querySelectorAll('[data-wimganyup]').forEach(function (b) {
-    var p = b.dataset.wimganyup.split('-');
-    var i = +p[0], j = +p[1];
-    var f = document.getElementById('wimgf-' + i + '-' + j);
-    b.onclick = function () { f.click(); };
-    f.onchange = function () {
-      if (f.files && f.files[0]) {
-        b.textContent = '上传中';
-        uploadFile(f.files[0]).then(function (url) {
-          EP.widgets[i].images[j].url = url; renderWidgetList();
-        }).catch(function (e) { alert('上传失败：' + e.message); b.textContent = '上传'; });
-      }
-    };
-  });
-}
-
 // ---------- 渲染：引擎 ----------
 function renderEngines() {
   var box = document.getElementById('engines');
@@ -1916,17 +1775,6 @@ document.getElementById('syncOrderBtn').onclick = async function () {
   } catch (e) { setStatus('同步失败：' + e.message, false); }
 };
 
-Array.prototype.forEach.call(document.querySelectorAll('[data-addwidget]'), function (b) {
-  b.onclick = function () {
-    var type = b.dataset.addwidget;
-    var label = WIDGET_LABELS[type] || '组件';
-    EP.widgets.push({ id: nextWidgetId(), type: type, span: 4, rowSpan: 2,
-      image: '', link: '', images: [], scroll: false, scrollInterval: 4 });
-    renderWidgetList();
-    setStatus('已添加一个' + label + '组件，点「保存」生效', true);
-  };
-});
-
 document.getElementById('addTab').onclick = function () {
   var seq = 1, ids = EP.tabs.map(function (t) { return t.id; });
   while (ids.indexOf('t' + seq) > -1) seq++;
@@ -2125,8 +1973,7 @@ function renderAll() {
   renderSite();
   fillDefaultEngine();
   renderEngines();
-  renderWidgetList();
-  renderTypeDefaults(); // v1.0.4：小组件类型默认样式（全局）
+  renderTypeDefaults(); // v1.0.4：小组件类型默认样式（全局）；v1.0.5：实例模块已删除
   renderTabs();
   renderGroupList();
   renderPageList();

@@ -174,6 +174,15 @@
           <div id="weImageWrap" style="display:none">
             <label>图片地址<input id="weImage" type="text" placeholder="https://... 或 /uploads/..." /></label>
             <label>图片点击跳转<input id="weLink" type="text" placeholder="https://...（留空不可点）" /></label>
+            <div style="border-top:1px dashed rgba(255,255,255,.25);margin-top:8px;padding-top:8px">
+              <div class="ie-hint" style="margin-bottom:6px">多图轮播（每张图可配独立跳转；有多图时可开启自动轮播）</div>
+              <div id="weImgs"></div>
+              <div style="margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <button class="ie-btn" id="weImgAdd" type="button" style="padding:5px 12px">＋ 添加图片</button>
+                <label style="margin:0;font-size:12px;display:inline-flex;align-items:center;gap:5px"><input type="checkbox" id="weScroll" /> 开启滚动轮播</label>
+                <label style="margin:0;font-size:12px;display:inline-flex;align-items:center;gap:5px">切换间隔(秒)<input type="number" id="weInterval" min="1" max="60" step="1" style="width:56px" /></label>
+              </div>
+            </div>
           </div>
           <div style="border-top:1px dashed rgba(255,255,255,.25);margin-top:8px;padding-top:10px">
             <div class="ie-hint" style="margin-bottom:6px">独立样式 —— 留空的项跟随控制台里该类型的默认样式</div>
@@ -181,6 +190,17 @@
               <label style="flex:2">字体<select id="weFont"></select></label>
               <label style="flex:1">字号(px)<input id="weFontSize" type="number" min="10" max="40" placeholder="跟随" /></label>
               <label style="flex:1">字重<select id="weWeight"></select></label>
+            </div>
+            <div class="ie-row" style="gap:8px">
+              <label style="flex:1">阴影<select id="weShadow">
+                <option value="">跟随全局</option>
+                <option value="0">无阴影</option>
+                <option value="1">浅阴影</option>
+                <option value="2">中阴影</option>
+                <option value="3">深阴影</option>
+              </select></label>
+              <label id="weScaleWrap" style="flex:1;display:none">字号缩放(%)<input id="weScale" type="number" min="30" max="100" placeholder="自动撑满" /></label>
+              <label style="flex:1"></label>
             </div>
             <div class="ie-row" style="gap:8px;align-items:center">
               <label style="flex:1">字体颜色<span style="display:inline-flex;align-items:center;gap:4px"><input type="color" id="weColor" style="width:40px;height:26px;padding:0" /><input type="text" id="weColorHex" maxlength="7" placeholder="留空" style="width:72px" /></span></label>

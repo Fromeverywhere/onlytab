@@ -481,6 +481,7 @@ function applyBackground(cfg) {
 }
 
 // ---------- 时钟 ----------
+var _clockFittedLen = 0;
 function tickClock() {
   var now = new Date();
   var p = function (n) { return n < 10 ? '0' + n : '' + n; };
@@ -490,8 +491,32 @@ function tickClock() {
   // v1.0.4：时钟/日期小组件同步刷新（顶部固定时间已删除）
   Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clock"] .wc-time'), function (el) { el.textContent = t; });
   Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clock"] .wc-date'), function (el) { el.textContent = dTxt; });
+  // v1.0.5：文本长度变化（分钟跳动 / 秒显隐切换）时重新自动撑满字号
+  if (t.length !== _clockFittedLen) { _clockFittedLen = t.length; fitClockWidgets(); }
   // v0.11：每 20 秒检查一次主题（自定义时段到点 / 系统深浅色变化时自动切换）
   if ((++THEME_TICK % 20) === 0) refreshTheme();
+}
+
+// v1.0.5：时钟小组件时间字号自动撑满 —— 按面板可用宽高算出最大字号（用户可用「字号缩放 %」调小）
+function fitClockWidgets() {
+  Array.prototype.forEach.call(document.querySelectorAll('.board-item.widget[data-type="clock"]'), function (item) {
+    var panel = item.querySelector('.panel'), time = item.querySelector('.wc-time');
+    if (!panel || !time) return;
+    var r = panel.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    var scale = parseFloat(window.getComputedStyle(panel).getPropertyValue('--w-fit-scale')) || 1;
+    // 先用 100px 基准测量文本占位，再按比例缩放到可用区域
+    time.style.fontSize = '100px';
+    var tw = time.scrollWidth, th = time.getBoundingClientRect().height;
+    if (!tw || !th) return;
+    var date = item.querySelector('.wc-date');
+    var dh = date ? date.getBoundingClientRect().height : 0;
+    var gap = parseFloat(window.getComputedStyle(item.querySelector('.wclock') || panel).rowGap) || 0;
+    var availW = r.width * 0.96;
+    var availH = Math.max(40, r.height - dh - gap * 2 - r.height * 0.08);
+    var fs = Math.min(availW / tw * 100, availH / th * 100) * scale;
+    time.style.fontSize = Math.max(12, Math.floor(fs)) + 'px';
+  });
 }
 
 // v1.0.4：当前分页面里放了「搜索」小组件时，隐藏顶部固定搜索栏（时间/日期已彻底删除）；
@@ -653,13 +678,20 @@ function hexToRgba(hex, a) {
   return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
 }
 // v1.0.4：类型内置默认样式（控制台「类型默认样式」为空时生效）。
-// 时钟：全透明背景、不显示名称。
+// 时钟：全透明背景、不显示名称、无阴影（v1.0.5：默认无样式）
 var BUILTIN_TYPE_STYLES = {
-  clock: { bg: '#000000', bgOpacity: 0, showName: false }
+  clock: { bg: '#000000', bgOpacity: 0, showName: false, shadow: 0 }
 };
 function typeDefaultStyle(type) {
-  var d = (CONFIG && CONFIG.widgetDefaults) || {};
-  return Object.assign({}, BUILTIN_TYPE_STYLES[type] || {}, d[type] || {});
+  // v1.0.5 bug 修复：控制台保存类型默认样式时未填的字段是空串 / -1 / 0，
+  // 直接覆盖会把内置默认（时钟透明背景、无阴影、无名称）冲掉 —— 先剔除「未设置」值再合并
+  var d = Object.assign({}, (CONFIG && CONFIG.widgetDefaults && CONFIG.widgetDefaults[type]) || {});
+  Object.keys(d).forEach(function (k) {
+    var v = d[k];
+    if (v === '' || v == null) { delete d[k]; return; }
+    if ((k === 'shadow' || k === 'scale') && typeof v === 'number' && v <= 0) delete d[k];
+  });
+  return Object.assign({}, BUILTIN_TYPE_STYLES[type] || {}, d);
 }
 // v1.0.4：实例样式与类型默认样式的合并（实例只覆盖已填的字段，留空 = 跟随默认）
 function effectiveStyle(w) {
@@ -674,6 +706,9 @@ function effectiveStyle(w) {
   if (parseInt(def.blur, 10) >= 0) out.blur = def.blur;
   if (parseInt(def.radius, 10) >= 0) out.radius = def.radius;
   if (def.showName === true || def.showName === false) out.showName = def.showName;
+  // v1.0.5：阴影档位（0-3 有效，0 = 无阴影）与时钟字号缩放（30-100）也走「类型默认 → 实例覆盖」
+  if (typeof def.shadow === 'number' && def.shadow >= 0) out.shadow = def.shadow;
+  if (parseInt(def.scale, 10) >= 30) out.scale = parseInt(def.scale, 10);
   // 实例覆盖（只覆盖明确填写了的字段；bgOpacity 只在 bg 已填时才有意义）
   if (st.bg) { out.bg = st.bg; out.bgOpacity = st.bgOpacity == null ? out.bgOpacity : st.bgOpacity; }
   if (st.border) { out.border = st.border; out.borderOpacity = (st.borderOpacity == null || st.borderOpacity < 0) ? out.borderOpacity : st.borderOpacity; }
@@ -683,6 +718,8 @@ function effectiveStyle(w) {
   if (parseInt(st.blur, 10) >= 0) out.blur = st.blur;
   if (parseInt(st.radius, 10) >= 0) out.radius = st.radius;
   if (st.showName === true || st.showName === false) out.showName = st.showName;
+  if (typeof st.shadow === 'number' && st.shadow >= 0) out.shadow = st.shadow;
+  if (parseInt(st.scale, 10) >= 30) out.scale = parseInt(st.scale, 10);
   return out;
 }
 function widgetStyleAttr(w) {
@@ -707,6 +744,14 @@ function widgetStyleAttr(w) {
   if (blur >= 0) css.push('--w-blur:' + blur + 'px');
   var radius = parseInt(st.radius, 10);
   if (radius >= 0) css.push('--w-radius:' + radius + 'px');
+  // v1.0.5：阴影档位可编辑（0 = 无阴影，同时关掉时钟文字阴影）
+  if (st.shadow === 0) { css.push('--w-shadow:none'); css.push('--w-tshadow:none'); }
+  else if (st.shadow === 1) css.push('--w-shadow:0 4px 16px rgba(0,0,0,.18)');
+  else if (st.shadow === 2) css.push('--w-shadow:0 12px 32px rgba(0,0,0,.32)');
+  else if (st.shadow === 3) css.push('--w-shadow:0 20px 48px rgba(0,0,0,.48)');
+  // v1.0.5：时钟字号缩放（fitClockWidgets 自动撑满后乘以该系数）
+  var sc = parseInt(st.scale, 10);
+  if (sc >= 30 && sc <= 100) css.push('--w-fit-scale:' + (sc / 100).toFixed(3));
   return css.length ? ' style="' + esc(css.join(';')) + '"' : '';
 }
 function effectClass(w) {
@@ -1476,7 +1521,10 @@ function applyPosToDOM() {
   var cols = isMobile ? currentCols() : desktopCols();
   var res = ensurePos();
   var pos = res.pos;
-  if (res.migrated) setPos(pos, true); // 迁移 / 消重叠后落盘，之后就是稳定的自由坐标
+  // v1.0.5 bug 修复：改尺寸 / 换列数后坐标可能互相压盖，落位前统一消解一遍重叠
+  var changed = res.migrated;
+  if (!isMobile && resolveOverlaps(pos, cols)) changed = true;
+  if (changed) setPos(pos, true); // 迁移 / 消重叠后落盘，之后就是稳定的自由坐标
   Array.prototype.forEach.call(board.querySelectorAll('.board-item'), function (el) {
     var id = el.dataset.id || '';
     var f = footOf(id);
@@ -1635,6 +1683,8 @@ function refreshBoard() {
   initCarousels();
   bindWidgetSearches(); // v1.0.3：搜索小组件实例绑定（重绘后重新挂事件）
   syncTopClock();
+  fitClockWidgets(); // v1.0.5：时钟字号自动撑满
+  _clockFittedLen = 0;
 }
 
 // 只重排分组（窗口尺寸变化时用，避免整块重绘天气/日历）
@@ -1771,7 +1821,7 @@ var CTX_ICONS = {
   openall: '<path d="M8 8V6.2A2.2 2.2 0 0 1 10.2 4h7.6A2.2 2.2 0 0 1 20 6.2v7.6A2.2 2.2 0 0 1 17.8 16H16"/><rect x="4" y="8" width="12" height="12" rx="2.2"/>',
   group: '<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="13" width="7.5" height="7.5" rx="2.2"/>'
 };
-var _ctxEl = null, _ctxItems = [];
+var _ctxEl = null, _ctxItems = [], _ctxPos = null;
 
 function ctxNode() {
   if (_ctxEl && _ctxEl.parentNode) return _ctxEl;
@@ -1787,6 +1837,7 @@ function closeCtx() {
 }
 function openCtx(x, y, items) {
   if (!items || !items.length) return;
+  _ctxPos = { x: x, y: y }; // v1.0.5：记住位置，二级菜单（如「添加小组件」类型选择）在原位弹出
   var m = ctxNode();
   _ctxItems = items;
   m.innerHTML = items.map(function (it, i) {
@@ -1869,23 +1920,42 @@ function tabMenuItems(t) {
 }
 function canResizeNow() { return (permEdit() && EDIT_MODE) || GUEST_EDIT; }
 function widgetMenuItems(w) {
-  var size = function () {
-  if (permEdit() && !EDIT_MODE) toggleEdit();
-    if (!canResizeNow()) {
-      toast('如需调整组件大小，请在控制台「布局与排序」里修改');
-      return;
-    }
-    toast('拖动组件的四角 / 四边即可调整大小');
-  };
-  var items = [
-    { label: canResizeNow() ? '拖动四角调整大小' : '调整大小', icon: CTX_ICONS.size, act: size }
-  ];
-  // v1.0.4：右键直接弹窗编辑这一个小组件（名称 / 显示开关 / 尺寸 / 图片 / 独立样式）
+  // v1.0.5：登录即可右键编辑单个组件，不再要求先进编辑模式；去掉「无法编辑」的底部弹窗
+  var items = [];
   if (CAN_EDIT && permEdit()) {
     items.push({ label: '编辑此组件…', icon: CTX_ICONS.edit, act: function () { openWidgetEditor(w.id); } });
+    items.push({
+      label: EDIT_MODE ? '退出编辑模式（拖动 / 调整大小）' : '进入编辑模式（拖动 / 调整大小）',
+      icon: CTX_ICONS.size, act: function () { toggleEdit(); }
+    });
   }
-  items.push({ label: '去控制台修改内容', icon: CTX_ICONS.console, act: function () { gotoConsole('widgets'); } });
+  items.push({ label: '去控制台改全局样式', icon: CTX_ICONS.console, act: function () { gotoConsole('widgets'); } });
   return items;
+}
+// v1.0.5：首页内联添加小组件（控制台「小组件实例」模块已删除）
+function addWidgetInline(type) {
+  if (!CAN_EDIT || !USER_PERMS.edit) { toast('当前账号没有编辑权限'); return; }
+  var seq = 1, ids = (PAGE.widgets || []).map(function (w) { return w.id; });
+  while (ids.indexOf('w' + seq) > -1) seq++;
+  var d = { clock: { span: 6, rowSpan: 2 }, search: { span: 10, rowSpan: 1 }, weather: { span: 4, rowSpan: 3 },
+    calendar: { span: 4, rowSpan: 4 }, image: { span: 4, rowSpan: 2 } }[type] || { span: 4, rowSpan: 2 };
+  var nw = { id: 'w' + seq, type: type, span: d.span, rowSpan: d.rowSpan, name: '',
+    image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} };
+  var list = (PAGE.widgets || []).concat([nw]);
+  saveWidgets(list).then(function (j) {
+    if (j && j.ok) {
+      PAGE.widgets = j.widgets || list;
+      refreshBoard();
+      toast('已添加' + (WIDGET_NAMES[type] || '') + '组件，右键它可编辑');
+    } else toast('添加失败（请重新登录）');
+  }).catch(function () { toast('添加失败（网络错误）'); });
+}
+function openAddWidgetMenu() {
+  var p = _ctxPos || { x: window.innerWidth / 2 - 80, y: window.innerHeight / 2 - 60 };
+  var items = ['clock', 'search', 'weather', 'calendar', 'image'].map(function (t) {
+    return { label: WIDGET_NAMES[t] || t, icon: CTX_ICONS.widget, act: function () { addWidgetInline(t); } };
+  });
+  openCtx(p.x, p.y, items);
 }
 function groupMenuItems(g) {
   var items = [
@@ -1905,7 +1975,7 @@ function blankMenuItems() {
   if (CAN_EDIT) {
     if (permEdit()) {
       items.push({ label: '添加图标', icon: CTX_ICONS.plus, act: function () { openIconEditor(null, ''); } });
-      items.push({ label: '添加小组件', icon: CTX_ICONS.widget, act: function () { gotoConsole('widgets'); } });
+      items.push({ label: '添加小组件', icon: CTX_ICONS.widget, act: function () { openAddWidgetMenu(); } });
       items.push({ sep: true });
       items.push({
         label: EDIT_MODE ? '退出编辑模式' : '进入编辑模式', icon: CTX_ICONS.edit,
@@ -2279,6 +2349,8 @@ function initBoardInteractions() {
     if (!cell) return; // 拖出面板：不落位
     var f = footOf(_drag.id || '');
     var cols = currentCols();
+    // v1.0.5：以中心点为原点 —— 幽灵跟随指针居中显示，落位也按指针所在格为组件中心格
+    cell = { x: cell.x - Math.floor((f.s - 1) / 2), y: cell.y - Math.floor((f.h - 1) / 2) };
     cell = { x: Math.max(1, Math.min(cell.x, Math.max(1, cols - f.s + 1))), y: Math.max(1, cell.y) };
 
     // 特殊交互优先：图标叠图标建组 / 图标拖进分组（仅图标）
@@ -2887,8 +2959,8 @@ function iePaint() {
   ieEl('ieBgOp').disabled = !on;
 }
 function openIconEditor(tabId, gid) {
-  if (!CAN_EDIT) { toast('请先登录控制台'); return; }
-  if (!EDIT_MODE) { toast('点左上角「编辑」进入编辑模式后再改图标'); return; }
+  // v1.0.5：登录且有编辑权限即可编辑，不再要求先进入编辑模式（也不再弹底部提示）
+  if (!CAN_EDIT || !USER_PERMS.edit) { toast('当前账号没有编辑权限'); return; }
   var t = tabId ? findTab(tabId) : null;
   _ie.tabId = t ? t.id : '';
   _ie.isNew = !t;
@@ -3119,6 +3191,19 @@ function openWidgetEditor(wid) {
   weEl('weFontSize').value = parseInt(st.fontSize, 10) >= 10 ? st.fontSize : '';
   weEl('weBlur').value = parseInt(st.blur, 10) >= 0 ? st.blur : '';
   weEl('weRadius').value = parseInt(st.radius, 10) >= 0 ? st.radius : '';
+  // v1.0.5：阴影档位；时钟类型用「字号缩放」替代 px 字号
+  var shv = parseInt(st.shadow, 10);
+  weEl('weShadow').value = (shv >= 0 && shv <= 3) ? String(shv) : '';
+  var isClock = w.type === 'clock';
+  weEl('weScaleWrap').style.display = isClock ? '' : 'none';
+  weEl('weFontSize').parentNode.style.display = isClock ? 'none' : '';
+  weEl('weScale').value = isClock && parseInt(st.scale, 10) >= 30 ? parseInt(st.scale, 10) : '';
+  // v1.0.5：多图轮播编辑（控制台「小组件实例」模块已删除，移到这里）
+  if (isImg) {
+    weEl('weScroll').checked = !!w.scroll;
+    weEl('weInterval').value = Math.max(1, Math.min(60, parseInt(w.scrollInterval, 10) || 4));
+    renderWeImgs(Array.isArray(w.images) ? w.images : []);
+  }
   weEl('weHint').textContent = '';
   var m = weEl('weModal');
   m.classList.add('show');
@@ -3158,8 +3243,16 @@ function saveWidgetEditor() {
     border: hexOf(weEl('weBorder'), weEl('weBorderHex')),
     borderOpacity: weEl('weBorder').value || weEl('weBorderHex').value
       ? Math.max(0, Math.min(100, parseInt(weEl('weBorderOp').value, 10) || 0)) : -1,
+    shadow: weEl('weShadow').value === '' ? -1 : num(weEl('weShadow'), 0, 3, -1),
+    scale: w.type === 'clock' ? (weEl('weScale').value === '' ? 0 : num(weEl('weScale'), 30, 100, 0)) : 0,
     showName: !!weEl('weNameOn').checked
   };
+  // v1.0.5：多图轮播收集（有地址的行才算）
+  var imgs = [];
+  Array.prototype.forEach.call(weEl('weImgs').children, function (row) {
+    var u = String(row.querySelector('.wi-url').value || '').trim();
+    if (u) imgs.push({ url: u, link: String(row.querySelector('.wi-link').value || '').trim() });
+  });
   var list = (PAGE.widgets || []).map(function (o) {
     var n = {}; Object.keys(o).forEach(function (k) { n[k] = o[k]; });
     if (n.id === w.id) {
@@ -3169,6 +3262,9 @@ function saveWidgetEditor() {
       if (w.type === 'image') {
         n.image = weEl('weImage').value.trim();
         n.link = weEl('weLink').value.trim();
+        n.images = imgs;
+        n.scroll = !!weEl('weScroll').checked;
+        n.scrollInterval = Math.max(1, Math.min(60, parseInt(weEl('weInterval').value, 10) || 4));
       }
       n.style = st;
     }
@@ -3197,8 +3293,37 @@ function initWidgetEditor() {
   weEl('weColor').addEventListener('input', function () { weEl('weColorHex').value = weEl('weColor').value; });
   weEl('weBg').addEventListener('input', function () { weEl('weBgHex').value = weEl('weBg').value; });
   weEl('weBorder').addEventListener('input', function () { weEl('weBorderHex').value = weEl('weBorder').value; });
+  // v1.0.5：多图轮播「+ 添加图片」
+  weEl('weImgAdd').onclick = function () { weEl('weImgs').appendChild(weImgRow('', '')); };
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && m.classList.contains('show')) closeWidgetEditor();
+  });
+}
+// v1.0.5：多图轮播行（URL + 跳转 + 删除）
+function weImgRow(url, link) {
+  var row = document.createElement('div');
+  row.className = 'we-img-row';
+  row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:5px';
+  var u = document.createElement('input');
+  u.type = 'text'; u.className = 'wi-url'; u.placeholder = '图片地址 https://...';
+  u.style.cssText = 'flex:2;min-width:0;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:13px';
+  u.value = String(url || '');
+  var l = document.createElement('input');
+  l.type = 'text'; l.className = 'wi-link'; l.placeholder = '点击跳转（留空不可点）';
+  l.style.cssText = 'flex:1;min-width:0;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:13px';
+  l.value = String(link || '');
+  var del = document.createElement('button');
+  del.type = 'button'; del.textContent = '✕'; del.title = '删除这张图';
+  del.style.cssText = 'flex:0 0 auto;width:26px;height:26px;border-radius:8px;border:1px solid rgba(255,120,120,.4);background:rgba(255,80,80,.15);color:#ff9c9c;cursor:pointer';
+  del.onclick = function () { row.parentNode.removeChild(row); };
+  row.appendChild(u); row.appendChild(l); row.appendChild(del);
+  return row;
+}
+function renderWeImgs(imgs) {
+  var box = weEl('weImgs');
+  box.innerHTML = '';
+  (imgs || []).forEach(function (im) {
+    if (im && String(im.url || '').trim()) box.appendChild(weImgRow(im.url, im.link));
   });
 }
 
@@ -3366,10 +3491,13 @@ async function boot() {
     t = setTimeout(function () {
       applyWidgetSpans(); applyMobileLimit(); relayoutGroups(); renderPageRail();
       applyPosToDOM(); // 尺寸变化后坐标需按新列数重新钳制
+      fitClockWidgets(); // v1.0.5：时钟字号随窗口重算
       var rail = document.getElementById('pageRail');
       if (rail && window.innerWidth <= 760) rail.classList.add('show');
     }, 140);
   });
+  // v1.0.5：字体加载完成后字号测量才准，补一次撑满
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitClockWidgets(); });
 }
 
 boot();

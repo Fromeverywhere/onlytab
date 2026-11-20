@@ -520,6 +520,7 @@ body.editing .g-label[contenteditable="true"] {
   font-weight: var(--w-fw, 400);
   background: var(--w-bg, var(--glass));
   border-color: var(--w-border, var(--glass-border)); /* v1.0.4：外框颜色/透明度可调 */
+  box-shadow: var(--w-shadow, var(--shadow));          /* v1.0.5：阴影档位可编辑（none / 浅 / 中 / 深） */
   border-radius: var(--w-radius, var(--radius));
   backdrop-filter: blur(var(--w-blur, var(--glass-blur, 14px)));
   -webkit-backdrop-filter: blur(var(--w-blur, var(--glass-blur, 14px)));
@@ -896,22 +897,37 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
   font-size: min(20cqw, 36cqh); line-height: 1.1; font-weight: var(--time-weight, 600);
   letter-spacing: .04em; font-variant-numeric: tabular-nums; white-space: nowrap;
   color: var(--time-color, #ffffff);
-  text-shadow: var(--time-shadow, 0 2px 18px rgba(0, 0, 0, 0.35));
+  /* v1.0.5：字号由 fitClockWidgets 按容器自动撑满（用户可用「字号缩放」调小）；阴影可用「无样式」关闭 */
+  text-shadow: var(--w-tshadow, var(--time-shadow, 0 2px 18px rgba(0, 0, 0, 0.35)));
 }
 .wclock .wc-date {
   font-family: var(--font-time, inherit);
   font-size: min(6.4cqw, 11cqh); line-height: 1.4; font-weight: var(--time-weight, 400);
   color: var(--time-color, #ffffff); opacity: .85; white-space: nowrap;
-  text-shadow: var(--time-shadow, 0 1px 8px rgba(0, 0, 0, 0.3));
+  text-shadow: var(--w-tshadow, var(--time-shadow, 0 1px 8px rgba(0, 0, 0, 0.3)));
 }
-/* ---------- v1.0.3 搜索框小组件：与顶部搜索栏同款外观（毛玻璃 + 引擎下拉 + 放大镜） ---------- */
+/* ---------- v1.0.5 搜索框小组件：外层面板不再当框用（全透明），内部单独画一个搜索框 ----------
+   框高度固定约半格（46px），宽度跟随小组件宽度；组件独立样式（背景 / 毛玻璃 / 圆角 / 阴影）
+   全部落到内部这个搜索框上 */
 .board-item.widget[data-type="search"] > .panel {
-  padding: 6px 6px 6px 8px;
-  justify-content: center;         /* 竖直居中，rowSpan=1 时输入框贴中 */
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  justify-content: center;         /* 竖直居中，rowSpan=1 时框贴中 */
   overflow: visible;               /* 引擎下拉菜单要能伸出面板 */
 }
 .board-item.widget[data-type="search"] > .panel .search {
-  width: 100%; margin-top: 0;
+  width: 100%;                     /* 长度随小组件宽度变化 */
+  height: 46px; min-height: 0;     /* 高度固定约半格 */
+  margin: 0; padding: 5px 5px 5px 8px;
+  background: var(--w-bg, var(--glass));
+  border: 1px solid var(--w-border, var(--glass-border));
+  border-radius: var(--w-radius, 16px);
+  backdrop-filter: blur(var(--w-blur, var(--glass-blur, 14px)));
+  -webkit-backdrop-filter: blur(var(--w-blur, var(--glass-blur, 14px)));
+  box-shadow: var(--w-shadow, none);
 }
 /* v1.0.4：当前分页面放了搜索小组件时，隐藏顶部固定搜索栏（删组件即恢复；时间已彻底删除） */
 .top.no-search { display: none; }
