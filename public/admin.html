@@ -845,11 +845,13 @@
         <div class="desc">同一类型可添加多个；每个组件可单独设置占用列数（1–16）与行数（1–8），均对齐图标网格。保存后首页生效。首页登录状态下也能直接拖动改宽高。</div>
         <div id="widgetList" class="widget-list"></div>
         <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn ghost sm" type="button" data-addwidget="clock">+ 时钟组件</button>
+          <button class="btn ghost sm" type="button" data-addwidget="search">+ 搜索框组件</button>
           <button class="btn ghost sm" type="button" data-addwidget="weather">+ 天气组件</button>
           <button class="btn ghost sm" type="button" data-addwidget="calendar">+ 日历组件</button>
           <button class="btn ghost sm" type="button" data-addwidget="image">+ 图片组件</button>
         </div>
-        <div class="hint" style="font-size:12px; margin-top:8px;">图片组件：可添加多张图片，每张配独立跳转 URL；开启「滚动轮播」后自动轮播。单图模式字段用于兼容旧版。</div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">时钟（建议 6×2）与搜索框（建议 10×1）已小组件化：放在页面里后，顶部固定的时间日期 / 搜索栏会自动隐藏，位置、大小、样式全由你排布；删掉组件会自动恢复顶部固定显示。时钟外观（字体 / 粗细 / 颜色）跟随「站点与样式」里的时钟设置。</div>
       </div>
 
       <div class="card">

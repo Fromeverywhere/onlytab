@@ -497,56 +497,67 @@ function tickClock() {
   if ((++THEME_TICK % 20) === 0) refreshTheme();
 }
 
-// v1.0.3：当前分页面里放了「时钟」小组件时，隐藏顶部固定的时间/日期，
-// 整页布局全部交给组件自由排布；删掉组件即恢复
+// v1.0.3：当前分页面里放了「时钟 / 搜索」小组件时，隐藏顶部固定的时间/日期与搜索栏，
+// 整页布局全部交给组件自由排布；删掉对应组件即恢复顶部固定显示（兜底，站点不会开天窗）
 function syncTopClock() {
   var top = document.querySelector('.top');
   if (!top) return;
-  var has = !!(PAGE && Array.isArray(PAGE.widgets) && PAGE.widgets.some(function (w) { return w && w.type === 'clock'; }));
-  top.classList.toggle('no-clock', has);
+  var ws = (PAGE && Array.isArray(PAGE.widgets)) ? PAGE.widgets : [];
+  var hasClock = ws.some(function (w) { return w && w.type === 'clock'; });
+  var hasSearch = ws.some(function (w) { return w && w.type === 'search'; });
+  top.classList.toggle('no-clock', hasClock);
+  top.classList.toggle('no-search', hasSearch);
 }
 
 // ---------- 搜索（v0.5：引擎用图标按钮） ----------
 // ---------- v0.6：搜索引擎下拉框 ----------
+// v1.0.3：多实例重构——顶部搜索栏与任意「搜索」小组件共享同一份引擎列表与当前选择
+//（localStorage onlytab_engine），任一实例切换引擎，全部实例同步刷新
 function engineInner(e) {
   var hasIcon = e.icon && /^(http|\/|data:)/.test(e.icon);
   return hasIcon
     ? '<img src="' + esc(e.icon) + '" alt="" draggable="false" onerror="this.style.display=\'none\'">'
     : '<span class="eng-letter">' + esc((e.name || '?').trim().charAt(0)) + '</span>';
 }
-function initSearch(cfg) {
-  var list = (cfg.search && cfg.search.engines) || [];
-  var btn = document.getElementById('engineBtn');
-  var menu = document.getElementById('engineMenu');
-  var ico = document.getElementById('engineIco');
-  if (!btn || !menu) return;
+var SEARCH_ENGINES = [];     // 引擎列表（来自配置）
+var SEARCH_CURRENT = '';     // 当前选中的引擎 key
+var SEARCH_INSTANCES = [];   // 已绑定的搜索实例 { form, btn, menu, ico, input }
+function searchEngineCurrent() {
+  return SEARCH_ENGINES.filter(function (e) { return e.key === SEARCH_CURRENT; })[0] || SEARCH_ENGINES[0];
+}
+function paintSearchInstance(inst) {
+  if (!inst || !inst.form || !inst.form.isConnected) return;
+  var e = searchEngineCurrent();
+  inst.ico.innerHTML = e ? engineInner(e) : '';
+  inst.btn.title = '搜索引擎：' + (e ? (e.name || e.key) : '');
+  Array.prototype.forEach.call(inst.menu.querySelectorAll('.ed-item'), function (b) {
+    var on = e && b.dataset.key === e.key;
+    b.classList.toggle('active', !!on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+}
+function paintSearchAll() { SEARCH_INSTANCES.forEach(paintSearchInstance); }
+function setupSearchUI(form) {
+  if (!form || form.dataset.searchBound) return;
+  var btn = form.querySelector('.ed-btn');
+  var menu = form.querySelector('.ed-menu');
+  var ico = form.querySelector('.ed-ico');
+  var input = form.querySelector('input[type="text"]');
+  if (!btn || !menu || !ico) return;
+  form.dataset.searchBound = '1';
+  var inst = { form: form, btn: btn, menu: menu, ico: ico, input: input };
+  SEARCH_INSTANCES.push(inst);
 
-  var saved = localStorage.getItem('onlytab_engine');
-  var def = (cfg.search && cfg.search.defaultEngine) || (list[0] && list[0].key) || '';
-  var cur = (saved && list.some(function (e) { return e.key === saved; })) ? saved : def;
-
-  menu.innerHTML = list.map(function (e) {
+  menu.innerHTML = SEARCH_ENGINES.map(function (e) {
     return '<button type="button" class="ed-item" data-key="' + esc(e.key) + '" role="option" aria-selected="false">' +
       '<span class="ei">' + engineInner(e) + '</span><span>' + esc(e.name || e.key) + '</span></button>';
   }).join('');
 
-  function current() { return list.filter(function (e) { return e.key === cur; })[0] || list[0]; }
-
-  function paint() {
-    var e = current();
-    ico.innerHTML = e ? engineInner(e) : '';
-    btn.title = '搜索引擎：' + (e ? (e.name || e.key) : '');
-    Array.prototype.forEach.call(menu.querySelectorAll('.ed-item'), function (b) {
-      var on = e && b.dataset.key === e.key;
-      b.classList.toggle('active', !!on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-  }
-  function open(on) {
+  var open = function (on) {
     menu.classList.toggle('show', on);
     btn.classList.toggle('open', on);
     btn.setAttribute('aria-expanded', on ? 'true' : 'false');
-  }
+  };
   btn.onclick = function (ev) {
     ev.stopPropagation();
     open(!menu.classList.contains('show'));
@@ -554,29 +565,51 @@ function initSearch(cfg) {
   Array.prototype.forEach.call(menu.querySelectorAll('.ed-item'), function (b) {
     b.onclick = function (ev) {
       ev.stopPropagation();
-      cur = b.dataset.key;
-      try { localStorage.setItem('onlytab_engine', cur); } catch (e) {}
-      paint();
+      SEARCH_CURRENT = b.dataset.key;
+      try { localStorage.setItem('onlytab_engine', SEARCH_CURRENT); } catch (e) {}
+      paintSearchAll();
       open(false);
-      var inp = document.getElementById('searchInput');
-      if (inp) inp.focus();
+      if (input) input.focus();
     };
   });
-  document.addEventListener('click', function () { open(false); });
-  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') open(false); });
-  paint();
-
-  var form = document.getElementById('searchForm');
-  if (form) form.onsubmit = function (ev) {
+  form.onsubmit = function (ev) {
     ev.preventDefault();
-    var q = document.getElementById('searchInput').value.trim();
+    var q = (input ? input.value : '').trim();
     if (!q) return;
-    var eng = current();
+    var eng = searchEngineCurrent();
     if (!eng) return;
     var url = String(eng.url || '').replace('{q}', encodeURIComponent(q));
     if (url.indexOf(encodeURIComponent(q)) === -1) url = url + encodeURIComponent(q);
     window.location.href = url;
   };
+  paintSearchInstance(inst);
+}
+// 渲染 / 重排后重新绑定各「搜索」小组件实例（清掉已不在 DOM 里的旧实例）
+function bindWidgetSearches() {
+  SEARCH_INSTANCES = SEARCH_INSTANCES.filter(function (i) { return i.form && i.form.isConnected; });
+  Array.prototype.forEach.call(document.querySelectorAll('form[data-wsearch]'), function (f) { setupSearchUI(f); });
+}
+function initSearch(cfg) {
+  SEARCH_ENGINES = (cfg.search && cfg.search.engines) || [];
+  var saved = null;
+  try { saved = localStorage.getItem('onlytab_engine'); } catch (e) {}
+  var def = (cfg.search && cfg.search.defaultEngine) || (SEARCH_ENGINES[0] && SEARCH_ENGINES[0].key) || '';
+  SEARCH_CURRENT = (saved && SEARCH_ENGINES.some(function (e) { return e.key === saved; })) ? saved : def;
+  var topForm = document.getElementById('searchForm');
+  if (topForm) setupSearchUI(topForm);
+  document.addEventListener('click', function () {
+    SEARCH_INSTANCES.forEach(function (i) {
+      if (!i.form.isConnected) return;
+      i.menu.classList.remove('show');
+      i.btn.classList.remove('open');
+      i.btn.setAttribute('aria-expanded', 'false');
+    });
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') {
+      SEARCH_INSTANCES.forEach(function (i) { if (i.menu) i.menu.classList.remove('show'); });
+    }
+  });
 }
 
 // ---------- v0.5：基础样式变量（写入 #baseVars 样式块，便于被自定义 CSS 覆盖） ----------
@@ -1028,7 +1061,7 @@ function resizeControls(w) {
   }).join('');
 }
 
-var WIDGET_NAMES = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟' };
+var WIDGET_NAMES = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟', search: '搜索' };
 
 function widgetHTML(w) {
   var id = 'w:' + w.id;
@@ -1056,6 +1089,18 @@ function widgetHTML(w) {
   if (w.type === 'clock') {
     // v1.0.3：时钟/日期小组件——默认全透明背景（独立样式里可调背景色 / 不透明度 / 毛玻璃）
     return open + '<div class="wclock"><div class="wc-time">--:--</div><div class="wc-date">加载中…</div></div></div>' + label + ctrl + '</div>';
+  }
+  if (w.type === 'search') {
+    // v1.0.3：搜索框小组件——与顶部搜索栏同款样式（引擎下拉 + 输入 + 放大镜），
+    // 默认毛玻璃背景，可在独立样式里改背景 / 不透明度 / 圆角
+    return open + '<form class="search wsearch" data-wsearch="1" autocomplete="off">' +
+      '<div class="engine-dd"><button class="ed-btn" type="button" aria-haspopup="listbox" aria-expanded="false" title="选择搜索引擎">' +
+        '<span class="ed-ico"></span><svg class="ed-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button>' +
+        '<div class="ed-menu" role="listbox" aria-label="搜索引擎"></div></div>' +
+      '<input type="text" placeholder="输入关键词搜索…" autocomplete="off" />' +
+      '<button class="search-go" type="submit" title="搜索" aria-label="搜索">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 20.5 20.5"/></svg></button>' +
+      '</form></div>' + label + ctrl + '</div>';
   }
   if (w.type === 'image') {
     var imgs = (Array.isArray(w.images) ? w.images : []).filter(function (im) { return im && String(im.url || '').trim(); });
@@ -1282,6 +1327,7 @@ function refreshBoard() {
   renderWeather();
   renderCalendar();
   initCarousels();
+  bindWidgetSearches(); // v1.0.3：搜索小组件实例绑定（重绘后重新挂事件）
   syncTopClock();
 }
 

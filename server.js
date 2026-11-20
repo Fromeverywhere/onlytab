@@ -155,11 +155,13 @@ const DEFAULT_CONFIG = {
       // v0.6 增加 span / rowSpan（分组卡片大小，像小组件一样可缩放）
       groups: [],
       // v0.4 小组件实例：可重复添加、各自独立大小与内容
-      // type: weather | calendar | image；span: 占用列数；rowSpan: 占用行数
+      // type: weather | calendar | image | clock | search；span: 占用列数；rowSpan: 占用行数
       // image/link: 单图兼容字段；images:[{url,link}] + scroll/scrollInterval: 多图滚动模式
       // v0.5 style: 每个实例独立的字体/字号/颜色/背景/特效
-      // v0.12：日历 4×4 / 图片 8×4（三图轮播）/ 天气 4×4，横向刚好 16 列并与标签列对齐
+      // v1.0.3：时间与搜索框也小组件化 —— 时钟 6×2、搜索框 10×1（横向与日历/图片/天气同一行拼满 16 列）
       widgets: [
+        { id: 'topclock', type: 'clock', span: 6, rowSpan: 2, name: '时间', image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
+        { id: 'topsearch', type: 'search', span: 10, rowSpan: 1, name: '搜索', image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
         { id: 'calendar', type: 'calendar', span: 4, rowSpan: 4, image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} },
         { id: 'image', type: 'image', span: 8, rowSpan: 4,
           image: '', link: '',
@@ -489,9 +491,9 @@ function normalizePage(page) {
     let id = String(w.id || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
     if (wids.has(id)) id = id + '_' + (i + 1);
     wids.add(id);
-    const type = (['weather', 'calendar', 'image', 'clock'].indexOf(w.type) > -1) ? w.type : 'calendar';
+    const type = (['weather', 'calendar', 'image', 'clock', 'search'].indexOf(w.type) > -1) ? w.type : 'calendar';
     let span = parseInt(w.span, 10); if (!span || span < 1) span = 4; if (span > 16) span = 16;
-    let rowSpan = parseInt(w.rowSpan, 10); if (!rowSpan || rowSpan < 1) rowSpan = 2; if (rowSpan > 8) rowSpan = 8;
+    let rowSpan = parseInt(w.rowSpan, 10); if (!rowSpan) rowSpan = 2; if (rowSpan < 1) rowSpan = 1; if (rowSpan > 8) rowSpan = 8;
     // 多图：兼容旧的单图 image/link；images 里每项为 {url, link}
     let images = [];
     if (Array.isArray(w.images)) {
@@ -725,6 +727,34 @@ function migrateConfig(cfg) {
     cfg.netMode.ddnsHost = String(cfg.netMode.ddnsHost || '').slice(0, 253);
     cfg.netMode.ipv6Prefix = String(cfg.netMode.ipv6Prefix || '').slice(0, 100);
     cfg._v12 = true;
+  }
+  // v1.0.3 覆盖版：时间 / 搜索框小组件化。给没有时钟、搜索组件的页面各注入一个默认实例
+  // （时钟 6×2、搜索框 10×1，插到混排最前面），已有对应组件的页面不动；删掉组件会回退到顶部固定显示。
+  // 遍历管理员 pages、guest.pages、以及所有普通用户 pages。
+  if (!cfg._v13) {
+    const inject = (list) => {
+      if (!Array.isArray(list)) return;
+      list.forEach((p) => {
+        if (!p || typeof p !== 'object') return;
+        if (!Array.isArray(p.widgets)) p.widgets = [];
+        const hasClock = p.widgets.some((w) => w && w.type === 'clock');
+        const hasSearch = p.widgets.some((w) => w && w.type === 'search');
+        const add = [];
+        if (!hasSearch) add.push({ id: 'topsearch', type: 'search', span: 10, rowSpan: 1, name: '搜索', image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} });
+        if (!hasClock) add.push({ id: 'topclock', type: 'clock', span: 6, rowSpan: 2, name: '时间', image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} });
+        if (!add.length) return;
+        // 同名 id 冲突时后缀化，避免覆盖已有实例
+        const ids = new Set(p.widgets.map((w) => String(w && w.id || '')));
+        add.forEach((w) => { if (ids.has(w.id)) w.id = w.id + '_x'; });
+        p.widgets = add.concat(p.widgets);
+        if (!p.layout || typeof p.layout !== 'object' || !Array.isArray(p.layout.order)) p.layout = { order: [], autoCompact: true };
+        p.layout.order = add.map((w) => 'w:' + w.id).concat((p.layout.order || []).filter((x) => x !== 'w:topclock' && x !== 'w:topsearch'));
+      });
+    };
+    inject(cfg.pages);
+    inject(cfg.guest && cfg.guest.pages);
+    if (Array.isArray(cfg.users)) cfg.users.forEach((u) => { if (u) inject(u.pages); });
+    cfg._v13 = true;
   }
   // 归一化 v0.4 新增字段（deepMerge 已补默认，这里做范围钳制）
   if (cfg.style) {
@@ -1656,9 +1686,9 @@ const server = http.createServer(async (req, res) => {
         let id = String((w && w.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
         if (wids.has(id)) id = id + '_' + (i + 1);
         wids.add(id);
-        const type = (w && ['weather', 'calendar', 'image', 'clock'].indexOf(w.type) > -1) ? w.type : 'calendar';
+        const type = (w && ['weather', 'calendar', 'image', 'clock', 'search'].indexOf(w.type) > -1) ? w.type : 'calendar';
         let span = parseInt(w && w.span, 10); if (!span || span < 1) span = 4; if (span > 16) span = 16;
-        let rowSpan = parseInt(w && w.rowSpan, 10); if (!rowSpan || rowSpan < 1) rowSpan = 2; if (rowSpan > 8) rowSpan = 8;
+        let rowSpan = parseInt(w && w.rowSpan, 10); if (!rowSpan) rowSpan = 2; if (rowSpan < 1) rowSpan = 1; if (rowSpan > 8) rowSpan = 8;
         let images = [];
         if (w && Array.isArray(w.images)) {
           images = w.images.slice(0, 30).filter(Boolean).map(function (im) {

@@ -631,7 +631,7 @@ function renderTabs() {
 }
 
 // ---------- 渲染：小组件实例（可重复添加 / 调整大小 / 图片组件） ----------
-var WIDGET_LABELS = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟' };
+var WIDGET_LABELS = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟', search: '搜索框' };
 var FONT_CHOICES = [
   { v: '', n: '跟随全局' },
   { v: 'PingFang SC', n: '苹方' },
@@ -743,7 +743,7 @@ function renderWidgetList() {
     var item = document.createElement('div');
     item.className = 'wedit';
     var typeSel = '<select class="w-type" data-i="' + i + '">' +
-      ['weather', 'calendar', 'image', 'clock'].map(function (t) {
+      ['weather', 'calendar', 'image', 'clock', 'search'].map(function (t) {
         return '<option value="' + t + '"' + (w.type === t ? ' selected' : '') + '>' + WIDGET_LABELS[t] + '</option>';
       }).join('') + '</select>';
     var spanOpts = '';
