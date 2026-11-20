@@ -298,6 +298,18 @@ body.theme-night .theme-btn .t-sun { display: none; }
 body.theme-night .theme-btn .t-moon { display: block; }
 .theme-btn:hover { transform: scale(1.06) rotate(-8deg); }
 
+/* ---------- v1.0.1 内外网三态按钮：图标随模式切换，配色区分 LAN / WAN / 自动 ---------- */
+.netmode-btn .n-wan, .netmode-btn .n-auto { display: none; }
+.netmode-btn[data-mode="wan"] .n-lan { display: none; }
+.netmode-btn[data-mode="wan"] .n-wan { display: block; }
+.netmode-btn[data-mode="auto"] .n-lan { display: none; }
+.netmode-btn[data-mode="auto"] .n-auto { display: block; }
+.netmode-btn[data-mode="lan"] { background: linear-gradient(135deg,#1D9E75,#0F6E56); border-color: rgba(255,255,255,.75); }
+.netmode-btn[data-mode="wan"] { background: linear-gradient(135deg,#3B82F6,#6366F1); border-color: rgba(255,255,255,.75); }
+.netmode-btn[data-mode="auto"] { background: linear-gradient(135deg,#8B5CF6,#22D3EE); border-color: rgba(255,255,255,.8); }
+.netmode-btn.uncertain { animation: netPulse 1.8s ease-in-out infinite; }
+@keyframes netPulse { 0%,100% { box-shadow: 0 8px 22px rgba(0,0,0,.26); } 50% { box-shadow: 0 0 0 5px rgba(139,92,246,.35); } }
+
 /* ---------- v0.6 左上角竖排圆形按钮（仅图标，无文字） ---------- */
 .corner-actions {
   position: fixed; left: 14px; top: 14px; z-index: 60;

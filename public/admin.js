@@ -217,6 +217,7 @@ var PAGE_META = {
   widgets: ['小组件', '天气 / 日历 / 图片组件实例与毛玻璃'],
   tabs: ['标签清单', '逐条改名称与网址，图标颜色去首页编辑模式里改'],
   presets: ['预设管理', '预设图标库的增删改与 Excel 导入导出'],
+  net: ['内外网自适应', '标签双地址、三态切换与自动判定（DDNS / IPv6 / 内网段）'],
   accounts: ['账号与用户', '登录账号、头像、注册审批与普通用户'],
   backup: ['备份与恢复', '配置导出导入与全局默认']
 };
@@ -571,15 +572,20 @@ function renderGroupList() {
 function renderTabs() {
   var box = document.getElementById('tabs');
   box.innerHTML = '';
+  var netOn = !!(CONFIG && CONFIG.netMode && CONFIG.netMode.enabled);
   EP.tabs.forEach(function (t, i) {
     var item = document.createElement('div');
     item.className = 'tedit';
+    var urlInputs = netOn
+      ? '<input type="text" placeholder="内网地址（在家用，如 192.168.9.1:5000）" value="' + escapeAttr(t.urlLan || t.url || '') + '" data-i="' + i + '" class="t-url-lan" style="width:100%;margin-bottom:6px">' +
+        '<input type="text" placeholder="公网地址（在外用，如 https://nas.example.com）" value="' + escapeAttr(t.urlWan || t.url || '') + '" data-i="' + i + '" class="t-url-wan" style="width:100%;margin-bottom:6px">'
+      : '<input type="text" placeholder="跳转 URL（https://...）" value="' + escapeAttr(t.url) + '" data-i="' + i + '" class="t-url" style="width:100%;margin-bottom:6px">';
     item.innerHTML =
       '<div class="trow">' +
         '<div class="ic" title="图标在首页编辑模式下单击修改">' + iconPreview(t.icon, t.name) + '</div>' +
         '<input type="text" placeholder="名称" value="' + escapeAttr(t.name) + '" data-i="' + i + '" class="t-name" style="flex:1">' +
       '</div>' +
-      '<input type="text" placeholder="跳转 URL（https://...）" value="' + escapeAttr(t.url) + '" data-i="' + i + '" class="t-url" style="width:100%;margin-bottom:6px">' +
+      urlInputs +
       '<select class="t-group" data-i="' + i + '" style="width:100%;margin-bottom:6px">' + groupOptions(t.group) + '</select>' +
       '<div class="mini">' +
         '<button class="btn ghost sm" type="button" data-up="' + i + '">↑</button>' +
@@ -593,7 +599,19 @@ function renderTabs() {
       item.querySelector('.ic').innerHTML = iconPreview(EP.tabs[i].icon, EP.tabs[i].name);
       markDirty();
     };
-    item.querySelector('.t-url').oninput = function (e) { EP.tabs[i].url = e.target.value; markDirty(); };
+    var u1 = item.querySelector('.t-url');
+    if (u1) u1.oninput = function (e) { EP.tabs[i].url = e.target.value; markDirty(); };
+    var ul = item.querySelector('.t-url-lan'), uw = item.querySelector('.t-url-wan');
+    if (ul) ul.oninput = function (e) {
+      EP.tabs[i].urlLan = e.target.value;
+      EP.tabs[i].url = EP.tabs[i].urlWan || EP.tabs[i].urlLan || EP.tabs[i].url;
+      markDirty();
+    };
+    if (uw) uw.oninput = function (e) {
+      EP.tabs[i].urlWan = e.target.value;
+      EP.tabs[i].url = EP.tabs[i].urlWan || EP.tabs[i].urlLan || EP.tabs[i].url;
+      markDirty();
+    };
     var gsel = item.querySelector('.t-group');
     if (gsel) gsel.onchange = function () {
       EP.tabs[i].group = gsel.value;
@@ -2068,7 +2086,118 @@ function renderAll() {
   renderGroupList();
   renderPageList();
   renderPresetGrid();
+  renderNetPage();
 }
+
+// ---------- v1.0.1：内外网自适应配置页 ----------
+var NET_CFG = null; // 本页独立配置（走 /api/netconfig，不随全局保存）
+function netStatus(msg, isError) {
+  var s = document.getElementById('netStatus');
+  if (!s) return;
+  s.textContent = msg || '';
+  s.style.color = isError ? '#dc2626' : '#16a34a';
+}
+function renderNetPage() {
+  var nm = (CONFIG && CONFIG.netMode) || { enabled: false, ddnsHost: '', lanSubnets: [], ipv6Prefix: '' };
+  NET_CFG = JSON.parse(JSON.stringify(nm));
+  var en = document.getElementById('netEnabled');
+  var host = document.getElementById('netDdnsHost');
+  var pfx = document.getElementById('netIpv6Prefix');
+  if (en) en.checked = nm.enabled === true;
+  if (host) host.value = String(nm.ddnsHost || '');
+  if (pfx) pfx.value = String(nm.ipv6Prefix || '');
+  renderNetSubnets(Array.isArray(nm.lanSubnets) ? nm.lanSubnets : []);
+}
+function renderNetSubnets(list) {
+  var box = document.getElementById('netSubnets');
+  if (!box) return;
+  if (!Array.isArray(list)) list = [];
+  box.innerHTML = '';
+  list.forEach(function (s, i) {
+    var row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;';
+    row.innerHTML =
+      '<input type="text" value="' + escapeAttr(s) + '" data-i="' + i + '" class="net-sub" placeholder="192.168.35.0/24" style="flex:1;">' +
+      '<button class="btn danger sm" type="button" data-del="' + i + '">删</button>';
+    box.appendChild(row);
+    row.querySelector('.net-sub').oninput = function (e) { list[i] = e.target.value; };
+    row.querySelector('[data-del]').onclick = function () {
+      list.splice(i, 1);
+      renderNetSubnets(list);
+    };
+  });
+}
+function initNetPage() {
+  var en = document.getElementById('netEnabled');
+  if (en) en.onchange = function () { if (NET_CFG) NET_CFG.enabled = en.checked; };
+  var host = document.getElementById('netDdnsHost');
+  if (host) host.oninput = function () { if (NET_CFG) NET_CFG.ddnsHost = host.value; };
+  var pfx = document.getElementById('netIpv6Prefix');
+  if (pfx) pfx.oninput = function () { if (NET_CFG) NET_CFG.ipv6Prefix = pfx.value; };
+  var add = document.getElementById('netSubnetAdd');
+  if (add) add.onclick = function () {
+    var list = collectNetSubnets();
+    if (list.length >= 5) { netStatus('最多 5 条内网段', true); return; }
+    list.push('');
+    renderNetSubnets(list);
+  };
+  var save = document.getElementById('netSaveBtn');
+  if (save) save.onclick = netSave;
+  var test = document.getElementById('netTestBtn');
+  if (test) test.onclick = netTest;
+}
+function collectNetSubnets() {
+  var inputs = document.querySelectorAll('#netSubnets .net-sub');
+  var out = [];
+  Array.prototype.forEach.call(inputs, function (el) { out.push(String(el.value || '').trim()); });
+  return out.filter(Boolean).slice(0, 5);
+}
+async function netSave() {
+  var btn = document.getElementById('netSaveBtn');
+  var payload = {
+    enabled: !!(NET_CFG && NET_CFG.enabled),
+    ddnsHost: (document.getElementById('netDdnsHost') || {}).value || '',
+    ipv6Prefix: (document.getElementById('netIpv6Prefix') || {}).value || '',
+    lanSubnets: collectNetSubnets()
+  };
+  if (payload.enabled && !payload.ddnsHost.trim() && !payload.lanSubnets.length) {
+    netStatus('开启后至少要填 DDNS 域名或一条内网段', true);
+    return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    var res = await api('/api/netconfig', 'POST', payload);
+    var j = await res.json();
+    if (!j.ok) throw new Error(j.error || '保存失败');
+    CONFIG.netMode = j.netMode;
+    netStatus('网络设置已保存', false);
+    renderTabs(); // 双地址输入显隐可能变化
+  } catch (e) {
+    netStatus('保存失败：' + e.message, true);
+  } finally { if (btn) btn.disabled = false; }
+}
+async function netTest() {
+  var btn = document.getElementById('netTestBtn');
+  var out = document.getElementById('netTestResult');
+  if (btn) btn.disabled = true;
+  if (out) out.textContent = '正在解析…';
+  try {
+    var res = await api('/api/nettest', 'GET');
+    var j = await res.json();
+    if (!j.ok && !j.host) throw new Error(j.error || '解析失败');
+    var lines = [];
+    lines.push('域名：' + (j.host || '未配置'));
+    if (j.v4) lines.push('IPv4：' + j.v4);
+    if (j.v6) lines.push('IPv6：' + j.v6);
+    lines.push('访问者出口 IP：' + (j.visitorIp || '未知'));
+    if (j.error) lines.push('错误：' + j.error);
+    if (j.v4 && j.visitorIp) lines.push(j.match4 ? '✅ IPv4 匹配（可判定内网）' : '⚠️ IPv4 不匹配（检查是否开了 CDN / 内网穿透）');
+    if (out) { out.textContent = lines.join('　|　'); out.style.color = j.match4 ? '#0F6E56' : '#a33'; }
+  } catch (e) {
+    if (out) { out.textContent = '测试失败：' + e.message; out.style.color = '#a33'; }
+  } finally { if (btn) btn.disabled = false; }
+}
+
 // v0.6：控制台编辑的是「某一个分页面」，EP 指向它
 var EP = null;
 var EP_KEY = 'onlytab_edit_page';
@@ -2547,6 +2676,7 @@ async function load() {
     renderAccAvatar();
     showLogin(false);
     renderAll();
+    initNetPage();
     syncScopeUI();
     if (MY_ROLE === 'admin') loadUsers();
     initAdminTour();
@@ -2621,7 +2751,10 @@ function adminTourSteps() {
       desc: '日历 / 天气 / 图片轮播都能加多个实例，各自设大小与样式；天气在这里指定城市与数据源。' },
     { sel: '#nav [data-page="tabs"]', pad: 6,
       title: '标签清单',
-      desc: '批量维护图标，支持 <b>Excel 导入 / 导出</b>，换机迁移一张表就够。' },
+      desc: '批量维护图标，支持 <b>Excel 导入 / 导出</b>，换机迁移一张表就够。开启内外网后，这里每个标签可填内网 / 公网两套地址。' },
+    { sel: '#nav [data-page="net"]', pad: 6,
+      title: '内外网自适应（新）',
+      desc: '在这里开启功能、填 DDNS 域名或内网段作为自动判据，页内有<b>完整配置指引</b>。开启后首页左上角出现三态按钮，标签按网络自动选地址。' },
     { sel: '.savebar', pad: 4, radius: 10,
       title: '改完记得保存',
       desc: '保存后首页立刻生效；想反悔可以到「备份与恢复」导出 / 导入整份配置。' },

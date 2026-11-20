@@ -10,6 +10,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const dns = require('dns').promises; // v1.0.1：内外网自动判定（解析 DDNS 域名）
 // v0.9：内置极简 xlsx 读写（图标清单的 Excel 导入 / 导出 / 模板）
 const xlsx = require('./xlsx');
 
@@ -49,6 +50,16 @@ const DEFAULT_CONFIG = {
     bgFxIntensity: 8,   // 特效强度：blur 的 px / rain 的水珠密度与模糊强度，拖动条 0~20
     // v0.5：整体样式自定义 CSS（注入首页 <style>，可用下方 :root 变量覆盖整体样式）
     customCss: ''
+  },
+  // v1.0.1：内外网自适应。enabled=总开关；ddnsHost/lanSubnets/ipv6Prefix 为自动判定的判据来源。
+  // 模式选择（lan/wan/auto）与网络记忆按「用户 + 设备」存浏览器 localStorage，不进服务端配置。
+  netMode: {
+    enabled: false,          // 总开关：开启后角落按钮显示、标签按内外网选地址
+    ddnsHost: '',            // DDNS 域名（A/AAAA 记录指向家宽公网 IP），用于出口 IP / IPv6 前缀比对
+    lanSubnets: [],          // 内网段白名单（CIDR，最多 5 条），供前端 WebRTC 本机 IP 匹配
+    ipv6Prefix: '',          // 可选：手动指定家里 IPv6 前缀（如 240e:390:354:），留空则从 ddnsHost 的 AAAA 自动推断 /64
+    ddnsV4: '',              // 缓存：上次成功解析出的 IPv4（DNS 失败时兜底）
+    ddnsV6: ''               // 缓存：上次成功解析出的 IPv6
   },
   search: {
     defaultEngine: 'baidu',
@@ -446,10 +457,21 @@ function normalizePage(page) {
     // v0.10：单个图标可自定义底板背景（'' = 跟随全局）
     let ibo = parseInt(t.iconBgOpacity, 10);
     if (isNaN(ibo)) ibo = -1; if (ibo > 100) ibo = 100;
+    // v1.0.1：内外网双地址。url 为兼容字段（双地址都空时回退）；至少保留一份可用地址。
+    let urlLan = String(t.urlLan == null ? '' : t.urlLan).trim().slice(0, 800);
+    let urlWan = String(t.urlWan == null ? '' : t.urlWan).trim().slice(0, 800);
+    let url = String(t.url || '').trim().slice(0, 800);
+    if (!urlLan && !urlWan) { // 老数据：用 url 回填双地址
+      urlLan = url; urlWan = url;
+    } else if (!url) { // 新数据缺兼容字段：补一份
+      url = urlWan || urlLan;
+    }
     return {
       id: String(t.id).slice(0, 40),
       name: String(t.name || '').slice(0, 60),
-      url: String(t.url || '').slice(0, 800),
+      url: url,
+      urlLan: urlLan,
+      urlWan: urlWan,
       icon: String(t.icon || '').slice(0, 800),
       group: String(t.group || '').slice(0, 40),
       iconBg: hex6(t.iconBg),
@@ -679,6 +701,29 @@ function migrateConfig(cfg) {
     }
     cfg._v11 = true;
   }
+  // v1.0.1：内外网双地址。为每个已存在的标签补 urlLan/urlWan（幂等：已有字段不覆盖）。
+  // 遍历管理员 pages、guest.pages、以及所有普通用户 pages。只加字段，不改分页面/分组结构。
+  if (!cfg._v12) {
+    const fillTab = (t) => {
+      if (!t || typeof t !== 'object') return;
+      if (typeof t.urlLan !== 'string') t.urlLan = String(t.url || '');
+      if (typeof t.urlWan !== 'string') t.urlWan = String(t.url || '');
+      if (typeof t.url !== 'string') t.url = String(t.urlWan || t.urlLan || '');
+    };
+    const fillPages = (list) => {
+      if (!Array.isArray(list)) return;
+      list.forEach((p) => { if (p && Array.isArray(p.tabs)) p.tabs.forEach(fillTab); });
+    };
+    fillPages(cfg.pages);
+    fillPages(cfg.guest && cfg.guest.pages);
+    if (Array.isArray(cfg.users)) cfg.users.forEach((u) => { if (u) fillPages(u.pages); });
+    // netMode 默认值由 deepMerge 补齐，这里做范围钳制
+    if (!cfg.netMode || typeof cfg.netMode !== 'object') cfg.netMode = JSON.parse(JSON.stringify(DEFAULT_CONFIG.netMode));
+    cfg.netMode.enabled = cfg.netMode.enabled === true;
+    cfg.netMode.ddnsHost = String(cfg.netMode.ddnsHost || '').slice(0, 253);
+    cfg.netMode.ipv6Prefix = String(cfg.netMode.ipv6Prefix || '').slice(0, 100);
+    cfg._v12 = true;
+  }
   // 归一化 v0.4 新增字段（deepMerge 已补默认，这里做范围钳制）
   if (cfg.style) {
     // v0.10：分散程度上限从 6 放宽到 12（与前端滑块一致）
@@ -843,6 +888,60 @@ function sendJSON(res, code, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(body);
+}
+
+// ---------- v1.0.1：内外网自动判定辅助 ----------
+// 取访问者公网出口 IP：XFF 首段 → X-Real-IP → socket。otab 的 nginx 已正确传 XFF/X-Real-IP。
+function visitorIP(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '');
+  let ip = xff ? xff.split(',')[0].trim() : '';
+  if (!ip) ip = String(req.headers['x-real-ip'] || '').trim();
+  if (!ip) ip = String((req.socket && req.socket.remoteAddress) || '').trim();
+  if (ip.indexOf('::ffff:') === 0) ip = ip.slice(7); // IPv4-mapped IPv6
+  return ip;
+}
+const DNS_CACHE = new Map(); // host -> { at, v4, v6 }
+const DNS_TTL = 60 * 1000;
+function validDdnsHost(h) {
+  h = String(h || '').trim().toLowerCase().replace(/\.$/, '');
+  if (!h || h.length > 253) return '';
+  // 仅允许域名，拒绝 IP 字面量与非法字符（防 DNS 探测滥用）
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(':')) return '';
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) return '';
+  return h;
+}
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('dns timeout')), ms))]);
+}
+// 解析 DDNS 域名 A/AAAA；成功写缓存，失败用缓存兜底并标记 stale。
+async function resolveDdns(host) {
+  const h = validDdnsHost(host);
+  if (!h) return { ok: false, error: 'invalid host', v4: '', v6: '' };
+  const cached = DNS_CACHE.get(h);
+  if (cached && Date.now() - cached.at < DNS_TTL) {
+    return { ok: true, v4: cached.v4, v6: cached.v6, cached: true };
+  }
+  try {
+    const res = await withTimeout(dns.lookup(h, { all: true, verbatim: true }), 2200);
+    const v4 = (res.find((r) => r.family === 4) || {}).address || '';
+    const v6 = (res.find((r) => r.family === 6) || {}).address || '';
+    DNS_CACHE.set(h, { at: Date.now(), v4, v6 });
+    // 顺带回写到 config 缓存（DNS 失败时永久兜底）
+    if (config && config.netMode) {
+      let dirty = false;
+      if (v4 && config.netMode.ddnsV4 !== v4) { config.netMode.ddnsV4 = v4; dirty = true; }
+      if (v6 && config.netMode.ddnsV6 !== v6) { config.netMode.ddnsV6 = v6; dirty = true; }
+      if (dirty) { try { saveConfig(config); } catch (e) {} }
+    }
+    return { ok: true, v4, v6 };
+  } catch (e) {
+    if (cached) return { ok: true, v4: cached.v4, v6: cached.v6, stale: true };
+    return {
+      ok: false, error: e.message || 'resolve failed',
+      v4: (config && config.netMode && config.netMode.ddnsV4) || '',
+      v6: (config && config.netMode && config.netMode.ddnsV6) || ''
+    };
+  }
 }
 
 function readBody(req, limit = 12 * 1024 * 1024) {
@@ -1403,6 +1502,7 @@ const server = http.createServer(async (req, res) => {
       const prevUsers = config.users; // v0.7：普通用户由 /api/users 维护，普通保存不覆盖
       const prevGuest = config.guest; // v0.8：访客公开页由 /api/config 的 guest 字段维护
       const prevRegs = config.registrations; // v0.8：注册申请只能由审批接口处理
+      const prevNetMode = config.netMode; // v1.0.1：内外网配置只能由 /api/netconfig 修改，全局保存不覆盖
       const oldPriv = (config.weather && config.weather.qweatherPrivateKey) || '';
       const wasMigrated = config._v02;
       const wasV03 = config._v03;
@@ -1420,6 +1520,7 @@ const server = http.createServer(async (req, res) => {
       }
       config.users = prevUsers;
       config.registrations = prevRegs;
+      config.netMode = prevNetMode; // v1.0.1：避免全局保存把独立配置回退
       // 保护 JWT 私钥：客户端未传（或传占位/清除令牌）时保留服务端已有值
       const newPriv = (posted.weather && posted.weather.qweatherPrivateKey) || '';
       if (newPriv === '__CLEAR__') config.weather.qweatherPrivateKey = '';
@@ -1771,7 +1872,14 @@ const server = http.createServer(async (req, res) => {
       const iconOf = (v) => { const s = pick(v, 800); return (!s || /^(https?:\/\/|\/|data:image\/)/i.test(s)) ? s : ''; };
       const applyTab = (t) => {
         t.name = pick(src.name, 60) || t.name || '未命名';
-        t.url = pick(src.url, 800);
+        // v1.0.1：内外网双地址。至少一份非空；url 作为兼容字段 = urlWan || urlLan。
+        let ul = pick(src.urlLan, 800), uw = pick(src.urlWan, 800);
+        if (!ul && !uw) { // 未开启功能 / 老客户端：单 url 同时回填
+          const single = pick(src.url, 800);
+          ul = single; uw = single;
+        }
+        t.urlLan = ul; t.urlWan = uw;
+        t.url = uw || ul;
         if (src.icon !== undefined) t.icon = iconOf(src.icon);
         t.iconBg = hex6(src.iconBg);
         let op = parseInt(src.iconBgOpacity, 10);
@@ -2148,6 +2256,71 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       sendJSON(res, 400, { ok: false, error: 'unknown action' });
+      return;
+    }
+
+    // ---------- v1.0.1：内外网自动判定 ----------
+    // GET /api/netcheck：公开接口（访客也要判定）。返回站点级配置 + 服务端解析的 DDNS IP + 访问者出口 IP。
+    // 前端据此 + WebRTC 本机 IP + 本机记忆做融合，最终 result 在前端算出（WebRTC 只有浏览器拿得到）。
+    if (pathname === '/api/netcheck' && req.method === 'GET') {
+      const nm = config.netMode || {};
+      const host = validDdnsHost(nm.ddnsHost);
+      let ddns = { ok: false, v4: '', v6: '' };
+      if (host && nm.enabled) ddns = await resolveDdns(host);
+      const vip = visitorIP(req);
+      const fam = (vip.includes(':') && !vip.startsWith('::ffff:')) ? 6 : 4;
+      sendJSON(res, 200, {
+        enabled: nm.enabled === true,
+        ddnsHost: host,
+        lanSubnets: Array.isArray(nm.lanSubnets) ? nm.lanSubnets.slice(0, 5) : [],
+        ipv6Prefix: String(nm.ipv6Prefix || ''),
+        visitorIp: vip,
+        visitorFamily: fam,
+        ddnsV4: ddns.v4 || '',
+        ddnsV6: ddns.v6 || '',
+        ddnsOk: ddns.ok === true,
+        ddnsError: ddns.error || '',
+        at: Date.now()
+      });
+      return;
+    }
+    // GET /api/nettest：管理员强制刷新解析（清缓存），返回解析细节，供控制台「测试解析」按钮
+    if (pathname === '/api/nettest' && req.method === 'GET') {
+      if (!isAdmin(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const nm = config.netMode || {};
+      const host = validDdnsHost(nm.ddnsHost);
+      DNS_CACHE.delete(host); // 强制刷新
+      const ddns = host ? await resolveDdns(host) : { ok: false, error: '未配置域名' };
+      const vip = visitorIP(req);
+      sendJSON(res, 200, {
+        host: host || String(nm.ddnsHost || ''),
+        ok: ddns.ok === true,
+        v4: ddns.v4 || '', v6: ddns.v6 || '',
+        error: ddns.error || '',
+        visitorIp: vip,
+        match4: !!(ddns.v4 && ddns.v4 === vip),
+        at: Date.now()
+      });
+      return;
+    }
+    // POST /api/netconfig：管理员保存站点级内外网配置
+    if (pathname === '/api/netconfig' && req.method === 'POST') {
+      if (!isAdmin(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      const buf = await readBody(req, 64 * 1024);
+      let posted;
+      try { posted = JSON.parse(buf.toString('utf8')); }
+      catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
+      const nm = config.netMode || (config.netMode = JSON.parse(JSON.stringify(DEFAULT_CONFIG.netMode)));
+      nm.enabled = posted && posted.enabled === true;
+      nm.ddnsHost = validDdnsHost(posted && posted.ddnsHost); // 非法域名会被清成空
+      nm.ipv6Prefix = String((posted && posted.ipv6Prefix) || '').trim().slice(0, 100);
+      // 内网段白名单：最多 5 条，基础格式校验（CIDR 或内网 IP）
+      const subs = Array.isArray(posted && posted.lanSubnets) ? posted.lanSubnets : [];
+      nm.lanSubnets = subs.slice(0, 5).map((s) => String(s || '').trim().slice(0, 60))
+        .filter((s) => /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/.test(s) || /^[0-9a-f:]+(\/\d{1,3})?$/i.test(s));
+      if (nm.ddnsHost) DNS_CACHE.delete(nm.ddnsHost); // 域名变更，清缓存
+      saveConfig(config);
+      sendJSON(res, 200, { ok: true, netMode: nm });
       return;
     }
 

@@ -58,6 +58,248 @@ function textToEmoji(t) {
   return '🌡️';
 }
 
+// ---------- v1.0.1：内外网自适应（模式存本机，判据来自服务端 /api/netcheck） ----------
+// 三态：lan(局域网) / wan(公网) / auto(自动判定)。按 SCOPE_TAG 隔离，访客与各用户互不串。
+var NET_MODE = 'auto';       // 用户选择：lan | wan | auto
+var NET_RESULT = 'wan';      // 当前实际生效：lan | wan
+var NET_CHECK = null;        // /api/netcheck 返回
+var NET_REASON = '';         // 判定依据（展示用）
+var NET_WEBRTC = '';         // WebRTC 拿到的本机内网 IP
+var NET_KEY_MODE = 'onlytab_net_mode';
+var NET_KEY_MARKS = 'onlytab_net_marks';
+
+function netScopeKey(base) {
+  // SCOPE_TAG 在 boot 里赋值（guest / admin / u:xxx）；此处做兜底
+  try { return base + ':' + (typeof SCOPE_TAG !== 'undefined' && SCOPE_TAG ? SCOPE_TAG : 'guest'); }
+  catch (e) { return base + ':guest'; }
+}
+function netGetMode() {
+  try { var v = localStorage.getItem(netScopeKey(NET_KEY_MODE)); if (v === 'lan' || v === 'wan' || v === 'auto') return v; } catch (e) {}
+  return 'auto';
+}
+function netSetMode(m) {
+  NET_MODE = m;
+  try { localStorage.setItem(netScopeKey(NET_KEY_MODE), m); } catch (e) {}
+}
+function netMarks() {
+  try { var a = JSON.parse(localStorage.getItem(netScopeKey(NET_KEY_MARKS)) || '[]'); return Array.isArray(a) ? a : []; }
+  catch (e) { return []; }
+}
+function netSaveMark(fp, result) {
+  var list = netMarks().filter(function (m) { return m && m.fp !== fp; });
+  list.unshift({ fp: fp, result: result, at: Date.now() });
+  try { localStorage.setItem(netScopeKey(NET_KEY_MARKS), JSON.stringify(list.slice(0, 20))); } catch (e) {}
+}
+
+// IPv4 CIDR 匹配
+function ip4ToInt(s) {
+  var p = String(s || '').split('.'); if (p.length !== 4) return -1;
+  var n = 0; for (var i = 0; i < 4; i++) { var x = parseInt(p[i], 10); if (isNaN(x) || x < 0 || x > 255) return -1; n = n * 256 + x; }
+  return n >>> 0;
+}
+function ipInCidr(ip, cidr) {
+  ip = String(ip || ''); cidr = String(cidr || '');
+  if (cidr.indexOf('/') < 0) return ip === cidr; // 允许填单个 IP
+  var parts = cidr.split('/'); var base = ip4ToInt(parts[0]); var bits = parseInt(parts[1], 10);
+  var val = ip4ToInt(ip);
+  if (base < 0 || val < 0 || isNaN(bits) || bits < 0 || bits > 32) return false;
+  var mask = bits === 0 ? 0 : (0xFFFFFFFF << (32 - bits)) >>> 0;
+  return ((base & mask) >>> 0) === ((val & mask) >>> 0);
+}
+// IPv6 前缀比对：把地址压缩到「前 n 个十六进制组」再比。支持显式 prefix 或 /64。
+function v6PrefixOf(addr, prefix) {
+  addr = String(addr || '').toLowerCase().split('%')[0];
+  if (!addr || addr.indexOf(':') < 0) return '';
+  // 展开 :: 简写
+  var half = addr.split('::');
+  var head = half[0] ? half[0].split(':') : [];
+  var tail = half.length > 1 && half[1] ? half[1].split(':') : [];
+  var groups = head.concat(tail);
+  var missing = 8 - groups.length;
+  if (half.length > 1 && missing > 0) {
+    groups = head.concat(new Array(missing).fill('0')).concat(tail);
+  }
+  var n = 8;
+  var m = String(prefix || '').match(/\/(\d{1,3})/);
+  if (m) n = Math.max(1, Math.min(8, Math.ceil(parseInt(m[1], 10) / 16)));
+  else if (prefix && /^[0-9a-f:]+$/i.test(prefix)) {
+    // 用户填的是前缀串（如 240e:390:354:），按其组数
+    n = Math.max(1, Math.min(8, prefix.split(':').filter(Boolean).length));
+  }
+  return groups.slice(0, n).join(':');
+}
+function v6Match(a, b, prefix) {
+  var pa = v6PrefixOf(a, prefix), pb = v6PrefixOf(b, prefix);
+  return !!(pa && pb && pa === pb);
+}
+
+// WebRTC 拿本机内网 IP（Chrome 会把本地 IP mDNS 化成xxx.local，拿不到就跳过该信号）
+function netGetWebRTC(cb) {
+  try {
+    var RTCPeerConnection = window.RTCPeerConnection || window.webkitRTCPeerConnection || window.mozRTCPeerConnection;
+    if (!RTCPeerConnection) { cb(''); return; }
+    var pc = new RTCPeerConnection({ iceServers: [] });
+    var found = '';
+    var done = false;
+    var finish = function () { if (done) return; done = true; try { pc.close(); } catch (e) {} cb(found); };
+    pc.createDataChannel('');
+    pc.onicecandidate = function (e) {
+      if (!e || !e.candidate || done) { if (!e || !e.candidate) finish(); return; }
+      var txt = String(e.candidate.candidate || '');
+      var m = txt.match(/(?:^|\s)(\d{1,3}(?:\.\d{1,3}){3})(?:\s|$)/);
+      if (m) { found = m[1]; finish(); }
+    };
+    pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(function () { finish(); });
+    setTimeout(finish, 1500); // 兜底超时
+  } catch (e) { cb(''); }
+}
+
+// 融合判定：返回 { result, reason, signals }
+function computeNetResult(check, webrtc) {
+  var signals = { v6: false, v4: false, subnet: false, memory: false };
+  var result = 'wan', reason = '未命中任何内网信号，按公网';
+  var vip = String(check && check.visitorIp || '');
+  var fam = check && check.visitorFamily || (vip.indexOf(':') > 0 ? 6 : 4);
+  var v4 = String(check && check.ddnsV4 || '');
+  var v6 = String(check && check.ddnsV6 || '');
+  var prefix = String(check && check.ipv6Prefix || '');
+  var subs = Array.isArray(check && check.lanSubnets) ? check.lanSubnets : [];
+
+  // S4：本机记忆指纹（出口 IP / IPv6 前缀），命中优先
+  var fp = (fam === 6 ? v6PrefixOf(vip, prefix) : vip);
+  var marks = netMarks();
+  for (var i = 0; i < marks.length; i++) {
+    if (marks[i] && marks[i].fp === fp) {
+      result = marks[i].result === 'lan' ? 'lan' : 'wan';
+      reason = '命中本机记忆（' + (result === 'lan' ? '已标记此网络为内网' : '已标记此网络为公网') + '）';
+      signals.memory = true;
+      return { result: result, reason: reason, signals: signals, fp: fp };
+    }
+  }
+  // S1：IPv6 前缀匹配（CGNAT 下仍有效）
+  if (fam === 6 && v6 && v6Match(vip, v6, prefix)) {
+    signals.v6 = true; result = 'lan'; reason = 'IPv6 前缀匹配（与家里一致）';
+    return { result: result, reason: reason, signals: signals, fp: fp };
+  }
+  // S2：出口 IPv4 与 DDNS A 记录相等
+  if (fam === 4 && v4 && vip && v4 === vip) {
+    signals.v4 = true; result = 'lan'; reason = '出口 IP 与 DDNS 域名一致';
+    // S2 命中但 WebRTC 本机 IP 明确不在预设网段 → CGNAT 撞 IP，以网段为准
+    if (webrtc && subs.length) {
+      var inSub = subs.some(function (s) { return ipInCidr(webrtc, s); });
+      if (!inSub) { signals.v4 = false; result = 'wan'; reason = '出口 IP 命中但本机 IP 不在内网段（疑似共享出口），按公网'; }
+    }
+    return { result: result, reason: reason, signals: signals, fp: fp };
+  }
+  // S3：WebRTC 本机 IP 落在预设内网段（CGNAT 补偿）
+  if (webrtc && subs.length) {
+    var hit = subs.some(function (s) { return ipInCidr(webrtc, s); });
+    if (hit) { signals.subnet = true; result = 'lan'; reason = '本机 IP 在内网段（' + webrtc + '）'; }
+  }
+  return { result: result, reason: reason, signals: signals, fp: fp };
+}
+
+// 标签按内外网选地址：缺当前侧则回退另一侧，再回退兼容 url
+function netTabUrl(t) {
+  if (!t) return '#';
+  var lan = String(t.urlLan || ''), wan = String(t.urlWan || '');
+  var want = NET_RESULT === 'lan' ? lan : wan;
+  var fallback = NET_RESULT === 'lan' ? wan : lan;
+  return want || fallback || String(t.url || '') || '#';
+}
+
+// 应用判定结果到界面（按钮图标 / tooltip / 主体 class）
+function applyNetResult() {
+  var btn = document.getElementById('netModeBtn');
+  if (btn) {
+    btn.dataset.mode = NET_MODE;
+    var modeTxt = NET_MODE === 'lan' ? '局域网' : NET_MODE === 'wan' ? '公网' : '自动';
+    var resTxt = NET_RESULT === 'lan' ? '当前：局域网' : '当前：公网';
+    btn.title = '内外网：' + modeTxt + ' · ' + resTxt + (NET_MODE === 'auto' ? '（' + NET_REASON + '）' : '') + ' · 点击切换';
+    btn.setAttribute('aria-label', btn.title);
+    btn.classList.toggle('uncertain', NET_MODE === 'auto' && NET_RESULT === 'wan');
+  }
+  document.body.classList.toggle('net-lan', NET_RESULT === 'lan');
+  document.body.classList.toggle('net-wan', NET_RESULT === 'wan');
+}
+
+// 重新计算并刷新标签链接（不整页重载）
+function refreshNetUrls() {
+  var board = document.getElementById('board');
+  if (!board) return;
+  Array.prototype.forEach.call(board.querySelectorAll('a[href]'), function (a) {
+    var item = a.closest('[data-tab],[data-gapp]');
+    if (!item) return;
+    var id = item.getAttribute('data-tab') || item.getAttribute('data-gapp');
+    var t = findTab(id);
+    if (t) { var u = netTabUrl(t); if (u && u !== '#') a.setAttribute('href', u); }
+  });
+}
+
+// 异步初始化：拉 netcheck → WebRTC → 判定 → 渲染
+async function initNetMode() {
+  NET_MODE = netGetMode();
+  var cfgNet = (CONFIG && CONFIG.netMode) || {};
+  if (!cfgNet.enabled) {
+    var btn0 = document.getElementById('netModeBtn');
+    if (btn0) btn0.classList.add('hidden');
+    NET_RESULT = 'wan'; applyNetResult();
+    return;
+  }
+  var btn = document.getElementById('netModeBtn');
+  if (btn) btn.classList.remove('hidden');
+  try {
+    var token = '';
+    try { token = sessionStorage.getItem('onlytab_admin_token') || localStorage.getItem('onlytab_admin_token') || ''; } catch (e) {}
+    NET_CHECK = await (await fetch('/api/netcheck', { headers: token ? { 'x-admin-token': token } : {} })).json();
+  } catch (e) { NET_CHECK = { enabled: true, visitorIp: '' }; }
+
+  // 手动模式：直接采用
+  if (NET_MODE !== 'auto') {
+    NET_RESULT = NET_MODE;
+    NET_REASON = '手动选择' + (NET_MODE === 'lan' ? '局域网' : '公网');
+  } else {
+    // 自动：先用服务端信号判一次，再等 WebRTC 补偿重判
+    var r0 = computeNetResult(NET_CHECK || {}, '');
+    NET_RESULT = r0.result; NET_REASON = r0.reason; applyNetResult();
+    netGetWebRTC(function (ip) {
+      NET_WEBRTC = ip;
+      var r = computeNetResult(NET_CHECK || {}, ip);
+      NET_RESULT = r.result; NET_REASON = r.reason;
+      applyNetResult(); refreshNetUrls();
+    });
+  }
+  applyNetResult();
+
+  if (btn) {
+    btn.onclick = function () {
+      var next = NET_MODE === 'lan' ? 'wan' : NET_MODE === 'wan' ? 'auto' : 'lan';
+      netSetMode(next);
+      if (next === 'auto') {
+        var r = computeNetResult(NET_CHECK || {}, NET_WEBRTC);
+        NET_RESULT = r.result; NET_REASON = r.reason;
+      } else { NET_RESULT = next; NET_REASON = '手动选择'; }
+      applyNetResult(); refreshNetUrls();
+      toast('内外网模式：' + (next === 'lan' ? '局域网' : next === 'wan' ? '公网' : '自动 · ' + (NET_RESULT === 'lan' ? '局域网' : '公网')));
+    };
+    // 右键：记住当前网络（把判定结果写进本机记忆）
+    btn.addEventListener('contextmenu', function (e) {
+      e.preventDefault();
+      var fp = '';
+      var fam = NET_CHECK && NET_CHECK.visitorFamily || 4;
+      var vip = NET_CHECK && NET_CHECK.visitorIp || '';
+      fp = fam === 6 ? v6PrefixOf(vip, NET_CHECK.ipv6Prefix) : vip;
+      if (!fp) { toast('还没取到网络标识，稍后再试'); return; }
+      var want = NET_RESULT === 'lan' ? 'wan' : 'lan';
+      netSaveMark(fp, want);
+      var r = computeNetResult(NET_CHECK || {}, NET_WEBRTC);
+      NET_RESULT = r.result; NET_REASON = r.reason;
+      applyNetResult(); refreshNetUrls();
+      toast('已记住当前网络为' + (want === 'lan' ? '内网' : '公网'));
+    });
+  }
+}
+
 // ---------- v0.11：日间 / 夜间主题 ----------
 // 四种模式：day(固定日间) / night(固定夜间) / auto(跟随系统) / time(自定义时段)
 // 每种主题各带一套背景 + 文字颜色 + 面板明暗；左上角按钮可手动覆盖（12 小时内有效）
@@ -807,8 +1049,9 @@ function widgetHTML(w) {
 }
 
 function tabHTML(t, id) {
-  var url = esc(t.url || '#');
-  var title = esc(t.name + (t.url ? '  •  ' + t.url : ''));
+  var realUrl = netTabUrl(t);
+  var url = esc(realUrl);
+  var title = esc(t.name + (realUrl && realUrl !== '#' ? '  •  ' + realUrl : ''));
   return '<div class="board-item tab" data-id="' + esc(id) + '" data-tab="' + esc(t.id) + '">' +
     '<a class="hit icon-hit" href="' + url + '" target="_blank" rel="noopener noreferrer" draggable="false" title="' + title + '">' +
       '<div class="icon"' + tabIconStyle(t) + '>' + iconHTML(t.icon, t.name) + '</div></a>' +
@@ -892,9 +1135,10 @@ function groupLayout(g, m) {
 }
 
 function groupAppHTML(t, gid) {
-  return '<a class="g-app" data-gapp="' + esc(t.id) + '" data-ingroup="' + esc(gid || '') + '" href="' + esc(t.url || '#') +
+  var realUrl = netTabUrl(t);
+  return '<a class="g-app" data-gapp="' + esc(t.id) + '" data-ingroup="' + esc(gid || '') + '" href="' + esc(realUrl) +
     '" target="_blank" rel="noopener noreferrer" draggable="false" title="' +
-    esc(t.name + (t.url ? '  •  ' + t.url : '')) + '">' +
+    esc(t.name + (realUrl && realUrl !== '#' ? '  •  ' + realUrl : '')) + '">' +
     '<span class="g-ico"' + tabIconStyle(t) + '>' + iconHTML(t.icon, t.name) + '</span>' +
     '<span class="g-name">' + esc(t.name || '') + '</span></a>';
 }
@@ -1189,10 +1433,11 @@ function gotoConsole(page) {
 }
 
 function tabMenuItems(t) {
+  var link = netTabUrl(t);
   var items = [
-    { label: '直接打开', icon: CTX_ICONS.open, act: function () { location.href = t.url; } },
-    { label: '在新标签页后台打开', icon: CTX_ICONS.tab, act: function () { openBackground(t.url); } },
-    { label: '复制链接', icon: CTX_ICONS.copy, act: function () { copyText(t.url); } }
+    { label: '直接打开', icon: CTX_ICONS.open, act: function () { location.href = link; } },
+    { label: '在新标签页后台打开', icon: CTX_ICONS.tab, act: function () { openBackground(link); } },
+    { label: '复制链接', icon: CTX_ICONS.copy, act: function () { copyText(link); } }
   ];
   if (CAN_EDIT) {
     items.push({ sep: true });
@@ -1392,10 +1637,10 @@ function renameGroup(gid, name) {
 }
 // v0.6：分组全屏展示（一键打开全部只在这里）
 function openAllInGroup(gid) {
-  var mem = groupMembers(gid).filter(function (t) { return /^https?:/i.test(t.url || ''); });
+  var mem = groupMembers(gid).filter(function (t) { return /^https?:/i.test(netTabUrl(t)); });
   if (!mem.length) { toast('分组里没有可打开的链接'); return; }
   mem.forEach(function (t, i) {
-    setTimeout(function () { window.open(t.url, '_blank', 'noopener'); }, i * 240);
+    setTimeout(function () { window.open(netTabUrl(t), '_blank', 'noopener'); }, i * 240);
   });
   toast('正在打开 ' + mem.length + ' 个页面');
 }
@@ -1410,9 +1655,10 @@ function openGroupView(gid) {
   document.getElementById('goName').innerHTML = esc(g.name) +
     '<span class="go-count">' + mem.length + ' 个</span>';
   document.getElementById('goGrid').innerHTML = mem.map(function (t) {
-    return '<a class="go-app" data-gapp="' + esc(t.id) + '" data-ingroup="' + esc(gid) + '" href="' + esc(t.url || '#') +
+    var realUrl = netTabUrl(t);
+    return '<a class="go-app" data-gapp="' + esc(t.id) + '" data-ingroup="' + esc(gid) + '" href="' + esc(realUrl) +
       '" target="_blank" rel="noopener noreferrer" title="' +
-      esc(t.name + (t.url ? '  •  ' + t.url : '')) + '">' +
+      esc(t.name + (realUrl && realUrl !== '#' ? '  •  ' + realUrl : '')) + '">' +
       '<span class="go-ico"' + tabIconStyle(t) + '>' + iconHTML(t.icon, t.name) + '</span>' +
       '<span class="go-name">' + esc(t.name || '') + '</span></a>';
   }).join('');
@@ -2205,7 +2451,17 @@ function openIconEditor(tabId, gid) {
 
   ieEl('ieTitle').textContent = t ? '编辑图标' : '添加图标';
   ieEl('ieName').value = t ? (t.name || '') : '';
-  ieEl('ieUrl').value = t ? (t.url || '') : '';
+  // v1.0.1：内外网双地址（功能开启时显示双栏，否则单栏）
+  var netOn = !!(CONFIG && CONFIG.netMode && CONFIG.netMode.enabled);
+  var single = ieEl('ieUrlSingleWrap'), dual = ieEl('ieUrlDualWrap');
+  if (single) single.style.display = netOn ? 'none' : '';
+  if (dual) dual.style.display = netOn ? '' : 'none';
+  if (netOn) {
+    ieEl('ieUrlLan').value = t ? (t.urlLan || t.url || '') : '';
+    ieEl('ieUrlWan').value = t ? (t.urlWan || t.url || '') : '';
+  } else {
+    ieEl('ieUrl').value = t ? (t.url || '') : '';
+  }
   ieEl('ieIcon').value = t ? (t.icon || '') : '';
 
   var st = (CONFIG && CONFIG.style) || {};
@@ -2241,7 +2497,8 @@ function openIconEditor(tabId, gid) {
       ieEl('ieIcon').value = p.url;
       if (!ieEl('ieName').value.trim()) ieEl('ieName').value = p.name;
       iePaint();
-      ieEl('ieUrl').focus();
+      var netOnNow = !!(CONFIG && CONFIG.netMode && CONFIG.netMode.enabled);
+      ieEl(netOnNow ? 'ieUrlLan' : 'ieUrl').focus();
     };
   });
 
@@ -2266,11 +2523,21 @@ function applyTabResult(j) {
 }
 function saveIconEditor() {
   var name = ieEl('ieName').value.trim().slice(0, 20);
-  var url = ieEl('ieUrl').value.trim();
   var icon = ieEl('ieIcon').value.trim();
   if (!name) { ieEl('ieHint').textContent = '请填写名称'; ieEl('ieName').focus(); return; }
-  if (url && !/^(https?:\/\/|\/)/i.test(url)) url = 'https://' + url;
   if (icon && !/^(https?:\/\/|\/|data:image\/)/i.test(icon)) icon = '';
+  var netOn = !!(CONFIG && CONFIG.netMode && CONFIG.netMode.enabled);
+  var urlLan, urlWan, url;
+  var norm = function (v) { v = String(v || '').trim(); if (v && !/^(https?:\/\/|\/)/i.test(v)) v = 'https://' + v; return v.slice(0, 800); };
+  if (netOn) {
+    urlLan = norm(ieEl('ieUrlLan').value);
+    urlWan = norm(ieEl('ieUrlWan').value);
+    if (!urlLan && !urlWan) { ieEl('ieHint').textContent = '内外网地址至少填一项'; (ieEl('ieUrlLan') || ieEl('ieUrlWan')).focus(); return; }
+    url = urlWan || urlLan;
+  } else {
+    url = norm(ieEl('ieUrl').value);
+    urlLan = url; urlWan = url;
+  }
   var on = ieEl('ieBgOn').checked;
   var op = parseInt(ieEl('ieBgOp').value, 10);
   if (isNaN(op)) op = 22;
@@ -2278,7 +2545,7 @@ function saveIconEditor() {
     pageId: PAGE.id,
     action: _ie.isNew ? 'add' : 'update',
     tab: {
-      id: _ie.tabId, name: name, url: url, icon: icon,
+      id: _ie.tabId, name: name, url: url, urlLan: urlLan, urlWan: urlWan, icon: icon,
       group: ieEl('ieGroup').value || '',
       iconBg: on ? ieEl('ieBg').value : '',
       iconBgOpacity: on ? op : -1
@@ -2329,6 +2596,9 @@ function initIconEditor() {
   ieEl('ieBgOp').addEventListener('input', iePaint);
   ieEl('ieName').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveIconEditor(); } });
   ieEl('ieUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveIconEditor(); } });
+  ['ieUrlLan', 'ieUrlWan'].forEach(function (k) {
+    if (ieEl(k)) ieEl(k).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveIconEditor(); } });
+  });
 }
 
 // ---------- v1.0：开站指引（首页新手引导） ----------
@@ -2362,6 +2632,14 @@ function homeTourSteps(me) {
         : '默认账号 <b>admin / OnlyTab</b>，登录后点左上角头像进控制台，把图标、背景、组件换成你自己的。'
     }
   ];
+  // v1.0.1：功能开启时，紧跟主题按钮后加一步内外网说明
+  if (CONFIG && CONFIG.netMode && CONFIG.netMode.enabled) {
+    steps.splice(1, 0, {
+      sel: '#netModeBtn', pad: 8, radius: 999,
+      title: '内外网一键切换（新）',
+      desc: '这颗按钮在<b>局域网 / 公网 / 自动</b>间循环：在家自动用内网地址、在外用公网地址。标签配了两套网址才能生效，配置与判据都在控制台「<b>内外网自适应</b>」页。右键按钮可记住当前网络。'
+    });
+  }
   // 手机端没有常驻的角落按钮组，最后一步改成「打开控制台」
   if (window.innerWidth <= 760) {
     steps[steps.length - 1].sel = '#themeBtn';
@@ -2461,6 +2739,7 @@ async function boot() {
   applyMobileLimit();
   initBoardInteractions();
   initCornerActions(me);
+  initNetMode();          // v1.0.1：内外网模式（拉取判据 → 判定 → 刷新标签链接）
   initPageRail();
   initPageWheel();
   initScrollFx();
