@@ -1211,9 +1211,10 @@ function tabIconStyle(t) {
   return c ? ' style="--icon-bg:' + c + '"' : '';
 }
 
-// v0.10：缩放把手 —— 4 个角 + 上下左右 4 条边（编辑模式才有）
+// v0.10：缩放把手 —— 4 个角 + 上下左右 4 条边
+// v1.0.6：登录有编辑权限就渲染（不必先进编辑模式），悬停组件边缘即出现，解决「小蓝框不是每次都有」
 function resizeControls(w) {
-  if (!(permEdit() && EDIT_MODE) && !GUEST_EDIT) return '';
+  if (!(permEdit() || GUEST_EDIT)) return '';
   var dirs = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
   return dirs.map(function (d) {
     return '<button class="rz-h ' + d + '" type="button" data-rz="' + d + '" aria-label="调整大小"></button>';
@@ -2032,7 +2033,8 @@ function deleteWidgetDirect(wid) {
     } else toast('删除失败（请重新登录）');
   }).catch(function () { toast('删除失败（网络错误）'); });
 }
-function canResizeNow() { return (permEdit() && EDIT_MODE) || GUEST_EDIT; }
+// v1.0.6：与把手渲染口径一致 —— 有编辑权限（或访客可调整）即可缩放，不再要求先进入编辑模式
+function canResizeNow() { return permEdit() || GUEST_EDIT; }
 function widgetMenuItems(w) {
   // v1.0.5：登录即可右键编辑单个组件，不再要求先进编辑模式；去掉「无法编辑」的底部弹窗
   var items = [];
@@ -2617,12 +2619,19 @@ function initBoardInteractions() {
     if (!item) return;
     e.preventDefault(); e.stopPropagation();
     var st = boardStep();
+    // v1.0.6：记住显式网格起点（自由摆放时是 "x / span N"；自动流是 "span N" → 0）。
+    // 之前缩放时直接覆写成 'span N'，把起点弄丢 → 拉左 / 上边时组件整体回流，右 / 下边反而缩进去
+    var gc = item.style.gridColumn || '';
+    var gr = item.style.gridRow || '';
     _resize = {
       id: item.dataset.id, dir: h.dataset.rz || 'se',
       isGroup: (item.dataset.id || '').indexOf('g:') === 0,
       startX: e.clientX, startY: e.clientY,
       startSpan: parseInt(item.dataset.span, 10) || 4,
       startRowSpan: parseInt(item.dataset.rowspan, 10) || 2,
+      colStart: parseInt(gc.split('/')[0], 10) || 0,
+      rowStart: parseInt(gr.split('/')[0], 10) || 0,
+      newCol: 0, newRow: 0,
       colStep: st.colStep, rowStep: st.rowStep, pid: e.pointerId,
       el: item, span: 0, rowSpan: 0, badge: null
     };
@@ -2646,9 +2655,19 @@ function initBoardInteractions() {
     var rowSpan = Math.max(1, Math.min(currentRowMax(), d.startRowSpan + dr));
     if (span === d.span && rowSpan === d.rowSpan) return;
     d.span = span; d.rowSpan = rowSpan;
+    // v1.0.6：保留显式起点；拉左 / 上边（w / n）时按「对边不动」反推新起点，右边 / 下边不再缩回去
+    var cols = currentCols();
+    var cs = d.colStart, rs = d.rowStart;
+    if (cs > 0 && dir.indexOf('w') > -1) cs = d.colStart - (span - d.startSpan);
+    if (cs > 0) cs = Math.max(1, Math.min(cs, cols - span + 1));
+    if (rs > 0 && dir.indexOf('n') > -1) rs = d.rowStart - (rowSpan - d.startRowSpan);
+    if (rs > 0) rs = Math.max(1, rs);
+    d.newCol = cs; d.newRow = rs;
     d.el.dataset.span = span; d.el.dataset.rowspan = rowSpan;
-    d.el.style.gridColumn = 'span ' + span;
-    d.el.style.gridRow = 'span ' + rowSpan;
+    if (cs > 0) d.el.style.gridColumn = cs + ' / span ' + span;
+    else d.el.style.gridColumn = 'span ' + span;
+    if (rs > 0) d.el.style.gridRow = rs + ' / span ' + rowSpan;
+    else d.el.style.gridRow = 'span ' + rowSpan;
     if (d.badge) d.badge.textContent = span + ' × ' + rowSpan;
   }, { passive: false });
   window.addEventListener('pointerup', function () {
@@ -2658,6 +2677,16 @@ function initBoardInteractions() {
     d.el.classList.remove('resizing');
     if (d.badge && d.badge.parentNode) d.badge.parentNode.removeChild(d.badge);
     if (!d.span) return;  // 只是点了一下把手，不触发保存
+    // v1.0.6：拉左 / 上边改变了显式起点 → 先把新坐标落盘（否则 applyPosToDOM 会按旧坐标弹回去）
+    if ((d.colStart > 0 || d.rowStart > 0)) {
+      var pos = getPos();
+      var p0 = pos[d.id];
+      if (p0) {
+        var nx = d.colStart > 0 ? d.newCol : p0.x;
+        var ny = d.rowStart > 0 ? d.newRow : p0.y;
+        if (nx !== p0.x || ny !== p0.y) { pos[d.id] = { x: nx, y: ny }; setPos(pos, true); }
+      }
+    }
     if (d.isGroup) setGroupSize(d.id.slice(2), d.span, d.rowSpan);
     else setWidgetSize(d.id.replace(/^w:/, ''), d.span, d.rowSpan);
   });
@@ -2845,6 +2874,7 @@ function switchPage(pid, dir) {
   if (!p) return;
   PAGE = p;
   try { localStorage.setItem(PAGE_KEY, pid); } catch (e) {}
+  updateEditScopeBanner(); // v1.0.6：编辑模式中切页 → 横幅同步显示正在编辑哪一页
   renderPageRail();
   refreshBoard();
   // v0.7：切页回到顶部，并给一点竖向滑动反馈
@@ -3075,7 +3105,27 @@ function initCornerActions(me) {
   renderCorner(me);
   var edit = document.getElementById('editBtn');
   if (edit) edit.onclick = function (e) { e.preventDefault(); toggleEdit(); };
+  // v1.0.6：编辑横幅上的「退出」按钮
+  var esb = document.getElementById('editScopeClose');
+  if (esb) esb.onclick = function (e) { e.preventDefault(); if (EDIT_MODE) toggleEdit(); };
   initEdgeReveal();
+}
+
+// v1.0.6：编辑模式右上角常驻横幅（与控制台 scopeBanner 同款）——进入全局编辑模式即出现，
+// 提示正在编辑哪个作用域的哪一页；点「退出」或再次点编辑按钮结束
+function updateEditScopeBanner() {
+  var b = document.getElementById('editScopeBanner');
+  if (!b) return;
+  if (!EDIT_MODE) { b.classList.add('hidden'); return; }
+  var guestScope = !CAN_EDIT || !!(CONFIG && CONFIG.guestMode);
+  b.dataset.scope = guestScope ? 'guest' : 'mine';
+  var t = document.getElementById('editScopeTxt');
+  if (t) {
+    var scopeTxt = guestScope ? '访客公开页' : '我的页';
+    var pageName = (PAGE && (PAGE.name || PAGE.id)) || '';
+    t.innerHTML = '正在编辑「<b>' + esc(scopeTxt) + '</b>」· ' + esc(pageName);
+  }
+  b.classList.remove('hidden');
 }
 
 function toggleEdit() {
@@ -3089,6 +3139,7 @@ function toggleEdit() {
     edit.classList.toggle('on', EDIT_MODE);
     edit.title = EDIT_MODE ? '退出编辑模式' : '编辑模式（拖动排序 / 调整大小 / 重叠建组）';
   }
+  updateEditScopeBanner(); // v1.0.6：进入 / 退出编辑模式时同步右上角横幅
   renderPageRail();
   setEdge(EDIT_MODE);
   refreshBoard();

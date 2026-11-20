@@ -998,8 +998,27 @@
       </div>
     </section>
 
-    <!-- ============ 内外网自适应（v1.0.1） ============ -->
+    <!-- ============ 内外网自适应（v1.0.1；v1.0.6 卡片顺序：指引 → 总开关 → 判定顺序 → 判定依据 → 整体测试） ============ -->
     <section class="page hidden" data-page="net">
+      <div class="card">
+        <h2><span class="dot"></span>内外网自适应指引</h2>
+        <div class="desc">按顺序配置，5 分钟搞定。不同宽带环境选不同判据即可。</div>
+
+        <div style="margin-top:10px; line-height:1.85; font-size:13px;">
+          <p style="margin:8px 0;"><b>① 给标签填两套地址。</b>到「标签清单」或首页编辑模式，把常用标签填上内网地址（如 <code>http://192.168.9.1:5000</code>）和公网地址（如 <code>https://nas.example.com</code>）。<b>至少填一项</b>，缺哪边就自动回退到另一边。</p>
+          <p style="margin:8px 0;"><b>② 选判据（按你的网络情况三选一）：</b></p>
+          <ul style="margin:6px 0 10px 22px;">
+            <li><b>有独立公网 IPv4</b>（如 115.x.x.x）：填 DDNS 域名即可，出口 IP 比对最准。</li>
+            <li><b>移动 / 联通大内网（CGNAT）、但有 IPv6</b>：填 DDNS 域名的 AAAA 记录或手动填 IPv6 前缀，按前缀判定，不受共享出口影响。判定是 v4 / v6 双通道的，浏览器端还会用 STUN 反射拿本机两个栈的公网出口，<b>任一命中 DDNS 即判内网</b>。</li>
+            <li><b>纯 CGNAT 且无 IPv6</b>：DDNS 失效，改填「内网段白名单」，靠浏览器 WebRTC 本机 IP 判定；再不济在首页按钮上<b>右键记住当前网络</b>，手动兜底。</li>
+          </ul>
+          <p style="margin:8px 0;"><b>③ DDNS 域名怎么来。</b>用你自己的域名加一条子域（如 <code>home.你的域名</code>），在路由器 / NAS 的 DDNS 客户端里定期更新它的 IP；或直接用已有的、A 记录指向家宽公网 IP 的域名（不必为 OnlyTab 单开一个）。<b>本工具只解析域名拿 IP，不会访问该域名的网页，也不要求它在线。</b></p>
+          <p style="margin:8px 0;"><b>④ 首页按钮怎么用。</b>左上角三态按钮点一下换一态：局域网（强制用内网地址）→ 公网（强制用公网地址）→ 自动（按判据判定）。按钮标题会显示当前判定结果和依据；<b>右键按钮</b>可把当前网络记住，下次到此网络直接沿用。</p>
+          <p style="margin:8px 0;"><b>⑤ 访客与普通用户。</b>判据（DDNS / 网段 / 开关）由管理员在这里统一配置；每个人用哪态、记住了哪些网络，只存在各自浏览器里，不给别人看到。未登录访客也能用自动判定。</p>
+          <p style="margin:8px 0; color:#a33;"><b>排错提示：</b>「测试解析」用的是<b>表单当前值</b>（先测试、后保存，无需先点保存）。IPv4 / IPv6 不匹配时自动判定会默认走公网，不影响正常使用；只是内网地址不会自动生效。自动判错时，点按钮强制切到正确一态，或右键记住正确结果。</p>
+        </div>
+      </div>
+
       <div class="card">
         <h2><span class="dot"></span>内外网自适应 · 总开关</h2>
         <div class="desc">
@@ -1015,7 +1034,13 @@
       </div>
 
       <div class="card">
-        <h2><span class="dot"></span>自动判定的判据</h2>
+        <h2><span class="dot"></span>判定顺序（多选 + 优先级排序）</h2>
+        <div class="desc">自动判定时按从上到下的顺序逐个尝试已勾选的方式，<b>第一个能下结论的方式决定内网 / 公网</b>；都不下结论则按公网兜底。勾选启用，用 ↑ ↓ 调整优先级。</div>
+        <div id="netMethodList" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <h2><span class="dot"></span>判定依据</h2>
         <div class="desc">
           自动模式要判断「访问者现在是不是在家里这张网」。服务端只做两件事：<b>解析你填的 DDNS 域名拿到 IP</b>，
           再和访问者的公网出口 IP 比对；浏览器端再用 WebRTC 取本机内网 IP 匹配你设的网段。多信号融合，判错可手动兜底。
@@ -1047,20 +1072,15 @@
           <div class="hint" style="margin-top:4px;">写 CIDR 或单个 IP，如 <code>192.168.35.0/24</code>、<code>192.168.9.1</code>。填你家路由器的管理网段即可，不必是 DDNS 域名。</div>
         </div>
 
-        <div style="margin-top:14px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <button class="btn" type="button" id="netSaveBtn">保存网络设置</button>
-          <span class="status" id="netStatus" style="font-size:12px;"></span>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2><span class="dot"></span>判定方式（多选 + 优先级排序）</h2>
-        <div class="desc">自动判定时按从上到下的顺序逐个尝试已勾选的方式，<b>第一个能下结论的方式决定内网 / 公网</b>；都不下结论则按公网兜底。勾选启用，用 ↑ ↓ 调整优先级。</div>
-        <div id="netMethodList" style="margin-top:8px;"></div>
-        <div style="margin-top:10px;">
+        <div style="margin-top:14px;">
           <label>路由器地址（能连通即视为内网；可填多个，用逗号分隔）</label>
           <input type="text" id="netRouterHost" placeholder="192.168.1.1 或 192.168.1.1:80,192.168.35.1" style="width:100%;" />
           <div class="hint" style="margin-top:4px;">浏览器会直接尝试访问该地址（2.5 秒超时），能建立连接就判内网；连不上不下结论（可能路由器关了，交给其他方式兜底）。填路由器管理地址即可，一般不需要带 http://。</div>
+        </div>
+
+        <div style="margin-top:14px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <button class="btn" type="button" id="netSaveBtn">保存网络设置</button>
+          <span class="status" id="netStatus" style="font-size:12px;"></span>
         </div>
       </div>
 
@@ -1071,25 +1091,6 @@
           <button class="btn" type="button" id="netTestAllBtn">整体测试</button>
         </div>
         <div id="netTestAllResult" class="status" style="font-size:12.5px; margin-top:8px; line-height:1.8;"></div>
-      </div>
-
-      <div class="card">
-        <h2><span class="dot"></span>完整使用指引</h2>
-        <div class="desc">按顺序配置，5 分钟搞定。不同宽带环境选不同判据即可。</div>
-
-        <div style="margin-top:10px; line-height:1.85; font-size:13px;">
-          <p style="margin:8px 0;"><b>① 给标签填两套地址。</b>到「标签清单」或首页编辑模式，把常用标签填上内网地址（如 <code>http://192.168.9.1:5000</code>）和公网地址（如 <code>https://nas.example.com</code>）。<b>至少填一项</b>，缺哪边就自动回退到另一边。</p>
-          <p style="margin:8px 0;"><b>② 选判据（按你的网络情况三选一）：</b></p>
-          <ul style="margin:6px 0 10px 22px;">
-            <li><b>有独立公网 IPv4</b>（如 115.x.x.x）：填 DDNS 域名即可，出口 IP 比对最准。</li>
-            <li><b>移动 / 联通大内网（CGNAT）、但有 IPv6</b>：填 DDNS 域名的 AAAA 记录或手动填 IPv6 前缀，按前缀判定，不受共享出口影响。判定是 v4 / v6 双通道的，浏览器端还会用 STUN 反射拿本机两个栈的公网出口，<b>任一命中 DDNS 即判内网</b>。</li>
-            <li><b>纯 CGNAT 且无 IPv6</b>：DDNS 失效，改填「内网段白名单」，靠浏览器 WebRTC 本机 IP 判定；再不济在首页按钮上<b>右键记住当前网络</b>，手动兜底。</li>
-          </ul>
-          <p style="margin:8px 0;"><b>③ DDNS 域名怎么来。</b>用你自己的域名加一条子域（如 <code>home.你的域名</code>），在路由器 / NAS 的 DDNS 客户端里定期更新它的 IP；或直接用已有的、A 记录指向家宽公网 IP 的域名（不必为 OnlyTab 单开一个）。<b>本工具只解析域名拿 IP，不会访问该域名的网页，也不要求它在线。</b></p>
-          <p style="margin:8px 0;"><b>④ 首页按钮怎么用。</b>左上角三态按钮点一下换一态：局域网（强制用内网地址）→ 公网（强制用公网地址）→ 自动（按判据判定）。按钮标题会显示当前判定结果和依据；<b>右键按钮</b>可把当前网络记住，下次到此网络直接沿用。</p>
-          <p style="margin:8px 0;"><b>⑤ 访客与普通用户。</b>判据（DDNS / 网段 / 开关）由管理员在这里统一配置；每个人用哪态、记住了哪些网络，只存在各自浏览器里，不给别人看到。未登录访客也能用自动判定。</p>
-          <p style="margin:8px 0; color:#a33;"><b>排错提示：</b>「测试解析」用的是<b>表单当前值</b>（先测试、后保存，无需先点保存）。IPv4 / IPv6 不匹配时自动判定会默认走公网，不影响正常使用；只是内网地址不会自动生效。自动判错时，点按钮强制切到正确一态，或右键记住正确结果。</p>
-        </div>
       </div>
     </section>
 

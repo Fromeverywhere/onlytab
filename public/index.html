@@ -67,6 +67,14 @@
     </a>
   </div>
 
+  <!-- v1.0.6：编辑模式右上角常驻提示（与控制台 scopeBanner 同款）——
+       进入全局编辑模式即出现，提示正在编辑哪个作用域的哪一页，点「退出」结束编辑 -->
+  <div id="editScopeBanner" class="hidden" data-scope="mine" aria-live="polite">
+    <span class="esb-dot"></span>
+    <span id="editScopeTxt"></span>
+    <button id="editScopeClose" type="button" title="退出编辑模式">退出</button>
+  </div>
+
   <!-- v0.6：左侧分页面切换栏（竖排圆点 + 页面首字，编辑模式可加页） -->
   <nav class="page-rail" id="pageRail" aria-label="分页面"></nav>
 
