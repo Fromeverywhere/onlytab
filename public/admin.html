@@ -842,7 +842,7 @@
     <section class="page hidden" data-page="widgets">
       <div class="card">
         <h2><span class="dot"></span>小组件实例（可重复添加 / 调整大小）</h2>
-        <div class="desc">同一类型可添加多个；每个组件可单独设置占用列数（1–16）与行数（1–8），均对齐图标网格。保存后首页生效。首页登录状态下也能直接拖动改宽高。</div>
+        <div class="desc">同一类型可添加多个；每个组件可单独设置占用列数（1–16）与行数（1–8），均对齐图标网格。保存后首页生效。首页登录状态下右键组件可单独编辑（名称 / 显示 / 样式），样式留空即跟随下方「类型默认样式」。</div>
         <div id="widgetList" class="widget-list"></div>
         <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn ghost sm" type="button" data-addwidget="clock">+ 时钟组件</button>
@@ -851,7 +851,13 @@
           <button class="btn ghost sm" type="button" data-addwidget="calendar">+ 日历组件</button>
           <button class="btn ghost sm" type="button" data-addwidget="image">+ 图片组件</button>
         </div>
-        <div class="hint" style="font-size:12px; margin-top:8px;">时钟（建议 6×2）与搜索框（建议 10×1）已小组件化：放在页面里后，顶部固定的时间日期 / 搜索栏会自动隐藏，位置、大小、样式全由你排布；删掉组件会自动恢复顶部固定显示。时钟外观（字体 / 粗细 / 颜色）跟随「站点与样式」里的时钟设置。</div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">时钟（建议 6×2）与搜索框（建议 10×1）已小组件化：放在页面里后，顶部固定的搜索栏会自动隐藏，位置、大小、样式全由你排布；删掉组件会自动恢复顶部固定显示。时钟外观（字体 / 粗细 / 颜色）跟随「站点与样式」里的时钟设置。</div>
+      </div>
+
+      <div class="card" id="typeDefaultsCard">
+        <h2><span class="dot"></span>小组件类型默认样式（全局）</h2>
+        <div class="desc">每种类型的默认样式应用到所有该类型组件；首页右键单个组件可再单独覆盖（留空 = 跟随这里）。时钟默认全透明背景、不显示名称。</div>
+        <div id="typeDefaultsBox" class="widget-list"></div>
       </div>
 
       <div class="card">

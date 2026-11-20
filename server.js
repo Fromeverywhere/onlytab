@@ -27,7 +27,7 @@ const SESSION_TTL = 180 * 24 * 3600 * 1000; // 180 天
 const ADMIN_USER = process.env.ADMIN_USER || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 // 发版版本号：控制台左上角标签随此值自动更新（改版本只动这一处）
-const APP_VERSION = '1.0.3';
+const APP_VERSION = '1.0.4';
 
 const DEFAULT_CONFIG = {
   site: {
@@ -419,14 +419,28 @@ function normWidgetStyle(s) {
   let op = parseInt(s.bgOpacity, 10); if (isNaN(op) || op < 0) op = 14; if (op > 100) op = 100;
   let blur = parseInt(s.blur, 10); if (isNaN(blur) || blur < 0) blur = -1; if (blur > 40) blur = 40;
   let radius = parseInt(s.radius, 10); if (isNaN(radius) || radius < 0) radius = -1; if (radius > 40) radius = 40;
+  // v1.0.4：外框颜色 / 透明度（-1 = 跟随类型默认），名称显示开关（null = 跟随默认）
+  let bop = parseInt(s.borderOpacity, 10); if (isNaN(bop)) bop = -1; if (bop < 0) bop = -1; if (bop > 100) bop = 100;
   const fam = String(s.fontFamily || '').slice(0, 120);
   return {
     fontFamily: /^[a-zA-Z0-9 ,'"\u4e00-\u9fa5_-]*$/.test(fam) ? fam : '',
     fontWeight: fw, fontSize: fs,
     color: hex6(s.color), bg: hex6(s.bg), bgOpacity: op,
     blur: blur, radius: radius,
-    effect: WIDGET_EFFECTS.indexOf(s.effect) > -1 ? s.effect : 'none'
+    effect: WIDGET_EFFECTS.indexOf(s.effect) > -1 ? s.effect : 'none',
+    border: hex6(s.border), borderOpacity: bop,
+    showName: (s.showName === true || s.showName === false) ? s.showName : null
   };
+}
+// v1.0.4：小组件「类型默认样式」——控制台里按类型配置，首页实例留空的字段跟随它
+const WIDGET_TYPES = ['weather', 'calendar', 'image', 'clock', 'search'];
+function normTypeStyles(v) {
+  const out = {};
+  WIDGET_TYPES.forEach((t) => {
+    const s = v && v[t];
+    if (s && typeof s === 'object' && !Array.isArray(s)) out[t] = normWidgetStyle(s);
+  });
+  return out;
 }
 // 分组内标签不参与顶层排序
 function topLevelValid(page) {
@@ -1597,6 +1611,7 @@ const server = http.createServer(async (req, res) => {
       config.users = prevUsers;
       config.registrations = prevRegs;
       config.netMode = prevNetMode; // v1.0.1：避免全局保存把独立配置回退
+      config.widgetDefaults = normTypeStyles(posted && posted.widgetDefaults); // v1.0.4：类型默认样式
       // 保护 JWT 私钥：客户端未传（或传占位/清除令牌）时保留服务端已有值
       const newPriv = (posted.weather && posted.weather.qweatherPrivateKey) || '';
       if (newPriv === '__CLEAR__') config.weather.qweatherPrivateKey = '';

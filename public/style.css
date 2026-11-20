@@ -152,7 +152,7 @@ body.panel-light .board-wrap::-webkit-scrollbar-thumb:hover { background: rgba(2
   100% { transform: translate3d(var(--dx, 8px), 102vh, 0) scaleY(1.08); opacity: 0; }
 }
 
-/* ---------- 顶部：时钟 + 搜索 ---------- */
+/* ---------- 顶部：搜索栏（v1.0.4：固定时间/日期已删除，时间用「时钟」小组件） ---------- */
 .top {
   position: relative; z-index: 40;   /* 让引擎下拉不被下方混排面板盖住 */
   flex: 0 0 auto;
@@ -165,27 +165,7 @@ body.panel-light .board-wrap::-webkit-scrollbar-thumb:hover { background: rgba(2
   padding: 0 16px;
 }
 
-.clock {
-  font-family: var(--font-time, inherit);
-  font-size: clamp(44px, 9vw, var(--time-size, 76px));
-  font-weight: var(--time-weight, 400);
-  letter-spacing: 2px;
-  line-height: 1.05;
-  text-shadow: var(--time-shadow, 0 2px 18px rgba(0, 0, 0, 0.35));
-  font-variant-numeric: tabular-nums;
-  color: var(--time-color, #ffffff);
-}
-/* 日期行也跟随「时钟/日期」的字号与粗细（v0.2 修复：此前被写死） */
-.date {
-  font-family: var(--font-time, inherit);
-  font-size: clamp(13px, calc(var(--time-size, 76px) * 0.26), 24px);
-  font-weight: var(--time-weight, 400);
-  letter-spacing: 1px;
-  color: var(--time-color, #ffffff);
-  opacity: 0.85;
-  margin-top: 6px;
-  text-shadow: var(--time-shadow, 0 1px 8px rgba(0, 0, 0, 0.3));
-}
+/* v1.0.4：.clock / .date 规则已随顶部固定时间一起删除 */
 
 .search {
   margin-top: 26px;
@@ -411,9 +391,7 @@ body.theme-night .theme-btn .t-moon { display: block; }
   will-change: transform;
 }
 .top.compact { transform: translateY(-6px) scale(.88); }
-.top.compact .date { opacity: 0; }
-.clock { transition: opacity .24s ease; }
-.date { transition: opacity .2s ease; }
+/* v1.0.4：顶部固定时间/日期已彻底删除（.clock/.date 不复存在），只留搜索栏 */
 
 /* ---------- 混排面板：小组件 + 标签（可拖动排序） ---------- */
 /* v0.6：面板区域可竖向滚动，一屏放不下时出现细滚动条 */
@@ -471,6 +449,24 @@ body.editing .board-item { cursor: grab; }
 }
 @keyframes dropCellIn { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 body:not(.theme-night) .board .drop-cell { border-color: rgba(30, 40, 60, .45); background: rgba(30, 40, 60, .06); }
+/* v1.0.4：目标格被占用时，占用者的「将要交换」高亮 */
+.board-item.drop-swap > .panel,
+.board-item.drop-swap .icon {
+  outline: 2px dashed rgba(94, 234, 212, .9);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(94, 234, 212, .22), 0 0 26px rgba(94, 234, 212, .35);
+}
+/* v1.0.4：编辑模式下的空位虚格子（辅助摆放，不影响交互） */
+.board .grid-ghost {
+  border-radius: 12px;
+  border: 1.5px dashed rgba(255, 255, 255, .14);
+  background: rgba(255, 255, 255, .022);
+  pointer-events: none;
+}
+body:not(.theme-night) .board .grid-ghost {
+  border-color: rgba(30, 40, 60, .16);
+  background: rgba(30, 40, 60, .025);
+}
 body.editing .board-item.tab .hit { cursor: grab; }
 body.editing .board-item.tab .hit * { cursor: grab; }
 body.editing .wimg-link, body.editing .wimg-link *,
@@ -500,6 +496,8 @@ body.guest-edit .wimg-link, body.guest-edit .wimg-link * { cursor: grab !importa
 }
 body.show-wname .board-item.widget > .panel,
 body.show-gname .board-item.group > .panel { height: calc(100% - var(--name-h, 22px)); }
+/* v1.0.4：该实例关闭了名称显示 → 框体占满整格，不空出名称行 */
+body.show-wname .board-item.widget.no-name > .panel { height: 100%; }
 body.show-wname .board-item.widget > .w-label,
 body.show-gname .board-item.group > .g-label { opacity: 1; }
 /* 名称显示时，缩放控件上移，避免压住文字 */
@@ -521,6 +519,7 @@ body.editing .g-label[contenteditable="true"] {
   font-size: var(--w-fs, 14px);
   font-weight: var(--w-fw, 400);
   background: var(--w-bg, var(--glass));
+  border-color: var(--w-border, var(--glass-border)); /* v1.0.4：外框颜色/透明度可调 */
   border-radius: var(--w-radius, var(--radius));
   backdrop-filter: blur(var(--w-blur, var(--glass-blur, 14px)));
   -webkit-backdrop-filter: blur(var(--w-blur, var(--glass-blur, 14px)));
@@ -914,12 +913,8 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
 .board-item.widget[data-type="search"] > .panel .search {
   width: 100%; margin-top: 0;
 }
-/* 当前分页面放了时钟/搜索小组件时，隐藏顶部固定时间日期与搜索栏（删组件即恢复） */
-.top.no-clock .clock, .top.no-clock .date { display: none; }
-.top.no-clock { margin-top: clamp(18px, 4vh, 42px); }
-.top.no-clock .search { margin-top: 0; }
-.top.no-search .search { display: none; }
-.top.no-search.no-clock { display: none; }  /* 两样都组件化了，整条顶部区让位 */
+/* v1.0.4：当前分页面放了搜索小组件时，隐藏顶部固定搜索栏（删组件即恢复；时间已彻底删除） */
+.top.no-search { display: none; }
 
 /* ---------- v0.6 分组（mTab 风格：大图标铺满 + 右下角小图标堆） ---------- */
 .board-item.group > .panel {
@@ -1074,12 +1069,6 @@ body.editing .go-app:hover .go-ico { outline-color: #3b82f6; }
   body { background-attachment: scroll; }
 
   .top { margin-top: clamp(16px, 4vh, 30px); }
-  .clock { font-size: clamp(30px, 12vw, var(--mtime-size, 40px)); letter-spacing: 1px; }
-  .date {
-    font-size: clamp(11px, calc(var(--mtime-size, 40px) * 0.33), 16px);
-    font-weight: var(--time-weight, 400);
-    margin-top: 4px;
-  }
   .search { margin-top: 18px; width: 100%; padding: 5px 5px 5px 6px; }
   .ed-btn { height: 34px; padding: 0 3px; }
   .ed-ico { width: 19px; height: 19px; }
@@ -1141,6 +1130,7 @@ body.editing .go-app:hover .go-ico { outline-color: #3b82f6; }
   .w-label, .g-label { height: var(--name-h-m, 20px); font-size: 11.5px; }
   body.show-wname .board-item.widget > .panel,
   body.show-gname .board-item.group > .panel { height: calc(100% - var(--name-h-m, 20px)); }
+  body.show-wname .board-item.widget.no-name > .panel { height: 100%; }
   body.show-wname .board-item.widget .widget-resize,
   body.show-gname .board-item.group .widget-resize { bottom: calc(var(--name-h-m, 20px) + 3px); }
 
@@ -1150,8 +1140,6 @@ body.editing .go-app:hover .go-ico { outline-color: #3b82f6; }
 /* 超小屏（<= 360px）再收紧一点 */
 @media (max-width: 360px) {
   :root { --edge: 8px; }
-  .clock { font-size: clamp(26px, 11vw, var(--mtime-size, 40px)); letter-spacing: 0; }
-  .date { font-size: 12px; }
   .board { gap: 10px 4px; }
   .board-item .panel { padding: 12px 12px; }
   .footer { font-size: 11px; }
@@ -1202,11 +1190,11 @@ body.editing .go-app:hover .go-ico { outline-color: #3b82f6; }
 .ie-prevwrap small { font-size: 11px; color: rgba(255,255,255,.55); }
 .ie-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
 .ie-fields label { display: block; font-size: 12px; color: rgba(255,255,255,.66); }
-.ie-fields input[type=text], .ie-fields select {
+.ie-fields input[type=text], .ie-fields select, .ie-fields input[type=number] {
   width: 100%; margin-top: 4px; padding: 9px 11px; border-radius: 10px; font-size: 14px;
   background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18); color: #fff; outline: none;
 }
-.ie-fields input[type=text]:focus, .ie-fields select:focus { border-color: #3b82f6; background: rgba(59,130,246,.16); }
+.ie-fields input[type=text]:focus, .ie-fields select:focus, .ie-fields input[type=number]:focus { border-color: #3b82f6; background: rgba(59,130,246,.16); }
 .ie-fields select option { background: #16233a; color: #fff; }
 .ie-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ie-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(255,255,255,.72); }

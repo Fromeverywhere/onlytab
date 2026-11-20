@@ -70,10 +70,8 @@
   <!-- v0.6：左侧分页面切换栏（竖排圆点 + 页面首字，编辑模式可加页） -->
   <nav class="page-rail" id="pageRail" aria-label="分页面"></nav>
 
-  <!-- 顶部：时钟 + 搜索 -->
+  <!-- 顶部：搜索栏（v1.0.4：旧的时间/日期已彻底删除，时间请用「时钟」小组件；放了搜索小组件时这条也会隐藏） -->
   <div class="top">
-    <div class="clock" id="clock">--:--:--</div>
-    <div class="date" id="date">加载中…</div>
     <form class="search glass" id="searchForm">
       <!-- v0.6：搜索引擎下拉框（图标 + 名称） -->
       <div class="engine-dd" id="engineDD">
@@ -151,6 +149,58 @@
         <button class="ie-btn ghost danger" id="ieDel" type="button">删除</button>
         <span class="ie-hint" id="ieHint"></span>
         <button class="ie-btn" id="ieSave" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v1.0.4：小组件右键编辑弹层（单个实例：名称 / 显示开关 / 尺寸 / 图片 / 独立样式） -->
+  <div class="iemodal" id="weModal" aria-hidden="true">
+    <div class="ie-box" role="dialog" aria-modal="true" aria-labelledby="weTitle" style="width:min(600px,94vw)">
+      <div class="ie-head">
+        <b id="weTitle">编辑小组件</b>
+        <button class="ie-x" id="weClose" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="ie-body">
+        <div class="ie-fields" style="max-width:none;width:100%">
+          <div class="ie-row" style="gap:8px">
+            <label style="flex:1">名称<input id="weName" type="text" maxlength="40" placeholder="留空 = 用类型名" /></label>
+            <label class="ie-chk" style="flex:0 0 auto;align-self:flex-end;padding-bottom:8px;white-space:nowrap"><input type="checkbox" id="weNameOn" /> 显示名称</label>
+          </div>
+          <div class="ie-row" style="gap:8px">
+            <label style="flex:1">宽度<select id="weSpan"></select></label>
+            <label style="flex:1">高度<select id="weRowSpan"></select></label>
+            <label style="flex:1">特效<select id="weEffect"></select></label>
+          </div>
+          <div id="weImageWrap" style="display:none">
+            <label>图片地址<input id="weImage" type="text" placeholder="https://... 或 /uploads/..." /></label>
+            <label>图片点击跳转<input id="weLink" type="text" placeholder="https://...（留空不可点）" /></label>
+          </div>
+          <div style="border-top:1px dashed rgba(255,255,255,.25);margin-top:8px;padding-top:10px">
+            <div class="ie-hint" style="margin-bottom:6px">独立样式 —— 留空的项跟随控制台里该类型的默认样式</div>
+            <div class="ie-row" style="gap:8px">
+              <label style="flex:2">字体<select id="weFont"></select></label>
+              <label style="flex:1">字号(px)<input id="weFontSize" type="number" min="10" max="40" placeholder="跟随" /></label>
+              <label style="flex:1">字重<select id="weWeight"></select></label>
+            </div>
+            <div class="ie-row" style="gap:8px;align-items:center">
+              <label style="flex:1">字体颜色<span style="display:inline-flex;align-items:center;gap:4px"><input type="color" id="weColor" style="width:40px;height:26px;padding:0" /><input type="text" id="weColorHex" maxlength="7" placeholder="留空" style="width:72px" /></span></label>
+              <label style="flex:1">背景颜色<span style="display:inline-flex;align-items:center;gap:4px"><input type="color" id="weBg" style="width:40px;height:26px;padding:0" /><input type="text" id="weBgHex" maxlength="7" placeholder="留空" style="width:72px" /></span></label>
+              <label style="flex:1">背景不透明<input type="range" id="weBgOp" min="0" max="100" step="1" /><span id="weBgOpVal" style="min-width:38px;text-align:right">14%</span></label>
+            </div>
+            <div class="ie-row" style="gap:8px;align-items:center">
+              <label style="flex:1">外框颜色<span style="display:inline-flex;align-items:center;gap:4px"><input type="color" id="weBorder" style="width:40px;height:26px;padding:0" /><input type="text" id="weBorderHex" maxlength="7" placeholder="留空" style="width:72px" /></span></label>
+              <label style="flex:1">外框不透明<input type="range" id="weBorderOp" min="0" max="100" step="1" /><span id="weBorderOpVal" style="min-width:38px;text-align:right">100%</span></label>
+            </div>
+            <div class="ie-row" style="gap:8px">
+              <label style="flex:1">毛玻璃(px)<input id="weBlur" type="number" min="0" max="40" placeholder="跟随" /></label>
+              <label style="flex:1">圆角(px)<input id="weRadius" type="number" min="0" max="40" placeholder="跟随" /></label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ie-foot">
+        <span class="ie-hint" id="weHint"></span>
+        <button class="ie-btn" id="weSave" type="button">保存</button>
       </div>
     </div>
   </div>

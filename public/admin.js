@@ -214,7 +214,7 @@ var PAGE_META = {
   bg: ['背景与特效', '背景模式、预设壁纸、整图毛玻璃 / 雨天水珠'],
   search: ['搜索引擎', '默认引擎与自定义搜索链接'],
   pages: ['分页面', '像浏览器标签页一样分屏，访客公开页与我的分页面互不影响'],
-  widgets: ['小组件', '天气 / 日历 / 图片 / 时钟组件实例与样式（时钟组件可全透明背景）'],
+  widgets: ['小组件', '组件实例 + 类型默认样式（首页右键组件可单独编辑，时钟默认全透明无名称）'],
   tabs: ['标签清单', '逐条改名称与网址，图标颜色去首页编辑模式里改'],
   presets: ['预设管理', '预设图标库的增删改与 Excel 导入导出'],
   net: ['内外网自适应', '标签双地址、三态切换与自动判定（DDNS / IPv6 / 内网段）'],
@@ -645,88 +645,130 @@ var EFFECT_CHOICES = [
   { v: 'none', n: '无特效' }, { v: 'glow', n: '柔光' },
   { v: 'shadow', n: '投影' }, { v: 'neon', n: '霓虹' }
 ];
-// v0.5：单个小组件的独立样式面板
-function widgetStyleBlock(w, i) {
-  var st = w.style || {};
+// v1.0.4：小组件「类型默认样式」面板 —— 全局生效，存 CONFIG.widgetDefaults[type]。
+// 首页实例样式留空的字段跟随这里；实例可在首页右键弹窗里单独覆盖。
+function typeDefaultStyleObj(t) {
+  CONFIG.widgetDefaults = CONFIG.widgetDefaults || {};
+  if (!CONFIG.widgetDefaults[t] || typeof CONFIG.widgetDefaults[t] !== 'object' || Array.isArray(CONFIG.widgetDefaults[t])) {
+    CONFIG.widgetDefaults[t] = { fontFamily: '', fontWeight: 0, fontSize: 0, color: '', bg: '', bgOpacity: 14, blur: -1, radius: -1, effect: 'none', border: '', borderOpacity: -1, showName: null };
+  }
+  return CONFIG.widgetDefaults[t];
+}
+function typeStyleBlockHtml(t) {
+  var st = typeDefaultStyleObj(t);
   function sel(list, cur) {
     return list.map(function (o) {
-      return '<option value="' + escapeAttr(o.v) + '"' + (o.v === (cur || '') ? ' selected' : '') + '>' + o.n + '</option>';
+      return '<option value="' + escapeAttr(o.v) + '"' + (String(o.v) === String(cur || '') ? ' selected' : '') + '>' + o.n + '</option>';
     }).join('');
   }
   var fw = parseInt(st.fontWeight, 10) || 0;
-  var weightOpts = [{ v: 0, n: '跟随全局' }, { v: 300, n: '细 300' }, { v: 400, n: '常规 400' },
+  var weightOpts = [{ v: 0, n: '跟随主题' }, { v: 300, n: '细 300' }, { v: 400, n: '常规 400' },
     { v: 500, n: '中等 500' }, { v: 600, n: '加粗 600' }, { v: 700, n: '特粗 700' }]
     .map(function (o) { return '<option value="' + o.v + '"' + (fw === o.v ? ' selected' : '') + '>' + o.n + '</option>'; }).join('');
   var color = st.color || '';
   var bg = st.bg || '';
+  var border = st.border || '';
   var bgop = st.bgOpacity == null ? 14 : st.bgOpacity;
+  var bop = (st.borderOpacity == null || st.borderOpacity < 0) ? 100 : st.borderOpacity;
   var blur = st.blur == null ? -1 : st.blur;
   var radius = st.radius == null ? -1 : st.radius;
-  return '<details class="wstyle">' +
-    '<summary style="cursor:pointer;font-size:12px;font-weight:700;color:#243b5e;">独立样式（字体 / 字号 / 颜色 / 背景 / 特效）</summary>' +
-    '<div class="grid2" style="margin-top:8px;">' +
-      '<div><label class="wlabel">字体</label><select class="ws-font" data-i="' + i + '">' + sel(FONT_CHOICES, st.fontFamily || '') + '</select></div>' +
+  return '<div class="grid2" style="margin-top:8px;">' +
+      '<div><label class="wlabel">字体</label><select class="td-font" data-t="' + t + '">' + sel(FONT_CHOICES, st.fontFamily || '') + '</select></div>' +
       '<div><label class="wlabel">字体颜色</label><div class="color-row">' +
-        '<input type="color" class="ws-color" data-i="' + i + '" value="' + (color || '#ffffff') + '">' +
-        '<input type="text" class="ws-color-hex" data-i="' + i + '" maxlength="7" value="' + escapeAttr(color) + '" placeholder="留空=全局"></div></div>' +
+        '<input type="color" class="td-color" data-t="' + t + '" value="' + (color || '#ffffff') + '">' +
+        '<input type="text" class="td-color-hex" data-t="' + t + '" maxlength="7" value="' + escapeAttr(color) + '" placeholder="留空=跟随主题"></div></div>' +
     '</div>' +
     '<div class="grid3">' +
-      '<div><label class="wlabel">字号 (px)</label><input type="number" class="ws-size" data-i="' + i + '" min="10" max="40" step="1" value="' + (parseInt(st.fontSize, 10) || '') + '" placeholder="14"></div>' +
-      '<div><label class="wlabel">粗细</label><select class="ws-weight" data-i="' + i + '">' + weightOpts + '</select></div>' +
-      '<div><label class="wlabel">圆角 (px)</label><input type="number" class="ws-radius" data-i="' + i + '" min="0" max="40" step="1" value="' + (radius >= 0 ? radius : '') + '" placeholder="16"></div>' +
+      '<div><label class="wlabel">字号 (px)</label><input type="number" class="td-size" data-t="' + t + '" min="10" max="40" step="1" value="' + (parseInt(st.fontSize, 10) || '') + '" placeholder="14"></div>' +
+      '<div><label class="wlabel">粗细</label><select class="td-weight" data-t="' + t + '">' + weightOpts + '</select></div>' +
+      '<div><label class="wlabel">圆角 (px)</label><input type="number" class="td-radius" data-t="' + t + '" min="0" max="40" step="1" value="' + (radius >= 0 ? radius : '') + '" placeholder="16"></div>' +
     '</div>' +
     '<div class="grid2">' +
       '<div><label class="wlabel">背景色</label><div class="color-row">' +
-        '<input type="color" class="ws-bg" data-i="' + i + '" value="' + (bg || '#1e3c72') + '">' +
-        '<input type="text" class="ws-bg-hex" data-i="' + i + '" maxlength="7" value="' + escapeAttr(bg) + '" placeholder="留空=全局"></div></div>' +
+        '<input type="color" class="td-bg" data-t="' + t + '" value="' + (bg || '#1e3c72') + '">' +
+        '<input type="text" class="td-bg-hex" data-t="' + t + '" maxlength="7" value="' + escapeAttr(bg) + '" placeholder="留空=跟随主题"></div></div>' +
       '<div><label class="wlabel">背景不透明度 %</label><div class="mini-row">' +
-        '<input type="range" class="ws-bgop" data-i="' + i + '" min="0" max="100" step="1" value="' + bgop + '">' +
-        '<input type="number" class="ws-bgop-num" data-i="' + i + '" min="0" max="100" step="1" value="' + bgop + '"></div></div>' +
+        '<input type="range" class="td-bgop" data-t="' + t + '" min="0" max="100" step="1" value="' + bgop + '">' +
+        '<input type="number" class="td-bgop-num" data-t="' + t + '" min="0" max="100" step="1" value="' + bgop + '"></div></div>' +
+    '</div>' +
+    '<div class="grid2">' +
+      '<div><label class="wlabel">外框颜色</label><div class="color-row">' +
+        '<input type="color" class="td-border" data-t="' + t + '" value="' + (border || '#ffffff') + '">' +
+        '<input type="text" class="td-border-hex" data-t="' + t + '" maxlength="7" value="' + escapeAttr(border) + '" placeholder="留空=跟随主题"></div></div>' +
+      '<div><label class="wlabel">外框不透明度 %</label><div class="mini-row">' +
+        '<input type="range" class="td-bop" data-t="' + t + '" min="0" max="100" step="1" value="' + bop + '">' +
+        '<input type="number" class="td-bop-num" data-t="' + t + '" min="0" max="100" step="1" value="' + bop + '"></div></div>' +
     '</div>' +
     '<div class="grid2">' +
       '<div><label class="wlabel">毛玻璃 (px，0 = 清晰)</label><div class="mini-row">' +
-        '<input type="range" class="ws-blur" data-i="' + i + '" min="0" max="40" step="1" value="' + (blur >= 0 ? blur : 14) + '">' +
-        '<input type="number" class="ws-blur-num" data-i="' + i + '" min="0" max="40" step="1" value="' + (blur >= 0 ? blur : 14) + '"></div></div>' +
-      '<div><label class="wlabel">特效</label><select class="ws-effect" data-i="' + i + '">' + sel(EFFECT_CHOICES, st.effect || 'none') + '</select></div>' +
+        '<input type="range" class="td-blur" data-t="' + t + '" min="0" max="40" step="1" value="' + (blur >= 0 ? blur : 14) + '">' +
+        '<input type="number" class="td-blur-num" data-t="' + t + '" min="0" max="40" step="1" value="' + (blur >= 0 ? blur : 14) + '"></div></div>' +
+      '<div><label class="wlabel">特效</label><select class="td-effect" data-t="' + t + '">' + sel(EFFECT_CHOICES, st.effect || 'none') + '</select></div>' +
     '</div>' +
-    '<div class="hint" style="font-size:11.5px;margin-top:6px;">留空 = 跟随全局；改完点底部「保存」。</div>' +
-  '</details>';
+    '<div class="hint" style="font-size:11.5px;margin-top:6px;">留空 = 跟随主题；首页实例留空的字段跟随这里。改完点底部「保存」。</div>';
 }
-function ensureWStyle(w) {
-  if (!w.style || typeof w.style !== 'object') {
-    w.style = { fontFamily: '', fontWeight: 0, fontSize: 0, color: '', bg: '', bgOpacity: 14, blur: -1, radius: -1, effect: 'none' };
-  }
-  return w.style;
-}
-function bindWidgetStyle(scope, i) {
-  var w = EP.widgets[i]; if (!w) return;
-  var st = ensureWStyle(w);
-  function q(cls) { return scope.querySelector('.' + cls + '[data-i="' + i + '"]'); }
-  var f = q('ws-font'); if (f) f.onchange = function () { st.fontFamily = f.value; };
-  var c = q('ws-color'), ch = q('ws-color-hex');
+function bindTypeStyleBlock(scope, t) {
+  var st = typeDefaultStyleObj(t);
+  function q(cls) { return scope.querySelector('.' + cls + '[data-t="' + t + '"]'); }
+  function dirty() { markDirty(); }
+  var f = q('td-font'); if (f) f.onchange = function () { st.fontFamily = f.value; dirty(); };
+  var c = q('td-color'), ch = q('td-color-hex');
   if (c && ch) {
-    c.oninput = function () { ch.value = c.value; st.color = c.value; };
-    ch.oninput = function () { var n = normHex(ch.value); if (n) c.value = n; st.color = n || ''; };
+    c.oninput = function () { ch.value = c.value; st.color = c.value; dirty(); };
+    ch.oninput = function () { var n = normHex(ch.value); if (n) c.value = n; st.color = n || ''; dirty(); };
   }
-  var sz = q('ws-size'); if (sz) sz.oninput = function () { st.fontSize = parseInt(sz.value, 10) || 0; };
-  var wt = q('ws-weight'); if (wt) wt.onchange = function () { st.fontWeight = parseInt(wt.value, 10) || 0; };
-  var rd = q('ws-radius'); if (rd) rd.oninput = function () { st.radius = (rd.value === '' ? -1 : Math.max(0, Math.min(40, parseInt(rd.value, 10) || 0))); };
-  var b = q('ws-bg'), bh = q('ws-bg-hex');
+  var sz = q('td-size'); if (sz) sz.oninput = function () { st.fontSize = parseInt(sz.value, 10) || 0; dirty(); };
+  var wt = q('td-weight'); if (wt) wt.onchange = function () { st.fontWeight = parseInt(wt.value, 10) || 0; dirty(); };
+  var rd = q('td-radius'); if (rd) rd.oninput = function () { st.radius = (rd.value === '' ? -1 : Math.max(0, Math.min(40, parseInt(rd.value, 10) || 0))); dirty(); };
+  var b = q('td-bg'), bh = q('td-bg-hex');
   if (b && bh) {
-    b.oninput = function () { bh.value = b.value; st.bg = b.value; };
-    bh.oninput = function () { var n = normHex(bh.value); if (n) b.value = n; st.bg = n || ''; };
+    b.oninput = function () { bh.value = b.value; st.bg = b.value; dirty(); };
+    bh.oninput = function () { var n = normHex(bh.value); if (n) b.value = n; st.bg = n || ''; dirty(); };
   }
-  var bo = q('ws-bgop'), bon = q('ws-bgop-num');
+  var bo = q('td-bgop'), bon = q('td-bgop-num');
   if (bo && bon) {
-    bo.oninput = function () { bon.value = bo.value; st.bgOpacity = parseInt(bo.value, 10) || 0; };
-    bon.oninput = function () { var v = Math.max(0, Math.min(100, parseInt(bon.value, 10) || 0)); bo.value = v; st.bgOpacity = v; };
+    bo.oninput = function () { bon.value = bo.value; st.bgOpacity = parseInt(bo.value, 10) || 0; dirty(); };
+    bon.oninput = function () { var v = Math.max(0, Math.min(100, parseInt(bon.value, 10) || 0)); bo.value = v; st.bgOpacity = v; dirty(); };
   }
-  var bl = q('ws-blur'), bln = q('ws-blur-num');
+  var bd = q('td-border'), bdh = q('td-border-hex');
+  if (bd && bdh) {
+    bd.oninput = function () { bdh.value = bd.value; st.border = bd.value; if ((st.borderOpacity == null || st.borderOpacity < 0)) st.borderOpacity = 100; dirty(); };
+    bdh.oninput = function () { var n = normHex(bdh.value); if (n) bd.value = n; st.border = n || ''; dirty(); };
+  }
+  var bop = q('td-bop'), bopn = q('td-bop-num');
+  if (bop && bopn) {
+    bop.oninput = function () { bopn.value = bop.value; st.borderOpacity = parseInt(bop.value, 10) || 0; dirty(); };
+    bopn.oninput = function () { var v = Math.max(0, Math.min(100, parseInt(bopn.value, 10) || 0)); bop.value = v; st.borderOpacity = v; dirty(); };
+  }
+  var bl = q('td-blur'), bln = q('td-blur-num');
   if (bl && bln) {
-    bl.oninput = function () { bln.value = bl.value; st.blur = parseInt(bl.value, 10) || 0; };
-    bln.oninput = function () { var v = Math.max(0, Math.min(40, parseInt(bln.value, 10) || 0)); bl.value = v; st.blur = v; };
+    bl.oninput = function () { bln.value = bl.value; st.blur = parseInt(bl.value, 10) || 0; dirty(); };
+    bln.oninput = function () { var v = Math.max(0, Math.min(40, parseInt(bln.value, 10) || 0)); bl.value = v; st.blur = v; dirty(); };
   }
-  var ef = q('ws-effect'); if (ef) ef.onchange = function () { st.effect = ef.value; };
+  var ef = q('td-effect'); if (ef) ef.onchange = function () { st.effect = ef.value; dirty(); };
+  var nm = q('td-name'); if (nm) nm.onchange = function () { st.showName = !!nm.checked; dirty(); };
+}
+function renderTypeDefaults() {
+  var box = document.getElementById('typeDefaultsBox');
+  if (!box) return;
+  var card = document.getElementById('typeDefaultsCard');
+  if (MY_ROLE !== 'admin') {
+    if (card) card.style.display = 'none'; // 类型默认样式是全局配置，仅管理员可改
+    return;
+  }
+  if (card) card.style.display = '';
+  box.innerHTML = '';
+  ['weather', 'calendar', 'image', 'clock', 'search'].forEach(function (t) {
+    var item = document.createElement('div');
+    item.className = 'wedit';
+    var st = typeDefaultStyleObj(t);
+    item.innerHTML = '<div class="whd"><div class="wtype">' + WIDGET_LABELS[t] + '</div>' +
+      '<label style="margin:0;font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">' +
+      '<input type="checkbox" class="td-name" data-t="' + t + '"' + (st.showName === false ? '' : ' checked') + '> 显示名称</label></div>' +
+      typeStyleBlockHtml(t);
+    box.appendChild(item);
+    bindTypeStyleBlock(item, t);
+  });
 }
 function nextWidgetId() {
   var seq = 1;
@@ -787,11 +829,10 @@ function renderWidgetList() {
       '<div style="flex:0 0 96px"><label class="wlabel">宽度</label><select class="w-span" data-i="' + i + '">' + spanOpts + '</select></div>' +
       '<div style="flex:0 0 84px"><label class="wlabel">高度</label><select class="w-rowspan" data-i="' + i + '">' + rowOpts + '</select></div></div>' +
       // v0.9：小组件名称（显示在卡片框外底部，留空则用类型名）
-      '<label class="wlabel">名称（显示在卡片下方）</label>' +
+      '<label class="wlabel">名称（显示在卡片下方，留空则用类型名）</label>' +
       '<input type="text" class="w-name" data-i="' + i + '" value="' + escapeAttr(w.name || '') + '" placeholder="' + WIDGET_LABELS[w.type] + '" maxlength="40">' +
-      detail + widgetStyleBlock(w, i);
+      '<div class="hint" style="font-size:11.5px;margin-top:6px;">样式与名称显示可在首页<b>右键组件 → 编辑此组件</b>里单独设置；留空跟随上方「类型默认样式」。</div>';
     box.appendChild(item);
-    bindWidgetStyle(item, i);
   });
 
   box.querySelectorAll('.w-name').forEach(function (inp) {
@@ -2085,6 +2126,7 @@ function renderAll() {
   fillDefaultEngine();
   renderEngines();
   renderWidgetList();
+  renderTypeDefaults(); // v1.0.4：小组件类型默认样式（全局）
   renderTabs();
   renderGroupList();
   renderPageList();
@@ -2241,7 +2283,7 @@ function normalizeEP() {
   if (!Array.isArray(EP.groups)) EP.groups = [];
   if (!EP.layout) EP.layout = { order: [] };
   EP.tabs.forEach(function (t, i) { if (!t.id) t.id = 't' + (i + 1); });
-  EP.widgets.forEach(function (w) { if (!Array.isArray(w.images)) w.images = []; ensureWStyle(w); });
+  EP.widgets.forEach(function (w) { if (!Array.isArray(w.images)) w.images = []; }); // v1.0.4：实例样式改由首页右键弹窗维护
 }
 
 // ---------- v0.8：作用域（我的分页面 / 访客公开页） ----------
