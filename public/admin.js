@@ -1344,9 +1344,9 @@ function readSite() {
   CONFIG.site.bgColor1 = c1;
   CONFIG.site.bgColor2 = c2;
   CONFIG.site.bgImage = bgImage;
-  // 小组件毛玻璃：以「小组件」页的控件为准（同页控件读写同一字段）
+  // 小组件毛玻璃：v1.0.5 全局控件已删（每组件单独设置），控件不在时保留现有值不覆盖
   var wb = getWidgetBlur();
-  CONFIG.site.bgBlur = (wb != null) ? wb : getBlur();
+  if (wb != null) CONFIG.site.bgBlur = wb;
   // 背景整图特效
   var fxSel = document.getElementById('bgFxMode');
   CONFIG.site.bgFxMode = fxSel ? fxSel.value : 'none';
@@ -1403,8 +1403,9 @@ function readSite() {
   var ccEl = document.getElementById('siteCustomCss');
   CONFIG.site.customCss = ccEl ? ccEl.value.slice(0, 20000) : '';
   EP.layout = EP.layout || {};
+  // v1.0.5：布局与排序卡已删，控件不在时不改动现有 autoCompact 值
   var acEl = document.getElementById('layoutAutoCompact');
-  EP.layout.autoCompact = acEl ? !!acEl.checked : true;
+  if (acEl) EP.layout.autoCompact = !!acEl.checked;
 }
 
 // ---------- v0.4：导出 / 导入 / 设为全局默认 ----------
@@ -1744,18 +1745,7 @@ async function saveOrder(order) {
   return (await api('/api/order', 'POST', { order: order, pageId: (EP && EP.id) || '', scope: SCOPE })).json();
 }
 function orderLSKey() { return 'onlytab_order:' + ((EP && EP.id) || 'p1'); }
-document.getElementById('resetLayoutBtn').onclick = async function () {
-  var st = document.getElementById('layoutStatus');
-  try {
-    var j = await saveOrder(currentOrder());
-    if (j.ok) {
-      EP.layout.order = currentOrder();
-      localStorage.removeItem(orderLSKey());
-      localStorage.removeItem('onlytab_order');
-      st.style.color = '#16a34a'; st.textContent = '已恢复默认顺序 ✓';
-    } else st.textContent = '失败';
-  } catch (e) { st.style.color = '#dc2626'; st.textContent = '失败：' + e.message; }
-};
+// v1.0.5：「布局与排序」卡已删，resetLayoutBtn 入口移除（恢复默认顺序走备份恢复）
 document.getElementById('syncOrderBtn').onclick = async function () {
   var raw = localStorage.getItem(orderLSKey()) || localStorage.getItem('onlytab_order');
   if (!raw) { setStatus('本机没有待同步的排序', false); return; }
@@ -1989,6 +1979,140 @@ function netStatus(msg, isError) {
   s.textContent = msg || '';
   s.style.color = isError ? '#dc2626' : '#16a34a';
 }
+// ---------- v1.0.5：内外网判定方式（多选 + 优先级）与整体测试 ----------
+var NET_METHOD_DEFS = [
+  { k: 'ddns', n: 'DDNS 匹配', d: '域名解析 IP 与出口比对（IPv4 / IPv6 双栈，任一命中即内网）' },
+  { k: 'subnet', n: '内网段匹配', d: '浏览器本机 IP 落在白名单网段（WebRTC）' },
+  { k: 'gateway', n: '路由器连通', d: '能连上路由器地址即内网（连不上不下结论）' }
+];
+function ip4ToIntA(s) {
+  var p = String(s || '').split('.'); if (p.length !== 4) return -1;
+  var n = 0; for (var i = 0; i < 4; i++) { var x = parseInt(p[i], 10); if (isNaN(x) || x < 0 || x > 255) return -1; n = n * 256 + x; }
+  return n >>> 0;
+}
+function ipInCidrA(ip, cidr) {
+  ip = String(ip || ''); cidr = String(cidr || '');
+  if (cidr.indexOf('/') < 0) return ip === cidr;
+  var parts = cidr.split('/'); var base = ip4ToIntA(parts[0]); var bits = parseInt(parts[1], 10);
+  var val = ip4ToIntA(ip);
+  if (base < 0 || val < 0 || isNaN(bits) || bits < 0 || bits > 32) return false;
+  var mask = bits === 0 ? 0 : (0xFFFFFFFF << (32 - bits)) >>> 0;
+  return ((base & mask) >>> 0) === ((val & mask) >>> 0);
+}
+function v6PrefixOfA(addr, prefix) {
+  addr = String(addr || '').toLowerCase().split('%')[0];
+  if (!addr || addr.indexOf(':') < 0) return '';
+  var half = addr.split('::');
+  var head = half[0] ? half[0].split(':') : [];
+  var tail = half.length > 1 && half[1] ? half[1].split(':') : [];
+  var groups = head.concat(tail);
+  var missing = 8 - groups.length;
+  if (half.length > 1 && missing > 0) groups = head.concat(new Array(missing).fill('0')).concat(tail);
+  var n = 4;
+  var m = String(prefix || '').match(/\/(\d{1,3})/);
+  if (m) n = Math.max(1, Math.min(8, Math.ceil(parseInt(m[1], 10) / 16)));
+  else if (prefix && /^[0-9a-f:]+$/i.test(prefix)) n = Math.max(4, Math.min(8, prefix.split(':').filter(Boolean).length));
+  return groups.slice(0, n).join(':');
+}
+function v6MatchA(a, b, prefix) {
+  var pa = v6PrefixOfA(a, prefix), pb = v6PrefixOfA(b, prefix);
+  return !!(pa && pb && pa === pb);
+}
+// 控制台专用：WebRTC/STUN 双栈信号（与首页 netGetICE 同逻辑）
+function adminNetICE(cb) {
+  try {
+    var RTC = window.RTCPeerConnection || window.webkitRTCPeerConnection;
+    if (!RTC) { cb({ lanIp: '', pubV4: '', pubV6: '' }); return; }
+    var pc = new RTC({ iceServers: [{ urls: 'stun:stun.qq.com:3478' }, { urls: 'stun:stun.miwifi.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }] });
+    var out = { lanIp: '', pubV4: '', pubV6: '' };
+    var done = false;
+    function finish() { if (done) return; done = true; try { pc.close(); } catch (e) {} cb(out); }
+    function priv4(ip) { return /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|127\.)/.test(ip); }
+    function finishPair() { if (out.pubV4 && out.pubV6) finish(); }
+    pc.createDataChannel('');
+    pc.onicecandidate = function (e) {
+      if (!e || !e.candidate) { finish(); return; }
+      var m = String(e.candidate.candidate || '').match(/^candidate:\S+ \d+ \S+ \d+ (\S+) \d+ typ (\S+)/);
+      if (!m) return;
+      var ip = (m[1] || '').toLowerCase(), typ = m[2];
+      if (!ip || ip.indexOf('.local') > -1) return;
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
+        if (typ === 'host' && priv4(ip) && !out.lanIp) out.lanIp = ip;
+        if ((typ === 'srflx' || typ === 'prflx') && !priv4(ip) && !out.pubV4) out.pubV4 = ip;
+      } else if (ip.indexOf(':') > -1) {
+        if ((typ === 'srflx' || typ === 'prflx') && !/^(fe80|f[cd][0-9a-f]{2}:)/i.test(ip) && !out.pubV6) out.pubV6 = ip;
+      }
+      finishPair();
+    };
+    pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(function () { finish(); });
+    setTimeout(finish, 3500);
+  } catch (e) { cb({ lanIp: '', pubV4: '', pubV6: '' }); }
+}
+// 路由器连通探测（no-cors fetch 能建立连接即可达）
+function adminNetProbeRouter(hosts, timeoutMs) {
+  var list = String(hosts || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  return new Promise(function (resolve) {
+    if (!list.length) return resolve(false);
+    var left = list.length, hit = false;
+    function done(ok) { if (ok) hit = true; if (--left <= 0) resolve(hit); }
+    list.forEach(function (h) {
+      var url = /^https?:\/\//i.test(h) ? h : ('http://' + h);
+      url += (url.indexOf('?') > -1 ? '&' : '?') + '_t=' + Date.now();
+      try {
+        var ctl = new AbortController();
+        var t = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, timeoutMs || 2500);
+        fetch(url, { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
+          .then(function () { clearTimeout(t); done(true); })
+          .catch(function () { clearTimeout(t); done(false); });
+      } catch (e) { done(false); }
+    });
+    setTimeout(function () { resolve(hit); }, (timeoutMs || 2500) + 800);
+  });
+}
+function renderNetMethods(list) {
+  var box = document.getElementById('netMethodList');
+  if (!box) return;
+  var enabled = Array.isArray(list) && list.length ? list : NET_METHOD_DEFS.map(function (d) { return d.k; });
+  // 全集按已启用顺序在前、未启用的灰显在后，保证拖动顺序直观
+  var ordered = enabled.slice();
+  NET_METHOD_DEFS.forEach(function (d) { if (ordered.indexOf(d.k) < 0) ordered.push(d.k); });
+  box.innerHTML = ordered.map(function (k, i) {
+    var def = NET_METHOD_DEFS.filter(function (d) { return d.k === k; })[0] || { k: k, n: k, d: '' };
+    var on = enabled.indexOf(k) > -1;
+    return '<div class="nm-row" data-k="' + k + '" style="display:flex;gap:8px;align-items:center;margin-bottom:6px;' + (on ? '' : 'opacity:.55;') + '">' +
+      '<label style="display:inline-flex;align-items:center;gap:6px;flex:1;margin:0;cursor:pointer;">' +
+        '<input type="checkbox" class="nm-chk" data-k="' + k + '"' + (on ? ' checked' : '') + '> <b>' + def.n + '</b>' +
+        '<span style="font-size:11.5px;color:#5b6b82;">' + def.d + '</span></label>' +
+      '<span style="font-size:11px;color:#5b6b82;flex:0 0 auto;">优先级 ' + (i + 1) + '</span>' +
+      '<button class="btn ghost sm" type="button" data-nmup="' + i + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+      '<button class="btn ghost sm" type="button" data-nmdown="' + i + '"' + (i === ordered.length - 1 ? ' disabled' : '') + '>↓</button>' +
+    '</div>';
+  }).join('');
+  box.querySelectorAll('.nm-chk').forEach(function (c) {
+    c.onchange = function () {
+      var cur = collectNetMethods();
+      var k = c.dataset.k;
+      if (c.checked) { if (cur.indexOf(k) < 0) cur.push(k); }
+      else { var ix = cur.indexOf(k); if (ix > -1) cur.splice(ix, 1); }
+      NET_CFG.methods = cur;
+      renderNetMethods(cur);
+    };
+  });
+  function move(i, d) {
+    var arr = ordered.slice();
+    var j = i + d;
+    if (j < 0 || j >= arr.length) return;
+    var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    // 重排后启用集合保持不变，顺序即新优先级
+    NET_CFG.methods = arr.filter(function (k) { return collectNetMethods().indexOf(k) > -1; });
+    renderNetMethods(NET_CFG.methods);
+  }
+  box.querySelectorAll('[data-nmup]').forEach(function (b) { b.onclick = function () { move(+b.dataset.nmup, -1); }; });
+  box.querySelectorAll('[data-nmdown]').forEach(function (b) { b.onclick = function () { move(+b.dataset.nmdown, 1); }; });
+}
+function collectNetMethods() {
+  return Array.isArray(NET_CFG && NET_CFG.methods) ? NET_CFG.methods.slice() : NET_METHOD_DEFS.map(function (d) { return d.k; });
+}
 function renderNetPage() {
   var nm = (CONFIG && CONFIG.netMode) || { enabled: false, ddnsHost: '', lanSubnets: [], ipv6Prefix: '' };
   NET_CFG = JSON.parse(JSON.stringify(nm));
@@ -1999,6 +2123,12 @@ function renderNetPage() {
   if (host) host.value = String(nm.ddnsHost || '');
   if (pfx) pfx.value = String(nm.ipv6Prefix || '');
   renderNetSubnets(Array.isArray(nm.lanSubnets) ? nm.lanSubnets : []);
+  // v1.0.5：判定方式 + 路由器地址
+  NET_CFG.methods = Array.isArray(nm.methods) && nm.methods.length ? nm.methods.slice() : NET_METHOD_DEFS.map(function (d) { return d.k; });
+  NET_CFG.routerHost = String(nm.routerHost || '');
+  renderNetMethods(NET_CFG.methods);
+  var rh = document.getElementById('netRouterHost');
+  if (rh) rh.value = NET_CFG.routerHost;
 }
 function renderNetSubnets(list) {
   var box = document.getElementById('netSubnets');
@@ -2026,6 +2156,8 @@ function initNetPage() {
   if (host) host.oninput = function () { if (NET_CFG) NET_CFG.ddnsHost = host.value; };
   var pfx = document.getElementById('netIpv6Prefix');
   if (pfx) pfx.oninput = function () { if (NET_CFG) NET_CFG.ipv6Prefix = pfx.value; };
+  var rh = document.getElementById('netRouterHost');
+  if (rh) rh.oninput = function () { if (NET_CFG) NET_CFG.routerHost = rh.value; };
   var add = document.getElementById('netSubnetAdd');
   if (add) add.onclick = function () {
     var list = collectNetSubnets();
@@ -2037,6 +2169,8 @@ function initNetPage() {
   if (save) save.onclick = netSave;
   var test = document.getElementById('netTestBtn');
   if (test) test.onclick = netTest;
+  var all = document.getElementById('netTestAllBtn');
+  if (all) all.onclick = netTestAll;
 }
 function collectNetSubnets() {
   var inputs = document.querySelectorAll('#netSubnets .net-sub');
@@ -2050,7 +2184,9 @@ async function netSave() {
     enabled: !!(NET_CFG && NET_CFG.enabled),
     ddnsHost: (document.getElementById('netDdnsHost') || {}).value || '',
     ipv6Prefix: (document.getElementById('netIpv6Prefix') || {}).value || '',
-    lanSubnets: collectNetSubnets()
+    lanSubnets: collectNetSubnets(),
+    methods: collectNetMethods(),
+    routerHost: (document.getElementById('netRouterHost') || {}).value || ''
   };
   if (payload.enabled && !payload.ddnsHost.trim() && !payload.lanSubnets.length) {
     netStatus('开启后至少要填 DDNS 域名或一条内网段', true);
@@ -2082,24 +2218,100 @@ async function netTest() {
     });
     var j = await res.json();
     if (!j.ok && !j.host) throw new Error(j.error || '解析失败');
+    // v1.0.5：同时取浏览器 STUN 双栈出口（服务端每次连接只能看到一个族的单个出口 IP）
+    var ice = await new Promise(function (r) { adminNetICE(r); });
+    var pf = j.ipv6Prefix || '';
+    var v4Cands = [];
+    if (j.visitorFamily === 4 && j.visitorIp) v4Cands.push(j.visitorIp);
+    if (ice.pubV4) v4Cands.push(ice.pubV4);
+    var v6Cands = [];
+    if (j.visitorFamily === 6 && j.visitorIp) v6Cands.push(j.visitorIp);
+    if (ice.pubV6) v6Cands.push(ice.pubV6);
+    var m4 = !!(j.v4 && v4Cands.some(function (ip) { return j.v4 === ip; }));
+    var m6 = !!(j.v6 && v6Cands.some(function (ip) { return v6MatchA(ip, j.v6, pf); }));
     var lines = [];
     lines.push('域名：' + (j.host || '未配置'));
-    if (j.v4) lines.push('IPv4：' + j.v4);
-    if (j.v6) lines.push('IPv6：' + j.v6);
-    lines.push('访问者出口 IP：' + (j.visitorIp || '未知') + (j.visitorFamily === 6 ? '（IPv6）' : '（IPv4）'));
+    if (j.v4) lines.push('DNS A→ ' + j.v4);
+    if (j.v6) lines.push('DNS AAAA→ ' + j.v6);
+    if (j.visitorIp) lines.push('服务端所见出口：' + j.visitorIp + (j.visitorFamily === 6 ? '（IPv6）' : '（IPv4）'));
+    lines.push('本机出口 IPv4（STUN）：' + (ice.pubV4 || '未取到'));
+    lines.push('本机出口 IPv6（STUN）：' + (ice.pubV6 || '未取到'));
     if (j.error) lines.push('错误：' + j.error);
     var good = false;
-    if (j.v4 && j.visitorIp) {
-      lines.push(j.match4 ? '✅ IPv4 匹配（可判定内网）' : '⚠️ IPv4 不匹配（该状态下自动判定走公网）');
-      if (j.match4) good = true;
+    if (j.v4) {
+      lines.push(m4 ? '✅ IPv4 匹配（可判定内网）' : '⚠️ IPv4 不匹配');
+      if (m4) good = true;
     }
-    if (j.v6 && j.visitorIp && j.visitorFamily === 6) {
-      lines.push(j.match6 ? '✅ IPv6 前缀匹配（可判定内网）' : '⚠️ IPv6 前缀不匹配（该状态下自动判定走公网）');
-      if (j.match6) good = true;
+    if (j.v6) {
+      lines.push(m6 ? '✅ IPv6 前缀匹配（可判定内网）' : '⚠️ IPv6 前缀不匹配');
+      if (m6) good = true;
     }
     if (out) { out.textContent = lines.join('　|　'); out.style.color = good ? '#0F6E56' : '#a33'; }
   } catch (e) {
     if (out) { out.textContent = '测试失败：' + e.message; out.style.color = '#a33'; }
+  } finally { if (btn) btn.disabled = false; }
+}
+
+// v1.0.5：内外网整体测试 —— 按启用的判定方式与优先级逐项评估，给出最终结论
+async function netTestAll() {
+  var btn = document.getElementById('netTestAllBtn');
+  var out = document.getElementById('netTestAllResult');
+  if (btn) btn.disabled = true;
+  if (out) { out.textContent = '正在综合测试（DDNS 解析 + STUN 双栈 + 本机 IP + 路由器连通）…'; out.style.color = ''; }
+  try {
+    var ddnsHost = (document.getElementById('netDdnsHost') || {}).value || '';
+    var pf = (document.getElementById('netIpv6Prefix') || {}).value || '';
+    var subs = collectNetSubnets();
+    var methods = collectNetMethods();
+    var routerHost = (document.getElementById('netRouterHost') || {}).value || '';
+    var defs = { ddns: 'DDNS 匹配', subnet: '内网段匹配', gateway: '路由器连通' };
+    var res = await api('/api/nettest', 'POST', { ddnsHost: ddnsHost, ipv6Prefix: pf, lanSubnets: subs });
+    var j = await res.json();
+    var ice = await new Promise(function (r) { adminNetICE(r); });
+    var gw = await adminNetProbeRouter(routerHost);
+    var v4Cands = [];
+    if (j.visitorFamily === 4 && j.visitorIp) v4Cands.push(j.visitorIp);
+    if (ice.pubV4) v4Cands.push(ice.pubV4);
+    var v6Cands = [];
+    if (j.visitorFamily === 6 && j.visitorIp) v6Cands.push(j.visitorIp);
+    if (ice.pubV6) v6Cands.push(ice.pubV6);
+    var m4 = !!(j.v4 && v4Cands.some(function (ip) { return j.v4 === ip; }));
+    var m6 = !!(j.v6 && v6Cands.some(function (ip) { return v6MatchA(ip, j.v6, pf); }));
+    var suspect = !!(ice.lanIp && subs.length && !subs.some(function (s) { return ipInCidrA(ice.lanIp, s); }));
+    var lines = [];
+    lines.push('【信号】');
+    lines.push('DNS 解析：' + (j.host ? (j.host + ' → ' + [j.v4, j.v6].filter(Boolean).join(' / ') || '（无记录）') : '未配置'));
+    if (j.error) lines.push('解析错误：' + j.error);
+    if (j.visitorIp) lines.push('服务端所见出口：' + j.visitorIp + (j.visitorFamily === 6 ? '（IPv6）' : '（IPv4）'));
+    lines.push('STUN 出口 IPv4：' + (ice.pubV4 || '未取到') + '　IPv6：' + (ice.pubV6 || '未取到'));
+    lines.push('本机 IP（WebRTC）：' + (ice.lanIp || '未取到（浏览器隐私保护时拿不到，跳过该信号）'));
+    if (routerHost) lines.push('路由器连通：' + (gw ? '✅ 可达' : '❌ 不可达'));
+    lines.push('【判定方式】（按优先级）');
+    var verdict = '', why = '';
+    for (var i = 0; i < methods.length; i++) {
+      var k = methods[i], v = null, txt = '';
+      if (k === 'ddns') {
+        if (m6) { v = 'lan'; txt = 'IPv6 前缀命中'; }
+        else if (m4) { v = suspect ? 'wan' : 'lan'; txt = suspect ? 'IPv4 命中但本机 IP 不在白名单（疑似共享出口）→ 公网' : 'IPv4 命中'; }
+        else txt = '不匹配（不下结论，看下一种）';
+      } else if (k === 'subnet') {
+        if (ice.lanIp && subs.length) {
+          if (subs.some(function (s) { return ipInCidrA(ice.lanIp, s); })) { v = 'lan'; txt = '本机 IP ' + ice.lanIp + ' 在白名单内'; }
+          else txt = '本机 IP 不在白名单（不下结论）';
+        } else txt = '缺少本机 IP 或白名单为空（跳过）';
+      } else if (k === 'gateway') {
+        if (!routerHost) txt = '未填路由器地址（跳过）';
+        else if (gw) { v = 'lan'; txt = '路由器可达 → 内网'; }
+        else txt = '路由器不可达（不下结论）';
+      }
+      lines.push((i + 1) + '. ' + (defs[k] || k) + '：' + (v === 'lan' ? '✅ 内网' : v === 'wan' ? '❌ 公网' : '— ') + '　' + txt);
+      if (v && !verdict) { verdict = v; why = (defs[k] || k) + '：' + txt; }
+    }
+    if (!verdict) { verdict = 'wan'; why = '所有启用方式都不下结论，按公网兜底'; }
+    lines.push('【结论】' + (verdict === 'lan' ? '✅ 当前在内网' : '❌ 当前按公网') + '（' + why + '）');
+    if (out) { out.innerHTML = lines.map(function (l) { return '<div>' + escapeHtml(l) + '</div>'; }).join(''); out.style.color = verdict === 'lan' ? '#0F6E56' : '#a33'; }
+  } catch (e) {
+    if (out) { out.textContent = '整体测试失败：' + e.message; out.style.color = '#a33'; }
   } finally { if (btn) btn.disabled = false; }
 }
 
@@ -2161,8 +2373,31 @@ function switchScope(s) {
   syncScopeUI();
   renderAll();
   setStatus(SCOPE === 'guest' ? '正在编辑「访客公开页」' : '正在编辑「我的分页面」', true);
+  showScopeBanner(); // v1.0.5：切作用域同样常驻提示
 }
 
+// v1.0.5：把某一页整份复制到另一个作用域（标签 / 组件 / 分组 / 顺序全带过去，两份互相独立）
+function copyPageTo(i, targetScope) {
+  var src = (CONFIG.pages || [])[i];
+  if (!src) return;
+  var target = targetScope === 'guest' ? GUEST_PAGES : MINE_PAGES;
+  if (!Array.isArray(target)) target = [];
+  if (target.length >= 12) { setStatus('对方作用域已有 12 页，无法再复制', false); return; }
+  if (!confirm('把「' + (src.name || src.id) + '」整页复制到' + (targetScope === 'guest' ? '访客公开页' : '我的分页面') + '？复制后两份互相独立、互不影响。')) return;
+  var ids = target.map(function (p) { return p.id; });
+  var n = 1;
+  while (ids.indexOf('p' + n) > -1) n++;
+  var cp = JSON.parse(JSON.stringify(src));
+  cp.id = 'p' + n;
+  cp.name = ((src.name || src.id) + '·' + (targetScope === 'guest' ? '访客' : '副本')).slice(0, 24);
+  target.push(cp);
+  submitConfig(function (ok) {
+    if (ok) {
+      setStatus('已复制到「' + (targetScope === 'guest' ? '访客公开页' : '我的分页面') + '」✓', true);
+      if (SCOPE === targetScope) renderPageList();
+    } else setStatus('复制保存失败，请重试', false);
+  });
+}
 // ---------- v0.6：分页面管理 ----------
 function nextPageId() {
   var ids = (CONFIG.pages || []).map(function (p) { return p.id; });
@@ -2181,6 +2416,21 @@ function selectEditPage(pid) {
   try { sessionStorage.setItem(epKey(), p.id); } catch (e) {}
   renderAll();
   setStatus('正在编辑「' + (p.name || p.id) + '」', true);
+  showScopeBanner(); // v1.0.5：右上角常驻提示正在编辑哪个作用域的哪一页
+}
+// v1.0.5：右上角常驻编辑提示 —— 保持开启直到点「退出」收起
+function showScopeBanner() {
+  var b = document.getElementById('scopeBanner');
+  if (!b) return;
+  var t = document.getElementById('scopeBannerTxt');
+  var scopeTxt = SCOPE === 'guest' ? '访客公开页' : '我的分页面';
+  if (t) t.innerHTML = '正在编辑「<b>' + scopeTxt + '</b>」· ' + escapeHtml((EP && (EP.name || EP.id)) || '');
+  b.dataset.scope = SCOPE;
+  b.classList.remove('hidden');
+}
+function hideScopeBanner() {
+  var b = document.getElementById('scopeBanner');
+  if (b) b.classList.add('hidden');
 }
 function renderPageList() {
   var box = document.getElementById('pageList');
@@ -2201,6 +2451,7 @@ function renderPageList() {
         nW + ' 个组件</span><span>' + nG + ' 个分组</span></div>' +
       '<div class="pbtns">' +
         (on ? '' : '<button class="btn ghost sm" type="button" data-psel="' + i + '">编辑这一页</button>') +
+        '<button class="btn ghost sm" type="button" data-pcopy="' + i + '" title="把这一页整份复制到另一个作用域">' + (SCOPE === 'guest' ? '复制到我的页' : '复制到访客页') + '</button>' +
         '<button class="btn ghost sm" type="button" data-pup="' + i + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
         '<button class="btn ghost sm" type="button" data-pdown="' + i + '"' + (i === ps.length - 1 ? ' disabled' : '') + '>↓</button>' +
         '<button class="btn danger sm" type="button" data-pdel="' + i + '"' + (ps.length < 2 ? ' disabled' : '') + '>删除</button>' +
@@ -2219,6 +2470,10 @@ function renderPageList() {
   });
   box.querySelectorAll('[data-psel]').forEach(function (b) {
     b.onclick = function () { selectEditPage(CONFIG.pages[+b.dataset.psel].id); };
+  });
+  // v1.0.5：跨作用域复制分页面（个人页 ↔ 访客页）
+  box.querySelectorAll('[data-pcopy]').forEach(function (b) {
+    b.onclick = function () { copyPageTo(+b.dataset.pcopy, SCOPE === 'guest' ? 'mine' : 'guest'); };
   });
   box.querySelectorAll('[data-pup]').forEach(function (b) {
     b.onclick = function () {
@@ -2265,6 +2520,9 @@ function renderPageList() {
     var b = e.target.closest('button[data-scope]');
     if (b) switchScope(b.dataset.scope);
   });
+  // v1.0.5：右上角编辑提示「退出」收起
+  var sbc = document.getElementById('scopeBannerClose');
+  if (sbc) sbc.onclick = function () { hideScopeBanner(); setStatus('已收起编辑提示（当前页仍处于编辑中）', true); };
 })();
 
 function addPage() {

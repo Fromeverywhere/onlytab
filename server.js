@@ -61,7 +61,11 @@ const DEFAULT_CONFIG = {
     lanSubnets: [],          // 内网段白名单（CIDR，不限条数），供前端 WebRTC 本机 IP 匹配
     ipv6Prefix: '',          // 可选：手动指定家里 IPv6 前缀（如 240e:390:354:），留空则从 ddnsHost 的 AAAA 自动推断 /64
     ddnsV4: '',              // 缓存：上次成功解析出的 IPv4（DNS 失败时兜底）
-    ddnsV6: ''               // 缓存：上次成功解析出的 IPv6
+    ddnsV6: '',              // 缓存：上次成功解析出的 IPv6
+    // v1.0.5：判定方式 —— 勾选启用 + 按数组顺序定优先级；可选 ddns（DDNS 匹配）/
+    // subnet（内网段匹配）/ gateway（路由器连通）。留空时按默认顺序全启用（兼容旧配置）
+    methods: ['ddns', 'subnet', 'gateway'],
+    routerHost: ''           // 路由器地址（如 192.168.1.1 或 192.168.1.1:80，逗号分隔可填多个），能连通即判内网
   },
   search: {
     defaultEngine: 'baidu',
@@ -1600,7 +1604,14 @@ const server = http.createServer(async (req, res) => {
       const oldPriv = (config.weather && config.weather.qweatherPrivateKey) || '';
       const wasMigrated = config._v02;
       const wasV03 = config._v03;
+      // v1.0.5 bug 修复：控制台的 CONFIG 来自 sanitizeConfig（已剥掉 _v02~_v13 等内部标记），
+      // 直接 deepMerge 会让这些标记回退为 false，migrateConfig 每次保存都重跑 ——
+      // _v11 会把「分组」演示页重新加回 pages / guest.pages（删掉的访客页「又出现」的根因）。
+      // 保存前先把服务端已有的内部标记记下来，合并后原样恢复。
+      const prevFlags = {};
+      Object.keys(config).forEach((k) => { if (k.charAt(0) === '_') prevFlags[k] = config[k]; });
       config = deepMerge(DEFAULT_CONFIG, posted);
+      Object.keys(prevFlags).forEach((k) => { config[k] = prevFlags[k]; });
       // 账号只允许通过 /api/account 修改，普通保存不覆盖
       config.account = (posted && posted.account) || prevAccount;
       // 客户端未提交 pages 时保留服务端已有分页，避免整页数据丢失
@@ -2403,6 +2414,9 @@ const server = http.createServer(async (req, res) => {
         ddnsHost: host,
         lanSubnets: Array.isArray(nm.lanSubnets) ? nm.lanSubnets.slice(0, 100) : [],
         ipv6Prefix: String(nm.ipv6Prefix || ''),
+        // v1.0.5：判定方式与路由器地址（前端按顺序评估 + 路由器连通探测）
+        methods: Array.isArray(nm.methods) && nm.methods.length ? nm.methods : ['ddns', 'subnet', 'gateway'],
+        routerHost: String(nm.routerHost || ''),
         visitorIp: vip,
         visitorFamily: fam,
         ddnsV4: ddns.v4 || '',
@@ -2460,6 +2474,15 @@ const server = http.createServer(async (req, res) => {
       const subs = Array.isArray(posted && posted.lanSubnets) ? posted.lanSubnets : [];
       nm.lanSubnets = subs.slice(0, 100).map((s) => String(s || '').trim().slice(0, 60))
         .filter((s) => /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/.test(s) || /^[0-9a-f:]+(\/\d{1,3})?$/i.test(s));
+      // v1.0.5：判定方式（勾选 + 优先级）与路由器连通地址
+      const NET_METHOD_KEYS = ['ddns', 'subnet', 'gateway'];
+      const mts = Array.isArray(posted && posted.methods) ? posted.methods : null;
+      nm.methods = mts
+        ? mts.map((m) => String(m || '')).filter((m) => NET_METHOD_KEYS.indexOf(m) > -1)
+            .filter((m, i, arr) => arr.indexOf(m) === i).slice(0, 8)
+        : NET_METHOD_KEYS.slice();
+      nm.routerHost = String((posted && posted.routerHost) || '').trim().slice(0, 200)
+        .split(/[,，\s]+/).filter(Boolean).map((h) => h.replace(/^https?:\/\//i, '').replace(/\/.*$/, '').slice(0, 80)).slice(0, 6).join(',');
       if (nm.ddnsHost) DNS_CACHE.delete(nm.ddnsHost); // 域名变更，清缓存
       saveConfig(config);
       sendJSON(res, 200, { ok: true, netMode: nm });

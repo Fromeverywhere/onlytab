@@ -68,6 +68,7 @@ var NET_CHECK = null;        // /api/netcheck 返回
 var NET_REASON = '';         // 判定依据（展示用）
 var NET_WEBRTC = '';         // （兼容保留）WebRTC 拿到的本机内网 IP
 var NET_ICE = null;          // v1.0.3：WebRTC/STUN 收集的双栈信号 { lanIp, pubV4, pubV6 }
+var NET_GW = null;           // v1.0.5：路由器连通探测结果（true=可达）
 var NET_KEY_MODE = 'onlytab_net_mode';
 var NET_KEY_MARKS = 'onlytab_net_marks';
 
@@ -172,12 +173,46 @@ function netGetICE(cb) {
   } catch (e) { cb({ lanIp: '', pubV4: '', pubV6: '' }); }
 }
 
+// v1.0.5：判定方式列表（控制台勾选 + 排序；留空按默认顺序全启用，兼容旧配置）
+function netMethods() {
+  var allowed = ['ddns', 'subnet', 'gateway'];
+  var nm = (CONFIG && CONFIG.netMode) || {};
+  var m = Array.isArray(nm.methods) ? nm.methods.filter(function (k) { return allowed.indexOf(k) > -1; }) : [];
+  if (!m.length) m = allowed.slice();
+  return m;
+}
+// v1.0.5：路由器连通探测（浏览器侧）。no-cors fetch 能建立连接即视为可达（不读响应内容）。
+// routerHost 支持多个（逗号分隔），任一可达即算通
+function netProbeRouter(timeoutMs) {
+  var nm = (CONFIG && CONFIG.netMode) || {};
+  var hosts = String(nm.routerHost || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  return new Promise(function (resolve) {
+    if (!hosts.length) return resolve(false);
+    var left = hosts.length, hit = false;
+    function done(ok) { if (ok) hit = true; if (--left <= 0) resolve(hit); }
+    hosts.forEach(function (h) {
+      var url = /^https?:\/\//i.test(h) ? h : ('http://' + h);
+      url += (url.indexOf('?') > -1 ? '&' : '?') + '_t=' + Date.now();
+      try {
+        var ctl = new AbortController();
+        var t = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, timeoutMs || 2500);
+        fetch(url, { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
+          .then(function () { clearTimeout(t); done(true); })
+          .catch(function () { clearTimeout(t); done(false); });
+      } catch (e) { done(false); }
+    });
+    setTimeout(function () { resolve(hit); }, (timeoutMs || 2500) + 800); // 兜底
+  });
+}
+
 // 融合判定：返回 { result, reason, signals }
 // v1.0.3：ice = { lanIp, pubV4, pubV6 }。IPv4 与 IPv6 双通道都参与检测，任一命中即内网——
 // 访客走 v6 时，浏览器也能经 STUN 拿到本机公网 v4 出口，弥补 DDNS AAAA 前缀过期导致 v6 判不中的情况。
-function computeNetResult(check, ice) {
+// v1.0.5：按控制台配置的判定方式与优先级逐个评估（netMode.methods），gwOk = 路由器连通探测结果；
+// 第一个能下结论的方式生效，全部不结论则按公网。
+function computeNetResult(check, ice, gwOk) {
   ice = ice || {};
-  var signals = { v6: false, v4: false, subnet: false, memory: false };
+  var signals = { v6: false, v4: false, subnet: false, memory: false, gateway: false };
   var result = 'wan', reason = '未命中任何内网信号，按公网';
   var vip = String(check && check.visitorIp || '');
   var fam = check && check.visitorFamily || (vip.indexOf(':') > 0 ? 6 : 4);
@@ -189,7 +224,7 @@ function computeNetResult(check, ice) {
   var pubV4 = String(ice.pubV4 || '');
   var pubV6 = String(ice.pubV6 || '');
 
-  // S4：本机记忆指纹（出口 IP / IPv6 前缀），命中优先
+  // S0：本机记忆指纹（出口 IP / IPv6 前缀），命中优先（不受判定方式排序影响）
   var fp = (fam === 6 ? v6PrefixOf(vip, prefix) : vip);
   var marks = netMarks();
   for (var i = 0; i < marks.length; i++) {
@@ -204,31 +239,50 @@ function computeNetResult(check, ice) {
   function v4Suspect() {
     return !!(lanIp && subs.length && !subs.some(function (s) { return ipInCidr(lanIp, s); }));
   }
-  function v4Hit(txt) {
-    signals.v4 = true; result = 'lan'; reason = txt;
-    if (v4Suspect()) { signals.v4 = false; result = 'wan'; reason = '出口 IP 命中但本机 IP 不在内网段（疑似共享出口），按公网'; }
-    return { result: result, reason: reason, signals: signals, fp: fp };
-  }
-  // S1：IPv6 前缀匹配（CGNAT 下仍有效）——访问出口 v6 或 STUN 反射 v6 任一命中
-  if (v6) {
-    if (fam === 6 && vip && v6Match(vip, v6, prefix)) {
-      signals.v6 = true;
-      return { result: 'lan', reason: 'IPv6 前缀匹配（访问出口与家里一致）', signals: signals, fp: fp };
+  // 按优先级逐个评估判定方式
+  var methods = netMethods();
+  for (var mi = 0; mi < methods.length; mi++) {
+    var mth = methods[mi];
+    if (mth === 'ddns') {
+      // DDNS 匹配：IPv6 前缀 / IPv4 出口，访问出口与 STUN 反射出口任一命中即可判内网
+      if (v6) {
+        if (fam === 6 && vip && v6Match(vip, v6, prefix)) {
+          signals.v6 = true;
+          return { result: 'lan', reason: 'IPv6 前缀匹配（访问出口与家里一致）', signals: signals, fp: fp };
+        }
+        if (pubV6 && v6Match(pubV6, v6, prefix)) {
+          signals.v6 = true;
+          return { result: 'lan', reason: 'IPv6 前缀匹配（本机公网出口与家里一致）', signals: signals, fp: fp };
+        }
+      }
+      if (v4) {
+        if (fam === 4 && vip && v4 === vip) {
+          signals.v4 = true;
+          if (v4Suspect()) return { result: 'wan', reason: '出口 IP 命中但本机 IP 不在内网段（疑似共享出口），按公网', signals: signals, fp: fp };
+          return { result: 'lan', reason: '出口 IP 与 DDNS 域名一致', signals: signals, fp: fp };
+        }
+        if (pubV4 && v4 === pubV4) {
+          signals.v4 = true;
+          if (v4Suspect()) return { result: 'wan', reason: '出口 IP 命中但本机 IP 不在内网段（疑似共享出口），按公网', signals: signals, fp: fp };
+          return { result: 'lan', reason: '本机公网出口与 DDNS 域名一致', signals: signals, fp: fp };
+        }
+      }
+    } else if (mth === 'subnet') {
+      // 内网段匹配：浏览器本机 IP 落在白名单网段
+      if (lanIp && subs.length) {
+        var hit = subs.some(function (s) { return ipInCidr(lanIp, s); });
+        if (hit) {
+          signals.subnet = true;
+          return { result: 'lan', reason: '本机 IP 在内网段（' + lanIp + '）', signals: signals, fp: fp };
+        }
+      }
+    } else if (mth === 'gateway') {
+      // 路由器连通：能连上路由器地址即内网；连不上不下结论（可能路由器关了）
+      if (gwOk === true) {
+        signals.gateway = true;
+        return { result: 'lan', reason: '路由器连通（' + String((CONFIG && CONFIG.netMode && CONFIG.netMode.routerHost) || '') + '）', signals: signals, fp: fp };
+      }
     }
-    if (pubV6 && v6Match(pubV6, v6, prefix)) {
-      signals.v6 = true;
-      return { result: 'lan', reason: 'IPv6 前缀匹配（本机公网出口与家里一致）', signals: signals, fp: fp };
-    }
-  }
-  // S2：IPv4 出口与 DDNS A 记录相等——访客出口 v4 或 STUN 反射 v4 任一命中
-  if (v4) {
-    if (fam === 4 && vip && v4 === vip) return v4Hit('出口 IP 与 DDNS 域名一致');
-    if (pubV4 && v4 === pubV4) return v4Hit('本机公网出口与 DDNS 域名一致');
-  }
-  // S3：WebRTC 本机 IP 落在预设内网段（CGNAT 补偿）
-  if (lanIp && subs.length) {
-    var hit = subs.some(function (s) { return ipInCidr(lanIp, s); });
-    if (hit) { signals.subnet = true; result = 'lan'; reason = '本机 IP 在内网段（' + lanIp + '）'; }
   }
   return { result: result, reason: reason, signals: signals, fp: fp };
 }
@@ -293,15 +347,18 @@ async function initNetMode() {
     NET_RESULT = NET_MODE;
     NET_REASON = '手动选择' + (NET_MODE === 'lan' ? '局域网' : '公网');
   } else {
-    // 自动：先用服务端信号判一次，再等 WebRTC/STUN 双栈信号补偿重判
-    var r0 = computeNetResult(NET_CHECK || {}, null);
+    // 自动：先用服务端信号判一次，再等 WebRTC/STUN 双栈信号 + 路由器连通探测补偿重判
+    var r0 = computeNetResult(NET_CHECK || {}, null, NET_GW);
     NET_RESULT = r0.result; NET_REASON = r0.reason; applyNetResult();
-    netGetICE(function (ice) {
-      NET_ICE = ice;
-      var r = computeNetResult(NET_CHECK || {}, ice);
+    var iceDone = false, gwDone = false;
+    function netRerun() {
+      if (!iceDone || !gwDone) return;
+      var r = computeNetResult(NET_CHECK || {}, NET_ICE, NET_GW);
       NET_RESULT = r.result; NET_REASON = r.reason;
       applyNetResult(); refreshNetUrls();
-    });
+    }
+    netGetICE(function (ice) { NET_ICE = ice; iceDone = true; netRerun(); });
+    netProbeRouter().then(function (ok) { NET_GW = ok; gwDone = true; netRerun(); });
   }
   applyNetResult();
 
@@ -310,7 +367,7 @@ async function initNetMode() {
       var next = NET_MODE === 'lan' ? 'wan' : NET_MODE === 'wan' ? 'auto' : 'lan';
       netSetMode(next);
       if (next === 'auto') {
-        var r = computeNetResult(NET_CHECK || {}, NET_ICE);
+        var r = computeNetResult(NET_CHECK || {}, NET_ICE, NET_GW);
         NET_RESULT = r.result; NET_REASON = r.reason;
       } else { NET_RESULT = next; NET_REASON = '手动选择'; }
       applyNetResult(); refreshNetUrls();
@@ -326,7 +383,7 @@ async function initNetMode() {
       if (!fp) { toast('还没取到网络标识，稍后再试'); return; }
       var want = NET_RESULT === 'lan' ? 'wan' : 'lan';
       netSaveMark(fp, want);
-      var r = computeNetResult(NET_CHECK || {}, NET_ICE);
+      var r = computeNetResult(NET_CHECK || {}, NET_ICE, NET_GW);
       NET_RESULT = r.result; NET_REASON = r.reason;
       applyNetResult(); refreshNetUrls();
       toast('已记住当前网络为' + (want === 'lan' ? '内网' : '公网'));
@@ -498,6 +555,7 @@ function tickClock() {
 }
 
 // v1.0.5：时钟小组件时间字号自动撑满 —— 按面板可用宽高算出最大字号（用户可用「字号缩放 %」调小）
+// 设完再做一次回读校验，超宽就按比例回缩（首帧字体/布局未稳导致的溢出在这里兜住）
 function fitClockWidgets() {
   Array.prototype.forEach.call(document.querySelectorAll('.board-item.widget[data-type="clock"]'), function (item) {
     var panel = item.querySelector('.panel'), time = item.querySelector('.wc-time');
@@ -515,8 +573,20 @@ function fitClockWidgets() {
     var availW = r.width * 0.96;
     var availH = Math.max(40, r.height - dh - gap * 2 - r.height * 0.08);
     var fs = Math.min(availW / tw * 100, availH / th * 100) * scale;
-    time.style.fontSize = Math.max(12, Math.floor(fs)) + 'px';
+    // 回读校验：最多 3 轮，超宽按实测比例回缩
+    for (var i = 0; i < 3; i++) {
+      time.style.fontSize = Math.max(12, Math.floor(fs)) + 'px';
+      var real = time.scrollWidth;
+      if (real <= availW + 1) break;
+      fs = fs * (availW / real) * 0.98;
+    }
   });
+}
+// v1.0.5：首帧布局/字体未稳时延迟补算一次（防「刚开始溢出、切页回来又正常」）
+var _fitClockTimer = null;
+function scheduleFitClock() {
+  clearTimeout(_fitClockTimer);
+  _fitClockTimer = setTimeout(function () { fitClockWidgets(); _clockFittedLen = 0; }, 320);
 }
 
 // v1.0.4：当前分页面里放了「搜索」小组件时，隐藏顶部固定搜索栏（时间/日期已彻底删除）；
@@ -577,6 +647,17 @@ function setupSearchUI(form) {
     menu.classList.toggle('show', on);
     btn.classList.toggle('open', on);
     btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    // v1.0.5：下拉打开时整个小组件置顶（避免被相邻面板盖住），点外部自动收起
+    var bi = form.closest('.board-item');
+    if (bi) bi.classList.toggle('dd-open', on);
+    if (on) {
+      setTimeout(function () {
+        document.addEventListener('pointerdown', function hdl(ev) {
+          if (!form.contains(ev.target)) { open(false); }
+          document.removeEventListener('pointerdown', hdl);
+        });
+      }, 0);
+    }
   };
   btn.onclick = function (ev) {
     ev.stopPropagation();
@@ -1684,6 +1765,7 @@ function refreshBoard() {
   bindWidgetSearches(); // v1.0.3：搜索小组件实例绑定（重绘后重新挂事件）
   syncTopClock();
   fitClockWidgets(); // v1.0.5：时钟字号自动撑满
+  scheduleFitClock(); // v1.0.5：布局/字体稳定后延迟补算，防止首帧溢出
   _clockFittedLen = 0;
 }
 
@@ -1915,8 +1997,40 @@ function tabMenuItems(t) {
       label: '编辑图标…', icon: CTX_ICONS.edit,
       act: function () { openIconEditor(t.id, t.group || ''); }
     });
+    // v1.0.5：编辑模式下右键直接删除
+    if (EDIT_MODE) {
+      items.push({ label: '删除图标…', danger: true, act: function () { deleteTabDirect(t.id); } });
+    }
   }
   return items;
+}
+// v1.0.5：右键直接删除图标（编辑模式）
+function deleteTabDirect(id) {
+  var t = findTab(id);
+  if (!t) return;
+  if (!confirm('删除图标「' + (t.name || '') + '」？它会被移出当前分页面。')) return;
+  fetch('/api/tabs', {
+    method: 'POST', headers: adminHeaders(),
+    body: JSON.stringify({ pageId: PAGE.id, action: 'delete', tab: { id: id } })
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j || !j.ok) { toast((j && j.error) || '删除失败'); return; }
+    applyTabResult(j);
+    toast('已删除');
+  }).catch(function () { toast('删除失败（网络错误）'); });
+}
+// v1.0.5：右键直接删除小组件（编辑模式）
+function deleteWidgetDirect(wid) {
+  var w = findWidget(wid);
+  if (!w) return;
+  if (!confirm('删除小组件「' + (w.name || WIDGET_NAMES[w.type] || w.type) + '」？')) return;
+  var list = (PAGE.widgets || []).filter(function (o) { return o.id !== wid; });
+  saveWidgets(list).then(function (j) {
+    if (j && j.ok) {
+      PAGE.widgets = j.widgets || list;
+      refreshBoard();
+      toast('小组件已删除');
+    } else toast('删除失败（请重新登录）');
+  }).catch(function () { toast('删除失败（网络错误）'); });
 }
 function canResizeNow() { return (permEdit() && EDIT_MODE) || GUEST_EDIT; }
 function widgetMenuItems(w) {
@@ -1928,6 +2042,10 @@ function widgetMenuItems(w) {
       label: EDIT_MODE ? '退出编辑模式（拖动 / 调整大小）' : '进入编辑模式（拖动 / 调整大小）',
       icon: CTX_ICONS.size, act: function () { toggleEdit(); }
     });
+    // v1.0.5：编辑模式下右键直接删除组件
+    if (EDIT_MODE) {
+      items.push({ label: '删除此组件…', danger: true, act: function () { deleteWidgetDirect(w.id); } });
+    }
   }
   items.push({ label: '去控制台改全局样式', icon: CTX_ICONS.console, act: function () { gotoConsole('widgets'); } });
   return items;
@@ -2718,8 +2836,7 @@ function renderPageRail() {
 function initPageRail() {
   var rail = document.getElementById('pageRail');
   if (!rail) return;
-  // 窄屏 / 触屏没有 hover：直接常驻显示，否则无法切换分页
-  if (window.innerWidth <= 760) rail.classList.add('show');
+  // v1.0.5：手机端分页栏不再常驻（隐藏，左右滑动切换分页面）；桌面端由边缘感应呼出
 }
 
 function switchPage(pid, dir) {
@@ -2785,6 +2902,33 @@ function initPageWheel() {
     _wheelAcc = 0;
     // v0.8：切页后冷却 1s，配合更慢的过渡，避免连续滚轮连翻好几页
     if (stepPage(dir)) _wheelLock = now + 1000;
+  }, { passive: true });
+}
+
+// v1.0.5：手机端左右滑动切换分页面（分页栏已隐藏）。横向位移明显大于纵向且速度够快才触发，
+// 不干扰图标点击 / 拖动 / 输入框；切页后冷却 1s 防连翻
+var _swipeLock = 0;
+function initPageSwipe() {
+  var wrap = document.getElementById('boardWrap');
+  if (!wrap) return;
+  var sx = 0, sy = 0, st = 0, target = null;
+  wrap.addEventListener('touchstart', function (e) {
+    if (window.innerWidth > 760) { st = 0; return; }
+    if (_drag && _drag.active) { st = 0; return; }
+    var t = e.touches[0];
+    sx = t.clientX; sy = t.clientY; st = Date.now(); target = e.target;
+  }, { passive: true });
+  wrap.addEventListener('touchend', function (e) {
+    if (!st || window.innerWidth > 760) { st = 0; return; }
+    var t = e.changedTouches[0];
+    var dx = t.clientX - sx, dy = t.clientY - sy, dt = Date.now() - st;
+    st = 0;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5 || dt > 650) return;
+    if (target && target.closest && target.closest('input,textarea,select,a,button,.ctx-menu,.iemodal,.group-overlay,.rz-h,.widget-resize')) return;
+    if (EDIT_MODE && itemFrom(target)) return; // 编辑模式下图标拖动优先
+    var now = Date.now();
+    if (now < _swipeLock) return;
+    if (stepPage(dx < 0 ? 1 : -1)) _swipeLock = now + 900;
   }, { passive: true });
 }
 
@@ -2874,12 +3018,23 @@ function renderCorner(me) {
 
 // v0.8：左侧分页栏与左上角按钮同时呼出、同一动效；感应区更大，回退隐藏延时更久
 var _edgeHideTimer = null;
+// v1.0.5：手机端左上角按钮 4 秒无操作自动隐藏，触屏一下重新呼出
+var _mobileHideTimer = null;
+function scheduleMobileHide() {
+  clearTimeout(_mobileHideTimer);
+  _mobileHideTimer = setTimeout(function () {
+    if (window.innerWidth > 760 || EDIT_MODE) return;
+    var box = document.getElementById('cornerActions');
+    if (box) box.classList.remove('show');
+  }, 4000);
+}
 function setEdge(show) {
   var box = document.getElementById('cornerActions');
   var rail = document.getElementById('pageRail');
   if (window.innerWidth <= 760) {
-    if (box) box.classList.add('show');
-    if (rail) rail.classList.add('show');
+    // 手机端：分页栏已隐藏（左右滑动切页），左上角按钮触屏呼出、4 秒后自动隐藏
+    if (show && box) box.classList.add('show');
+    if (show) scheduleMobileHide();
     return;
   }
   clearTimeout(_edgeHideTimer);
@@ -2900,7 +3055,7 @@ function initEdgeReveal() {
   var box = document.getElementById('cornerActions');
   var rail = document.getElementById('pageRail');
   document.addEventListener('mousemove', function (e) {
-    if (window.innerWidth <= 760) { setEdge(true); return; }
+    if (window.innerWidth <= 760) { setEdge(false); return; }
     var nearCorner = e.clientX <= 168 && e.clientY <= 168; // 左上角按钮感应区
     var nearLeft = e.clientX <= 112;                        // 左侧分页栏感应区
     var inside = (box && box.contains(e.target)) || (rail && rail.contains(e.target));
@@ -2909,6 +3064,10 @@ function initEdgeReveal() {
   document.addEventListener('mouseleave', function () {
     if (!EDIT_MODE) setEdge(false);
   });
+  // v1.0.5：手机端任意触屏呼出左上角按钮（4 秒无操作自动隐藏）
+  document.addEventListener('touchstart', function () {
+    if (window.innerWidth <= 760) setEdge(true);
+  }, { passive: true });
   if (window.innerWidth <= 760) setEdge(true);
 }
 
@@ -3475,6 +3634,7 @@ async function boot() {
   initNetMode();          // v1.0.1：内外网模式（拉取判据 → 判定 → 刷新标签链接）
   initPageRail();
   initPageWheel();
+  initPageSwipe(); // v1.0.5：手机端左右滑动切换分页面
   initScrollFx();
   initGroupOverlay();
   initIconEditor();
@@ -3492,12 +3652,10 @@ async function boot() {
       applyWidgetSpans(); applyMobileLimit(); relayoutGroups(); renderPageRail();
       applyPosToDOM(); // 尺寸变化后坐标需按新列数重新钳制
       fitClockWidgets(); // v1.0.5：时钟字号随窗口重算
-      var rail = document.getElementById('pageRail');
-      if (rail && window.innerWidth <= 760) rail.classList.add('show');
     }, 140);
   });
   // v1.0.5：字体加载完成后字号测量才准，补一次撑满
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitClockWidgets(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitClockWidgets(); scheduleFitClock(); });
 }
 
 boot();

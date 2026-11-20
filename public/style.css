@@ -318,14 +318,14 @@ body.theme-night .theme-btn .t-moon { display: block; }
 .ca-avatar-ch { font-size: 15px; font-weight: 700; letter-spacing: .2px; text-transform: uppercase; }
 /* 编辑中：按钮高亮，指示当前处于编辑模式 */
 .ca-btn.on { background: linear-gradient(135deg, #3B82F6, #22D3EE); border-color: rgba(255,255,255,0.8); }
-/* 触屏设备没有 hover，常驻显示，否则无法进入编辑 / 切换分页 */
-@media (hover: none) {
-  .corner-actions { transform: translateX(0); opacity: 1; pointer-events: auto; }
-  .page-rail { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
-}
-/* 触屏平板 / 触屏笔记本：分页栏仍在左侧竖排 */
+/* 触屏平板 / 触屏笔记本：常驻显示（手机端改由 JS 控制自动隐藏，分页栏隐藏、左右滑动切换） */
 @media (hover: none) and (min-width: 761px) {
+  .corner-actions { transform: translateX(0); opacity: 1; pointer-events: auto; }
   .page-rail { transform: translate(0, -50%); }
+}
+/* 手机端：分页面切换改为左右滑动，分页栏不再显示 */
+@media (hover: none) and (max-width: 760px) {
+  .page-rail { display: none; }
 }
 
 /* ---------- v0.6 左侧分页面切换栏 ---------- */
@@ -498,6 +498,9 @@ body.show-wname .board-item.widget > .panel,
 body.show-gname .board-item.group > .panel { height: calc(100% - var(--name-h, 22px)); }
 /* v1.0.4：该实例关闭了名称显示 → 框体占满整格，不空出名称行 */
 body.show-wname .board-item.widget.no-name > .panel { height: 100%; }
+/* v1.0.5：时钟组件显示名称也不减小高度（时间字号已自动撑满，名称叠加在框内底部） */
+body.show-wname .board-item.widget[data-type="clock"] > .panel { height: 100%; }
+body.show-wname .board-item.widget[data-type="clock"] > .w-label { bottom: 4px; }
 body.show-wname .board-item.widget > .w-label,
 body.show-gname .board-item.group > .g-label { opacity: 1; }
 /* 名称显示时，缩放控件上移，避免压住文字 */
@@ -920,7 +923,8 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
 }
 .board-item.widget[data-type="search"] > .panel .search {
   width: 100%;                     /* 长度随小组件宽度变化 */
-  height: 46px; min-height: 0;     /* 高度固定约半格 */
+  height: min(100%, 100px);        /* v1.0.5：撑满组件格，最高 100px */
+  min-height: 44px;
   margin: 0; padding: 5px 5px 5px 8px;
   background: var(--w-bg, var(--glass));
   border: 1px solid var(--w-border, var(--glass-border));
@@ -929,6 +933,8 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
   -webkit-backdrop-filter: blur(var(--w-blur, var(--glass-blur, 14px)));
   box-shadow: var(--w-shadow, none);
 }
+/* v1.0.5：引擎下拉菜单打开时，整个小组件置顶，不被相邻面板盖住 */
+.board-item.widget.dd-open { z-index: 80; }
 /* v1.0.4：当前分页面放了搜索小组件时，隐藏顶部固定搜索栏（删组件即恢复；时间已彻底删除） */
 .top.no-search { display: none; }
 

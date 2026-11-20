@@ -846,16 +846,7 @@
         <div id="typeDefaultsBox" class="widget-list"></div>
       </div>
 
-      <div class="card">
-        <h2><span class="dot"></span>小组件毛玻璃（v0.4，从「背景」页移入）</h2>
-        <div class="desc">这里的毛玻璃实际作用于小组件/时钟搜索面板的玻璃质感，与「背景」页的整图特效互相独立。</div>
-        <div class="blur-row">
-          <label>模糊 (px)</label>
-          <input type="range" id="wBlurRange" min="0" max="40" step="1" />
-          <input type="number" id="wBlurNum" min="0" max="40" step="1" />
-        </div>
-        <div class="hint" style="font-size:12px; margin-top:6px;">0 = 完全清晰，数值越大面板越朦胧。</div>
-      </div>
+      <!-- v1.0.5：小组件毛玻璃全局卡已删除 —— 每个小组件在首页右键弹窗里可单独设置毛玻璃 -->
 
       <div class="card">
         <h2><span class="dot"></span>天气组件设置</h2>
@@ -920,18 +911,8 @@
         </div>
       </div>
 
-      <div class="card">
-        <h2><span class="dot"></span>布局与排序</h2>
-        <div class="desc">首页的小组件、分组与所有标签在同一个面板里混排。<b>排序需先登录并进入编辑模式</b>（首页左上角「编辑」按钮），未登录访客无法拖动。</div>
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;margin:6px 0 10px;">
-          <input type="checkbox" id="layoutAutoCompact" style="width:auto;" />
-          拖动排序时自动补位（关闭后只与被拖到的图标交换位置）
-        </label>
-        <div>
-          <button class="btn ghost" type="button" id="resetLayoutBtn">恢复默认顺序（小组件在前）</button>
-          <span class="status" id="layoutStatus" style="margin-left:10px;"></span>
-        </div>
-      </div>
+      <!-- v1.0.5：「布局与排序」卡已删除 —— 自由摆放是唯一模式，恢复默认顺序请恢复备份 -->
+
     </section>
 
     <!-- ============ 分页面 ============ -->
@@ -949,6 +930,7 @@
           <button class="btn ghost sm" type="button" id="addPageBtn">+ 新增分页面</button>
           <span class="status" id="pageStatus" style="font-size:12px;"></span>
         </div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">「复制到访客页 / 复制到我的页」可把整页（标签、组件、分组、顺序）一键复制到另一个作用域，复制后两份互相独立。</div>
       </div>
       <div class="card">
         <h2><span class="dot"></span>分页面图标</h2>
@@ -1069,6 +1051,26 @@
           <button class="btn" type="button" id="netSaveBtn">保存网络设置</button>
           <span class="status" id="netStatus" style="font-size:12px;"></span>
         </div>
+      </div>
+
+      <div class="card">
+        <h2><span class="dot"></span>判定方式（多选 + 优先级排序）</h2>
+        <div class="desc">自动判定时按从上到下的顺序逐个尝试已勾选的方式，<b>第一个能下结论的方式决定内网 / 公网</b>；都不下结论则按公网兜底。勾选启用，用 ↑ ↓ 调整优先级。</div>
+        <div id="netMethodList" style="margin-top:8px;"></div>
+        <div style="margin-top:10px;">
+          <label>路由器地址（能连通即视为内网；可填多个，用逗号分隔）</label>
+          <input type="text" id="netRouterHost" placeholder="192.168.1.1 或 192.168.1.1:80,192.168.35.1" style="width:100%;" />
+          <div class="hint" style="margin-top:4px;">浏览器会直接尝试访问该地址（2.5 秒超时），能建立连接就判内网；连不上不下结论（可能路由器关了，交给其他方式兜底）。填路由器管理地址即可，一般不需要带 http://。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span class="dot"></span>内外网整体测试</h2>
+        <div class="desc">综合以上启用的判定方式做一次完整判定：DDNS 解析（服务端）+ 浏览器 STUN 双栈出口 IPv4 / IPv6 + 本机内网 IP + 路由器连通，逐项显示结果与最终结论。用的是表单当前值，无需先保存。</div>
+        <div style="margin-top:8px;">
+          <button class="btn" type="button" id="netTestAllBtn">整体测试</button>
+        </div>
+        <div id="netTestAllResult" class="status" style="font-size:12.5px; margin-top:8px; line-height:1.8;"></div>
       </div>
 
       <div class="card">
@@ -1244,6 +1246,35 @@
     <div class="tc-title" id="tcTitle">保存成功</div>
     <div class="tc-sub" id="tcSub"></div>
   </div>
+
+  <!-- v1.0.5：右上角常驻编辑提示（正在编辑哪个作用域的哪一页，点「退出」收起） -->
+  <div id="scopeBanner" class="hidden" data-scope="mine">
+    <span class="sb-dot"></span>
+    <span id="scopeBannerTxt"></span>
+    <button id="scopeBannerClose" type="button" title="收起提示">退出</button>
+  </div>
+
+  <style>
+    #scopeBanner {
+      position: fixed; top: 14px; right: 16px; z-index: 300;
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 12px; border-radius: 12px;
+      font-size: 12.5px; font-weight: 600;
+      background: rgba(15, 36, 64, 0.88); color: #fff;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    }
+    #scopeBanner.hidden { display: none; }
+    #scopeBanner .sb-dot { width: 9px; height: 9px; border-radius: 50%; background: #3b82f6; }
+    #scopeBanner[data-scope="guest"] .sb-dot { background: #f59e0b; }
+    #scopeBanner[data-scope="guest"] { background: rgba(146, 64, 14, 0.9); }
+    #scopeBannerClose {
+      border: none; cursor: pointer; font-size: 12px; font-weight: 700;
+      padding: 3px 9px; border-radius: 8px;
+      background: rgba(255,255,255,0.18); color: #fff;
+    }
+    #scopeBannerClose:hover { background: rgba(255,255,255,0.3); }
+  </style>
 
   <script src="pageicons.js"></script>
   <script src="tour.js"></script>
