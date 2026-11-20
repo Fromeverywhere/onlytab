@@ -910,6 +910,26 @@ function validDdnsHost(h) {
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)) return '';
   return h;
 }
+// 服务端 IPv6 前缀压缩比对（与前端 v6PrefixOf 同语义）：支持 /NN 掩码或前缀串。
+// 前缀串至少按 4 组（/64）比对：只填 1~2 组是运营商级前缀，会把同运营商用户全部误判成内网。
+function v6PrefixKey(addr, prefix) {
+  addr = String(addr || '').toLowerCase().split('%')[0];
+  if (!addr || addr.indexOf(':') < 0) return '';
+  const half = addr.split('::');
+  const head = half[0] ? half[0].split(':') : [];
+  const tail = half.length > 1 && half[1] ? half[1].split(':') : [];
+  let groups = head.concat(tail);
+  const missing = 8 - groups.length;
+  if (half.length > 1 && missing > 0) groups = head.concat(new Array(missing).fill('0')).concat(tail);
+  let n = 4; // 缺省 /64：同一条宽带下所有设备共享 /64，接口标识不同
+  const m = String(prefix || '').match(/\/(\d{1,3})/);
+  if (m) n = Math.max(1, Math.min(8, Math.ceil(parseInt(m[1], 10) / 16)));
+  else if (prefix && /^[0-9a-f:]+$/i.test(prefix)) {
+    n = Math.max(4, Math.min(8, prefix.split(':').filter(Boolean).length));
+  }
+  return groups.slice(0, n).join(':');
+}
+
 function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('dns timeout')), ms))]);
 }
@@ -2284,21 +2304,34 @@ const server = http.createServer(async (req, res) => {
       });
       return;
     }
-    // GET /api/nettest：管理员强制刷新解析（清缓存），返回解析细节，供控制台「测试解析」按钮
-    if (pathname === '/api/nettest' && req.method === 'GET') {
+    // /api/nettest：管理员「测试解析」。GET 用已保存配置；POST 用表单当前值（先测试、后保存，不落盘）。
+    if (pathname === '/api/nettest' && (req.method === 'GET' || req.method === 'POST')) {
       if (!isAdmin(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      let posted = null;
+      if (req.method === 'POST') {
+        const buf = await readBody(req, 16 * 1024);
+        try { posted = JSON.parse(buf.toString('utf8')); } catch { posted = null; }
+      }
       const nm = config.netMode || {};
-      const host = validDdnsHost(nm.ddnsHost);
-      DNS_CACHE.delete(host); // 强制刷新
-      const ddns = host ? await resolveDdns(host) : { ok: false, error: '未配置域名' };
+      const hostRaw = posted && posted.ddnsHost != null ? String(posted.ddnsHost) : nm.ddnsHost;
+      const host = validDdnsHost(hostRaw);
+      if (host) DNS_CACHE.delete(host); // 强制刷新
+      const ddns = host ? await resolveDdns(host) : { ok: false, error: '未配置域名', v4: '', v6: '' };
       const vip = visitorIP(req);
+      const fam = (vip.includes(':') && !vip.startsWith('::ffff:')) ? 6 : 4;
+      const pf = String(posted && posted.ipv6Prefix != null ? posted.ipv6Prefix : (nm.ipv6Prefix || '')).trim();
+      const pkDdns = v6PrefixKey(ddns.v6, pf);
+      const match6 = !!(pkDdns && vip && fam === 6 && pkDdns === v6PrefixKey(vip, pf));
       sendJSON(res, 200, {
-        host: host || String(nm.ddnsHost || ''),
+        host: host || String(hostRaw || ''),
         ok: ddns.ok === true,
         v4: ddns.v4 || '', v6: ddns.v6 || '',
         error: ddns.error || '',
         visitorIp: vip,
+        visitorFamily: fam,
+        ipv6Prefix: pf,
         match4: !!(ddns.v4 && ddns.v4 === vip),
+        match6: match6,
         at: Date.now()
       });
       return;

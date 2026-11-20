@@ -119,12 +119,13 @@ function v6PrefixOf(addr, prefix) {
   if (half.length > 1 && missing > 0) {
     groups = head.concat(new Array(missing).fill('0')).concat(tail);
   }
-  var n = 8;
+  var n = 4; // 缺省按 /64 比：同一条宽带下所有设备共享 /64，只有接口标识不同
   var m = String(prefix || '').match(/\/(\d{1,3})/);
   if (m) n = Math.max(1, Math.min(8, Math.ceil(parseInt(m[1], 10) / 16)));
   else if (prefix && /^[0-9a-f:]+$/i.test(prefix)) {
-    // 用户填的是前缀串（如 240e:390:354:），按其组数
-    n = Math.max(1, Math.min(8, prefix.split(':').filter(Boolean).length));
+    // 用户填的是前缀串（如 240e:390:354:7d84），按其组数；但至少 4 组——
+    // 只填 1~2 组（运营商级前缀）会把同运营商的所有用户都误判成内网
+    n = Math.max(4, Math.min(8, prefix.split(':').filter(Boolean).length));
   }
   return groups.slice(0, n).join(':');
 }

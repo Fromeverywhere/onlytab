@@ -2180,19 +2180,32 @@ async function netTest() {
   var btn = document.getElementById('netTestBtn');
   var out = document.getElementById('netTestResult');
   if (btn) btn.disabled = true;
-  if (out) out.textContent = '正在解析…';
+  if (out) { out.textContent = '正在解析…'; out.style.color = ''; }
   try {
-    var res = await api('/api/nettest', 'GET');
+    // 先测试、后保存：直接用表单当前值测试，不要求先点保存
+    var res = await api('/api/nettest', 'POST', {
+      ddnsHost: (document.getElementById('netDdnsHost') || {}).value || '',
+      ipv6Prefix: (document.getElementById('netIpv6Prefix') || {}).value || '',
+      lanSubnets: collectNetSubnets()
+    });
     var j = await res.json();
     if (!j.ok && !j.host) throw new Error(j.error || '解析失败');
     var lines = [];
     lines.push('域名：' + (j.host || '未配置'));
     if (j.v4) lines.push('IPv4：' + j.v4);
     if (j.v6) lines.push('IPv6：' + j.v6);
-    lines.push('访问者出口 IP：' + (j.visitorIp || '未知'));
+    lines.push('访问者出口 IP：' + (j.visitorIp || '未知') + (j.visitorFamily === 6 ? '（IPv6）' : '（IPv4）'));
     if (j.error) lines.push('错误：' + j.error);
-    if (j.v4 && j.visitorIp) lines.push(j.match4 ? '✅ IPv4 匹配（可判定内网）' : '⚠️ IPv4 不匹配（检查是否开了 CDN / 内网穿透）');
-    if (out) { out.textContent = lines.join('　|　'); out.style.color = j.match4 ? '#0F6E56' : '#a33'; }
+    var good = false;
+    if (j.v4 && j.visitorIp) {
+      lines.push(j.match4 ? '✅ IPv4 匹配（可判定内网）' : '⚠️ IPv4 不匹配（该状态下自动判定走公网）');
+      if (j.match4) good = true;
+    }
+    if (j.v6 && j.visitorIp && j.visitorFamily === 6) {
+      lines.push(j.match6 ? '✅ IPv6 前缀匹配（可判定内网）' : '⚠️ IPv6 前缀不匹配（该状态下自动判定走公网）');
+      if (j.match6) good = true;
+    }
+    if (out) { out.textContent = lines.join('　|　'); out.style.color = good ? '#0F6E56' : '#a33'; }
   } catch (e) {
     if (out) { out.textContent = '测试失败：' + e.message; out.style.color = '#a33'; }
   } finally { if (btn) btn.disabled = false; }

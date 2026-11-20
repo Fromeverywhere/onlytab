@@ -1059,8 +1059,8 @@
         <div class="row" style="margin-top:12px;">
           <div style="flex:1 1 320px;">
             <label>IPv6 前缀（可选，留空则从 DDNS 域名的 AAAA 自动取 /64）</label>
-            <input type="text" id="netIpv6Prefix" placeholder="例如 240e:390:354: 留空自动" style="width:100%;" />
-            <div class="hint" style="margin-top:4px;">移动 / 电信宽带常有公网 IPv6，比 IPv4 更适合判定（不受 CGNAT 共享出口影响）。填前缀而非完整地址。</div>
+            <input type="text" id="netIpv6Prefix" placeholder="例如 240e:390:354:7d84（前 4 组）" style="width:100%;" />
+            <div class="hint" style="margin-top:4px;">移动 / 电信宽带常有公网 IPv6，比 IPv4 更适合判定（不受 CGNAT 共享出口影响）。建议填<b>前 4 组（/64）</b>或带掩码（<code>/56</code>、<code>/48</code>）；只填 1~2 组是运营商级前缀，会把同运营商的用户都误判成内网，系统会自动按至少 /64 比对。</div>
           </div>
         </div>
 
@@ -1092,7 +1092,7 @@
           <p style="margin:8px 0;"><b>③ DDNS 域名怎么来。</b>用你自己的域名加一条子域（如 <code>home.你的域名</code>），在路由器 / NAS 的 DDNS 客户端里定期更新它的 IP；或直接用已有的、A 记录指向家宽公网 IP 的域名（不必为 OnlyTab 单开一个）。<b>本工具只解析域名拿 IP，不会访问该域名的网页，也不要求它在线。</b></p>
           <p style="margin:8px 0;"><b>④ 首页按钮怎么用。</b>左上角三态按钮点一下换一态：局域网（强制用内网地址）→ 公网（强制用公网地址）→ 自动（按判据判定）。按钮标题会显示当前判定结果和依据；<b>右键按钮</b>可把当前网络记住，下次到此网络直接沿用。</p>
           <p style="margin:8px 0;"><b>⑤ 访客与普通用户。</b>判据（DDNS / 网段 / 开关）由管理员在这里统一配置；每个人用哪态、记住了哪些网络，只存在各自浏览器里，不给别人看到。未登录访客也能用自动判定。</p>
-          <p style="margin:8px 0; color:#a33;"><b>排错提示：</b>点「测试解析」看域名解析出的 IP 是否等于「访问者出口 IP」；若不等，检查是否开了 CDN 代理 / 内网穿透。自动判错时，点按钮强制切到正确一态，或右键记住正确结果。</p>
+          <p style="margin:8px 0; color:#a33;"><b>排错提示：</b>「测试解析」用的是<b>表单当前值</b>（先测试、后保存，无需先点保存）。IPv4 / IPv6 不匹配时自动判定会默认走公网，不影响正常使用；只是内网地址不会自动生效。自动判错时，点按钮强制切到正确一态，或右键记住正确结果。</p>
         </div>
       </div>
     </section>
