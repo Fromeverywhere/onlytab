@@ -20,6 +20,8 @@ var SHOW_SECONDS = true;
 var MOBILE_MAX_TABS = 0;
 var CONFIG = null;
 var CAN_EDIT = false;   // v0.3：是否已登录（管理员）
+var USER_PERMS = { edit: true, upload: true }; // v1.0.3：当前账号权限（管理员恒为 true）
+function permEdit() { return CAN_EDIT && USER_PERMS.edit !== false; } // 有编辑权限（登录 + 未被管理员关闭）
 var EDIT_MODE = false;  // v0.5：是否处于编辑模式（登录后由左上角「编辑」按钮切换）
 // v1.0：未登录访客也可拖排 / 缩放组件（改动只落 localStorage，清缓存即还原）
 var GUEST_EDIT = false;
@@ -1019,7 +1021,7 @@ function tabIconStyle(t) {
 
 // v0.10：缩放把手 —— 4 个角 + 上下左右 4 条边（编辑模式才有）
 function resizeControls(w) {
-  if (!(CAN_EDIT && EDIT_MODE) && !GUEST_EDIT) return '';
+  if (!(permEdit() && EDIT_MODE) && !GUEST_EDIT) return '';
   var dirs = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
   return dirs.map(function (d) {
     return '<button class="rz-h ' + d + '" type="button" data-rz="' + d + '" aria-label="调整大小"></button>';
@@ -1489,7 +1491,7 @@ function tabMenuItems(t) {
     { label: '在新标签页后台打开', icon: CTX_ICONS.tab, act: function () { openBackground(link); } },
     { label: '复制链接', icon: CTX_ICONS.copy, act: function () { copyText(link); } }
   ];
-  if (CAN_EDIT) {
+  if (CAN_EDIT && permEdit()) {
     items.push({ sep: true });
     items.push({
       label: '编辑图标…', icon: CTX_ICONS.edit,
@@ -1498,10 +1500,10 @@ function tabMenuItems(t) {
   }
   return items;
 }
-function canResizeNow() { return (CAN_EDIT && EDIT_MODE) || GUEST_EDIT; }
+function canResizeNow() { return (permEdit() && EDIT_MODE) || GUEST_EDIT; }
 function widgetMenuItems(w) {
   var size = function () {
-    if (CAN_EDIT && !EDIT_MODE) toggleEdit();
+  if (permEdit() && !EDIT_MODE) toggleEdit();
     if (!canResizeNow()) {
       toast('如需调整组件大小，请在控制台「布局与排序」里修改');
       return;
@@ -1521,20 +1523,24 @@ function groupMenuItems(g) {
   ];
   if (CAN_EDIT) {
     items.push({ sep: true });
-    items.push({ label: '重命名分组', icon: CTX_ICONS.edit, act: function () { renameGroup(g.id); } });
+    if (permEdit()) {
+      items.push({ label: '重命名分组', icon: CTX_ICONS.edit, act: function () { renameGroup(g.id); } });
+    }
   }
   return items;
 }
 function blankMenuItems() {
   var items = [];
   if (CAN_EDIT) {
-    items.push({ label: '添加图标', icon: CTX_ICONS.plus, act: function () { openIconEditor(null, ''); } });
-    items.push({ label: '添加小组件', icon: CTX_ICONS.widget, act: function () { gotoConsole('widgets'); } });
-    items.push({ sep: true });
-    items.push({
-      label: EDIT_MODE ? '退出编辑模式' : '进入编辑模式', icon: CTX_ICONS.edit,
-      act: function () { toggleEdit(); }
-    });
+    if (permEdit()) {
+      items.push({ label: '添加图标', icon: CTX_ICONS.plus, act: function () { openIconEditor(null, ''); } });
+      items.push({ label: '添加小组件', icon: CTX_ICONS.widget, act: function () { gotoConsole('widgets'); } });
+      items.push({ sep: true });
+      items.push({
+        label: EDIT_MODE ? '退出编辑模式' : '进入编辑模式', icon: CTX_ICONS.edit,
+        act: function () { toggleEdit(); }
+      });
+    }
     items.push({ label: '打开控制台', icon: CTX_ICONS.console, act: function () { location.href = '/admin'; } });
   } else {
     items.push({ label: '添加图标（需登录）', icon: CTX_ICONS.plus, act: function () { location.href = '/login?next=%2Fadmin'; } });
@@ -2382,7 +2388,8 @@ function renderCorner(me) {
   var edit = document.getElementById('editBtn');
   var login = document.getElementById('loginBtn');
   var avatar = document.getElementById('avatarBtn');
-  if (CAN_EDIT && edit) edit.classList.remove('hidden');
+  // v1.0.3：没有编辑权限的普通用户不显示「编辑」按钮（头像 / 控制台入口保留）
+  if (CAN_EDIT && permEdit() && edit) edit.classList.remove('hidden');
   if (CAN_EDIT) {
     if (login) login.classList.add('hidden');
     if (avatar) {
@@ -2456,6 +2463,8 @@ function initCornerActions(me) {
 
 function toggleEdit() {
   if (!CAN_EDIT) { toast('请先在控制台登录'); return; }
+  // v1.0.3：被管理员关闭编辑权限的账号不能进入编辑模式
+  if (CAN_EDIT && !USER_PERMS.edit) { toast('当前账号没有编辑权限，请联系管理员开启'); return; }
   EDIT_MODE = !EDIT_MODE;
   document.body.classList.toggle('editing', EDIT_MODE);
   var edit = document.getElementById('editBtn');
@@ -2739,7 +2748,12 @@ async function boot() {
   if (token) {
     try {
       var mr = await fetch('/api/me', { headers: { 'x-admin-token': token } });
-      if (mr.ok) { me = await mr.json(); CAN_EDIT = true; }
+      if (mr.ok) {
+        me = await mr.json();
+        CAN_EDIT = true;
+        // v1.0.3：普通用户可被管理员单独关闭编辑 / 上传权限
+        if (me.perms) USER_PERMS = { edit: me.perms.edit !== false, upload: me.perms.upload !== false };
+      }
       else if (mr.status === 401) {
         try { sessionStorage.removeItem('onlytab_admin_token'); localStorage.removeItem('onlytab_admin_token'); } catch (e) {}
       }

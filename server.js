@@ -26,6 +26,8 @@ const SESSION_FILE = path.join(DATA_DIR, 'sessions.json');
 const SESSION_TTL = 180 * 24 * 3600 * 1000; // 180 天
 const ADMIN_USER = process.env.ADMIN_USER || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+// 发版版本号：控制台左上角标签随此值自动更新（改版本只动这一处）
+const APP_VERSION = '1.0.3';
 
 const DEFAULT_CONFIG = {
   site: {
@@ -56,7 +58,7 @@ const DEFAULT_CONFIG = {
   netMode: {
     enabled: false,          // 总开关：开启后角落按钮显示、标签按内外网选地址
     ddnsHost: '',            // DDNS 域名（A/AAAA 记录指向家宽公网 IP），用于出口 IP / IPv6 前缀比对
-    lanSubnets: [],          // 内网段白名单（CIDR，最多 5 条），供前端 WebRTC 本机 IP 匹配
+    lanSubnets: [],          // 内网段白名单（CIDR，不限条数），供前端 WebRTC 本机 IP 匹配
     ipv6Prefix: '',          // 可选：手动指定家里 IPv6 前缀（如 240e:390:354:），留空则从 ddnsHost 的 AAAA 自动推断 /64
     ddnsV4: '',              // 缓存：上次成功解析出的 IPv4（DNS 失败时兜底）
     ddnsV6: ''               // 缓存：上次成功解析出的 IPv6
@@ -996,6 +998,25 @@ function isAdmin(req) { const s = authInfo(req); return !!s && s.role === 'admin
 function findUser(uid) {
   return (config.users || []).find((u) => u.id === String(uid || '')) || null;
 }
+// v1.0.3：普通用户权限（管理员不受限）。用户对象上 canEdit / canUpload 缺省视为允许，
+// 管理员在「用户管理」里可随时开/关，改动即时生效（不需要该用户重新登录）。
+function userPerms(sess) {
+  if (!sess) return { edit: false, upload: false };
+  if (sess.role === 'admin') return { edit: true, upload: true };
+  const u = findUser(sess.uid);
+  return {
+    edit: !!u && u.canEdit !== false,
+    upload: !!u && u.canUpload !== false
+  };
+}
+// 写入端点统一拦截：普通用户没有编辑权限时返回 403
+function denyNoEdit(sess, res) {
+  if (sess && sess.role === 'user' && !userPerms(sess).edit) {
+    sendJSON(res, 403, { error: '当前账号没有编辑权限，请联系管理员开启' });
+    return true;
+  }
+  return false;
+}
 function pagesOf(sess, scope) {
   if (!sess) return null;
   if (scope === 'guest') {
@@ -1436,7 +1457,9 @@ const server = http.createServer(async (req, res) => {
     // 配置读取（公开：供首页使用）。
     // v0.8：未登录返回「访客公开页」；管理员会话返回自己的 pages + guest（控制台编辑用）。
     if (pathname === '/api/config' && req.method === 'GET') {
-      sendJSON(res, 200, isAdmin(req) ? adminConfigView(config) : publicConfig(config));
+      const view = isAdmin(req) ? adminConfigView(config) : publicConfig(config);
+      view.ver = APP_VERSION; // v1.0.3：前端展示版本号（控制台左上角标签）
+      sendJSON(res, 200, view);
       return;
     }
 
@@ -1491,6 +1514,8 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         user: sess.user,
         role: sess.role,
+        ver: APP_VERSION,
+        perms: userPerms(sess), // v1.0.3：普通用户的编辑/上传权限，首页据此隐藏入口
         avatar: avatar,
         pages: cloneJSON(ps)
       });
@@ -1509,6 +1534,7 @@ const server = http.createServer(async (req, res) => {
       if (sess.role === 'user') {
         const u = findUser(sess.uid);
         if (!u) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+        if (denyNoEdit(sess, res)) return;
         if (Array.isArray(posted && posted.pages) && posted.pages.length) {
           u.pages = normalizePages(posted.pages, 12);
           saveConfig(config);
@@ -1597,6 +1623,7 @@ const server = http.createServer(async (req, res) => {
       const scope = scopeOf(posted);
       const myPages = pagesOf(sess, scope);
       if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      if (denyNoEdit(sess, res)) return;
       const order = posted && posted.order;
       const page = getPage(myPages, posted && posted.pageId);
       const valid = topLevelValid(page); // 分组占一个位置，分组内标签不在顶层
@@ -1620,6 +1647,7 @@ const server = http.createServer(async (req, res) => {
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const myPages = pagesOf(sess, scopeOf(posted));
       if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      if (denyNoEdit(sess, res)) return;
       const list = posted && posted.widgets;
       if (!Array.isArray(list) || list.length > 60) { sendJSON(res, 400, { error: 'invalid widgets' }); return; }
       const page = getPage(myPages, posted && posted.pageId);
@@ -1668,6 +1696,7 @@ const server = http.createServer(async (req, res) => {
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const myPages = pagesOf(sess, scopeOf(posted));
       if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      if (denyNoEdit(sess, res)) return;
       const page = getPage(myPages, posted && posted.pageId);
       const glist = Array.isArray(posted && posted.groups) ? posted.groups.slice(0, 60) : [];
       const tlist = Array.isArray(posted && posted.tabs) ? posted.tabs : [];
@@ -1712,6 +1741,7 @@ const server = http.createServer(async (req, res) => {
       const scope = scopeOf(posted);
       const myPages = pagesOf(sess, scope);
       if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      if (denyNoEdit(sess, res)) return;
       const action = String((posted && posted.action) || '');
       const nameOf = (v, fb) => String(v || fb).trim().slice(0, 24) || fb;
 
@@ -1837,6 +1867,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/tabs/import' && req.method === 'POST') {
       const sess = authInfo(req);
       if (!sess) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      if (denyNoEdit(sess, res)) return;
       const buf = await readBody(req, 8 * 1024 * 1024);
       let posted;
       try { posted = JSON.parse(buf.toString('utf8')); }
@@ -1882,6 +1913,7 @@ const server = http.createServer(async (req, res) => {
       catch { sendJSON(res, 400, { error: 'invalid json' }); return; }
       const myPages = pagesOf(sess, scopeOf(posted));
       if (!myPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      if (denyNoEdit(sess, res)) return;
       const page = getPage(myPages, posted && posted.pageId);
       const action = String((posted && posted.action) || '');
       const src = (posted && posted.tab) || {};
@@ -2101,6 +2133,8 @@ const server = http.createServer(async (req, res) => {
       const brief = (u) => ({
         id: u.id, user: u.user, role: 'user', createdAt: u.createdAt,
         avatar: u.avatar || '',
+        canEdit: u.canEdit !== false,    // v1.0.3：权限开关（缺省允许）
+        canUpload: u.canUpload !== false,
         pages: (u.pages || []).length,
         tabs: (u.pages || []).reduce((n, p) => n + (p.tabs || []).length, 0)
       });
@@ -2168,6 +2202,16 @@ const server = http.createServer(async (req, res) => {
         if (!name) { sendJSON(res, 400, { ok: false, error: '用户名不能为空' }); return; }
         if (exists(name, u.id)) { sendJSON(res, 400, { ok: false, error: '用户名已存在' }); return; }
         u.user = name;
+        saveConfig(config);
+        sendJSON(res, 200, { ok: true, users: config.users.map(brief) });
+        return;
+      }
+      if (action === 'perms') {
+        // v1.0.3：设置用户权限（编辑 / 上传），即时生效，无需对方重新登录
+        const u = findUser(posted && posted.id);
+        if (!u) { sendJSON(res, 404, { ok: false, error: '用户不存在' }); return; }
+        if (typeof posted.canEdit === 'boolean') u.canEdit = posted.canEdit;
+        if (typeof posted.canUpload === 'boolean') u.canUpload = posted.canUpload;
         saveConfig(config);
         sendJSON(res, 200, { ok: true, users: config.users.map(brief) });
         return;
@@ -2292,7 +2336,7 @@ const server = http.createServer(async (req, res) => {
       sendJSON(res, 200, {
         enabled: nm.enabled === true,
         ddnsHost: host,
-        lanSubnets: Array.isArray(nm.lanSubnets) ? nm.lanSubnets.slice(0, 5) : [],
+        lanSubnets: Array.isArray(nm.lanSubnets) ? nm.lanSubnets.slice(0, 100) : [],
         ipv6Prefix: String(nm.ipv6Prefix || ''),
         visitorIp: vip,
         visitorFamily: fam,
@@ -2347,9 +2391,9 @@ const server = http.createServer(async (req, res) => {
       nm.enabled = posted && posted.enabled === true;
       nm.ddnsHost = validDdnsHost(posted && posted.ddnsHost); // 非法域名会被清成空
       nm.ipv6Prefix = String((posted && posted.ipv6Prefix) || '').trim().slice(0, 100);
-      // 内网段白名单：最多 5 条，基础格式校验（CIDR 或内网 IP）
+      // 内网段白名单：不限条数（仅防滥用上限 100），基础格式校验（CIDR 或内网 IP）
       const subs = Array.isArray(posted && posted.lanSubnets) ? posted.lanSubnets : [];
-      nm.lanSubnets = subs.slice(0, 5).map((s) => String(s || '').trim().slice(0, 60))
+      nm.lanSubnets = subs.slice(0, 100).map((s) => String(s || '').trim().slice(0, 60))
         .filter((s) => /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/.test(s) || /^[0-9a-f:]+(\/\d{1,3})?$/i.test(s));
       if (nm.ddnsHost) DNS_CACHE.delete(nm.ddnsHost); // 域名变更，清缓存
       saveConfig(config);
@@ -2388,6 +2432,12 @@ const server = http.createServer(async (req, res) => {
     // 上传（base64 JSON: {filename, data, mime}）
     if (pathname === '/api/upload' && req.method === 'POST') {
       if (!authOK(req)) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+      // v1.0.3：普通用户可被单独关闭「上传图标」权限
+      const _ups = authInfo(req);
+      if (_ups && _ups.role === 'user' && !userPerms(_ups).upload) {
+        sendJSON(res, 403, { error: '当前账号没有上传权限，请联系管理员开启' });
+        return;
+      }
       const buf = await readBody(req);
       let body;
       try { body = JSON.parse(buf.toString('utf8')); }

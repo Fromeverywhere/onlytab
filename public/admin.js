@@ -2140,7 +2140,7 @@ function initNetPage() {
   var add = document.getElementById('netSubnetAdd');
   if (add) add.onclick = function () {
     var list = collectNetSubnets();
-    if (list.length >= 5) { netStatus('最多 5 条内网段', true); return; }
+    if (list.length >= 100) { netStatus('网段数量已达上限（100）', true); return; }
     list.push('');
     renderNetSubnets(list);
   };
@@ -2153,7 +2153,7 @@ function collectNetSubnets() {
   var inputs = document.querySelectorAll('#netSubnets .net-sub');
   var out = [];
   Array.prototype.forEach.call(inputs, function (el) { out.push(String(el.value || '').trim()); });
-  return out.filter(Boolean).slice(0, 5);
+  return out.filter(Boolean).slice(0, 100);
 }
 async function netSave() {
   var btn = document.getElementById('netSaveBtn');
@@ -2507,17 +2507,45 @@ function renderUsers() {
   var items = (USERS || []).map(function (u) {
     var d = '';
     try { d = new Date(u.createdAt || Date.now()).toLocaleDateString('zh-CN'); } catch (e) {}
+    var canEdit = u.canEdit !== false, canUpload = u.canUpload !== false;
     return '<div class="uitem">' +
       '<div class="uhd">' + uavatarHTML(u.user, u.avatar) +
         '<span class="uname">' + escapeHtml(u.user) + '</span><span class="ubadge">用户</span></div>' +
-      '<div class="umeta">' + (u.pages || 0) + ' 个分页面 · ' + (u.tabs || 0) + ' 个标签' + (d ? ' · ' + escapeHtml(d) + ' 创建' : '') + '</div>' +
+      '<div class="umeta">' + (u.pages || 0) + ' 个分页面 · ' + (u.tabs || 0) + ' 个标签' + (d ? ' · ' + escapeHtml(d) + ' 创建' : '') +
+        ' · 权限：' + (canEdit ? '可编辑' : '<span style="color:#dc2626;">禁编辑</span>') +
+        ' / ' + (canUpload ? '可上传' : '<span style="color:#dc2626;">禁上传</span>') + '</div>' +
       '<div class="ubtns">' +
+        '<button class="btn ghost sm" type="button" data-uperm-edit="' + escapeAttr(u.id) + '" title="允许/禁止该用户编辑自己的标签、分页面与组件">' + (canEdit ? '编辑：开' : '编辑：关') + '</button>' +
+        '<button class="btn ghost sm" type="button" data-uperm-up="' + escapeAttr(u.id) + '" title="允许/禁止该用户上传图片文件做图标">' + (canUpload ? '上传：开' : '上传：关') + '</button>' +
         '<button class="btn ghost sm" type="button" data-upass="' + escapeAttr(u.id) + '">重置密码</button>' +
         '<button class="btn ghost sm" type="button" data-urname="' + escapeAttr(u.id) + '">改名</button>' +
         '<button class="btn danger sm" type="button" data-udel="' + escapeAttr(u.id) + '">删除</button>' +
       '</div></div>';
   }).join('');
   box.innerHTML = admin + items;
+  // v1.0.3：权限开关（编辑 / 上传），服务端即时生效
+  function togglePerm(btn, uid, key) {
+    var u = USERS.filter(function (x) { return x.id === uid; })[0];
+    if (!u) return;
+    var next = !(u[key] !== false); // 当前缺省 = 开
+    btn.disabled = true;
+    var payload = { action: 'perms', id: u.id };
+    payload[key] = next;
+    api('/api/users', 'POST', payload)
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        btn.disabled = false;
+        if (j.ok) { USERS = j.users || []; renderUsers(); userStatus('已更新「' + u.user + '」的权限，即时生效', true); }
+        else userStatus(j.error || '权限更新失败', false);
+      })
+      .catch(function (e) { btn.disabled = false; userStatus('权限更新失败：' + e.message, false); });
+  }
+  box.querySelectorAll('[data-uperm-edit], [data-uperm-up]').forEach(function (b) {
+    b.onclick = function () {
+      var uid = b.dataset.upermEdit || b.dataset.upermUp || '';
+      togglePerm(b, uid, b.hasAttribute('data-uperm-edit') ? 'canEdit' : 'canUpload');
+    };
+  });
   box.querySelectorAll('[data-upass]').forEach(function (b) {
     b.onclick = function () {
       var u = USERS.filter(function (x) { return x.id === b.dataset.upass; })[0];
@@ -2649,6 +2677,9 @@ async function load() {
     CURRENT_USER = me.user || '';
     MY_ROLE = me.role === 'user' ? 'user' : 'admin';
     MY_AVATAR = me.avatar || '';
+    // v1.0.3：左上角品牌标签跟随服务端版本号（发版只改 server.js 的 APP_VERSION）
+    var bv = document.getElementById('brandVer');
+    if (bv) bv.textContent = '控制台 · v' + (me.ver || '1.0');
     applyRoleUI();
     // v0.4：加载管理员保存的「全局默认」用于「恢复默认」；失败则保留内置 DEFAULTS
     if (MY_ROLE === 'admin') {
