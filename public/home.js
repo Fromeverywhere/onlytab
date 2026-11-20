@@ -1321,6 +1321,170 @@ function applyOrderToDOM(order) {
   });
 }
 
+// ---------- v1.0.3 自由摆放：每个顶层元素存网格坐标 (x,y)，渲染时显式定位，可留空格 ----------
+// 坐标系用桌面端列数（CONFIG.style.columns，默认 8）；手机端仍走自动流
+function desktopCols() { return CONFIG && CONFIG.style && CONFIG.style.columns ? CONFIG.style.columns : 8; }
+function posKey() { return orderKey() + ':pos'; }
+
+function getPos() {
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem(posKey()) || 'null'); } catch (e) {}
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+    saved = (PAGE.layout && PAGE.layout.pos) || {};
+  }
+  var out = {};
+  validIds().forEach(function (id) {
+    var p = saved[id];
+    if (p && parseInt(p.x, 10) >= 1 && parseInt(p.y, 10) >= 1) out[id] = { x: parseInt(p.x, 10), y: parseInt(p.y, 10) };
+  });
+  return out;
+}
+
+// 元素占用格数（宽 span × 高 rowSpan），从当前 DOM 读（已含本机尺寸记忆与钳制）
+function footOf(id) {
+  var el = document.querySelector('.board-item[data-id="' + id + '"]');
+  if (!el) return { s: 1, h: 1 };
+  var isBig = id.indexOf('w:') === 0 || id.indexOf('g:') === 0;
+  return {
+    s: parseInt(el.dataset.span, 10) || (isBig ? 4 : 1),
+    h: parseInt(el.dataset.rowspan, 10) || (isBig ? 2 : 1)
+  };
+}
+
+// 把 order 顺序按自动流密排模拟一遍，生成初始坐标（迁移用，保持现有外观不变）
+function packPositions(order, cols) {
+  var grid = {};
+  function free(x, y, s, h) {
+    for (var r = y; r < y + h; r++) for (var c = x; c < x + s; c++) if (grid[r + ':' + c]) return false;
+    return true;
+  }
+  function mark(x, y, s, h, id) {
+    for (var r = y; r < y + h; r++) for (var c = x; c < x + s; c++) grid[r + ':' + c] = id;
+  }
+  var out = {};
+  order.forEach(function (id) {
+    var f = footOf(id);
+    var s = Math.max(1, Math.min(f.s, cols));
+    var h = Math.max(1, f.h);
+    for (var y = 1; y <= 300 && !out[id]; y++) {
+      for (var x = 1; x + s - 1 <= cols; x++) {
+        if (free(x, y, s, h)) { mark(x, y, s, h, id); out[id] = { x: x, y: y }; break; }
+      }
+    }
+    if (!out[id]) out[id] = { x: 1, y: 1 }; // 兜底（不会发生）
+  });
+  return out;
+}
+
+function ensurePos() {
+  var ids = validIds();
+  var cur = getPos();
+  var complete = ids.length > 0 && ids.every(function (id) { return cur[id]; });
+  if (complete) return { pos: cur, migrated: false };
+  var pos = packPositions(getOrder(), desktopCols());
+  // 已有的部分坐标保留（用户已摆过一部分，新加的元素补坐标）
+  ids.forEach(function (id) { if (cur[id]) pos[id] = cur[id]; });
+  return { pos: pos, migrated: true };
+}
+
+function applyPosToDOM() {
+  var board = document.getElementById('board');
+  if (!board) return;
+  var isMobile = window.matchMedia('(max-width: 760px)').matches;
+  var cols = isMobile ? currentCols() : desktopCols();
+  var res = ensurePos();
+  var pos = res.pos;
+  if (res.migrated) setPos(pos, true); // 首次迁移落盘，之后就是稳定的自由坐标
+  Array.prototype.forEach.call(board.querySelectorAll('.board-item'), function (el) {
+    var id = el.dataset.id || '';
+    var f = footOf(id);
+    var span = Math.max(1, Math.min(f.s, cols));
+    var rows = Math.max(1, f.h);
+    var p = (!isMobile) ? pos[id] : null;
+    if (p) {
+      var x = Math.max(1, Math.min(p.x, cols - span + 1));
+      var y = Math.max(1, p.y);
+      el.style.gridColumn = x + ' / span ' + span;
+      el.style.gridRow = y + ' / span ' + rows;
+    } else {
+      // 手机端 / 无坐标：自动流占位
+      el.style.gridColumn = 'span ' + span;
+      el.style.gridRow = 'span ' + rows;
+    }
+  });
+}
+
+// 保存坐标：本地立即生效；登录用户同步服务端（quiet=true 时不打断）
+function setPos(pos, quiet) {
+  try { localStorage.setItem(posKey(), JSON.stringify(pos)); } catch (e) {}
+  PAGE.layout = PAGE.layout || {};
+  PAGE.layout.pos = pos;
+  applyPosToDOM();
+  if (!CAN_EDIT) return;
+  fetch('/api/order', {
+    method: 'POST', headers: adminHeaders(),
+    body: JSON.stringify({ pageId: PAGE.id, pos: pos })
+  })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      if (j && j.ok) { localStorage.removeItem(posKey()); PAGE.layout.pos = j.pos || pos; }
+      else if (!quiet) toast('位置未保存（会话可能已失效，请重新登录）');
+    })
+    .catch(function () { if (!quiet) toast('位置已存本机，稍后同步'); });
+}
+
+// 自由落位：把元素放到目标格；若目标区域被占用，与占用者交换位置（不会互相盖住）
+function freePlace(id, cell) {
+  if (!cell || !cell.x || !cell.y) return;
+  var pos = getPos();
+  if (!pos[id]) return;
+  var cols = desktopCols();
+  var f = footOf(id);
+  var x = Math.max(1, Math.min(cell.x, cols - f.s + 1));
+  var y = Math.max(1, cell.y);
+  // 找重叠面积最大的占用者
+  var occ = null, best = 0;
+  Object.keys(pos).forEach(function (oid) {
+    if (oid === id) return;
+    var of2 = footOf(oid), p = pos[oid];
+    var ox = Math.max(x, p.x), oy = Math.max(y, p.y);
+    var ex = Math.min(x + f.s, p.x + of2.s), ey = Math.min(y + f.h, p.y + of2.h);
+    var ov = Math.max(0, ex - ox) * Math.max(0, ey - oy);
+    if (ov > best) { best = ov; occ = oid; }
+  });
+  var old = { x: pos[id].x, y: pos[id].y };
+  var moved = old.x !== x || old.y !== y;
+  pos[id] = { x: x, y: y };
+  if (occ && best > 0) {
+    var occFoot = footOf(occ);
+    pos[occ] = {
+      x: Math.max(1, Math.min(old.x, cols - occFoot.s + 1)),
+      y: Math.max(1, old.y)
+    };
+  }
+  setPos(pos);
+  if (moved) { flashMoved(id); if (occ) flashMoved(occ); }
+}
+
+// 指针位置 → 网格坐标（1 基）；不在面板内返回 null
+function cellFromPoint(x, y) {
+  var board = document.getElementById('board');
+  if (!board) return null;
+  var r = board.getBoundingClientRect();
+  if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
+  var cs = window.getComputedStyle(board);
+  var padL = parseFloat(cs.paddingLeft) || 0, padT = parseFloat(cs.paddingTop) || 0;
+  var gapX = parseFloat(cs.columnGap) || 8, gapY = parseFloat(cs.rowGap) || 10;
+  var cols = currentCols();
+  var innerW = Math.max(100, r.width - padL - (parseFloat(cs.paddingRight) || 0));
+  var colW = (innerW - (cols - 1) * gapX) / cols;
+  var rowH = parseFloat(cs.gridAutoRows) || 96;
+  var col = Math.floor((x - r.left - padL) / (colW + gapX)) + 1;
+  var row = Math.floor((y - r.top - padT) / (rowH + gapY)) + 1;
+  if (col < 1 || row < 1) return null;
+  return { x: col, y: row };
+}
+
 function refreshBoard() {
   renderBoard();
   applyMobileLimit();
@@ -1358,6 +1522,7 @@ function renderBoard() {
   board.innerHTML = html;
   applyOrderToDOM(getOrder());
   applyWidgetSpans();
+  applyPosToDOM();
 }
 
 function applyMobileLimit() {
@@ -1381,6 +1546,19 @@ function clearDropMarks() {
     function (el) {
       el.classList.remove('drop-before', 'drop-after', 'drop-overlap', 'drop-into', 'drop-hot', 'member-hot');
     });
+  var dc = document.querySelector('.board .drop-cell');
+  if (dc) dc.parentNode.removeChild(dc);
+}
+// 自由摆放的落点预览（虚线框，占住目标格）
+function dropCellEl() {
+  var board = document.getElementById('board');
+  var el = board.querySelector('.drop-cell');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'drop-cell';
+    board.appendChild(el);
+  }
+  return el;
 }
 // 生成跟手的「幽灵」元素（复制真实外观，脱离布局流）
 function makeGhost(src) {
@@ -1420,6 +1598,7 @@ function nearestItem(x, y) {
   if (!board) return null;
   var best = null, bestD = Infinity;
   Array.prototype.forEach.call(board.children, function (el) {
+    if (!el.classList.contains('board-item')) return; // 跳过 drop-cell 等辅助元素
     if (el.classList.contains('dragging') || el.style.display === 'none') return;
     var r = el.getBoundingClientRect();
     if (!r.width) return;
@@ -1885,7 +2064,8 @@ function setWidgetSize(widgetId, span, rowSpan) {
     return o;
   });
   var el = document.querySelector('.board-item.widget[data-id="w:' + widgetId + '"]');
-  if (el) { el.dataset.span = span; el.dataset.rowspan = rowSpan; el.style.gridColumn = 'span ' + span; el.style.gridRow = 'span ' + rowSpan; }
+  if (el) { el.dataset.span = span; el.dataset.rowspan = rowSpan; }
+  applyPosToDOM(); // 大小变了要按坐标重新定位（钳制列边界）
   PAGE.widgets = list;
   // v1.0：访客调整只存本机浏览器缓存
   if (!CAN_EDIT) {
@@ -1928,7 +2108,7 @@ function initBoardInteractions() {
   // 拖动过程中计算落点并高亮
   function highlightDrop(x, y) {
     clearDropMarks();
-    _drag.target = null; _drag.after = false; _drag.mode = '';
+    _drag.target = null; _drag.after = false; _drag.mode = ''; _drag.cell = null;
     var under = document.elementFromPoint(x, y);
     if (!under) return;
     var gpanel = under.closest('[data-gpanel]');
@@ -1947,38 +2127,36 @@ function initBoardInteractions() {
       }
     }
 
-    // 2) 落在某个顶层元素上
-    if (overItem && overItem !== _drag.groupEl && overItem.dataset.id !== _drag.id) {
+    // 2) v1.0.3 自由摆放：顶层元素拖动 → 计算目标格，显示虚线预览（可留空格，不自动排序）
+    if (_drag.kind === 'member') return; // 分组内图标拖到空白处：走旧逻辑（finishDrag 处理）
+    var cell = cellFromPoint(x, y);
+    if (!cell) return; // 拖出面板：不落位
+    var f = footOf(_drag.id || '');
+    var cols = currentCols();
+    cell = { x: Math.max(1, Math.min(cell.x, Math.max(1, cols - f.s + 1))), y: Math.max(1, cell.y) };
+
+    // 特殊交互优先：图标叠图标建组 / 图标拖进分组（仅图标）
+    if (_drag.kind === 'tab' && overItem && overItem !== _drag.el) {
       var r = overItem.getBoundingClientRect();
       var relX = (x - r.left) / Math.max(1, r.width);
       var relY = (y - r.top) / Math.max(1, r.height);
-      if (_drag.kind === 'tab' && overId.indexOf('t:') === 0 &&
-          relY > 0.28 && relY < 0.72 && relX > 0.1 && relX < 0.9) {
-        // 两个图标重叠 -> 提示将要建组
+      if (overId.indexOf('t:') === 0 && relY > 0.28 && relY < 0.72 && relX > 0.1 && relX < 0.9) {
         overItem.classList.add('drop-overlap', 'drop-hot');
         _drag.target = overId; _drag.mode = 'merge';
         return;
       }
-      if (_drag.kind === 'tab' && overId.indexOf('g:') === 0) {
-        // 拖进已有分组
+      if (overId.indexOf('g:') === 0) {
         overItem.classList.add('drop-into');
         _drag.target = overId; _drag.mode = 'into';
         return;
       }
-      _drag.after = relX > 0.5;
-      overItem.classList.add(_drag.after ? 'drop-after' : 'drop-before', 'drop-hot');
-      _drag.target = overId; _drag.mode = 'slot';
-      return;
     }
 
-    // 3) 空白处：挂到最近的元素旁边（松手即插到那个位置）
-    var near = nearestItem(x, y);
-    if (near && near !== _drag.el) {
-      var r2 = near.getBoundingClientRect();
-      _drag.after = ((x - r2.left) / Math.max(1, r2.width)) > 0.5;
-      near.classList.add(_drag.after ? 'drop-after' : 'drop-before', 'drop-hot');
-      _drag.target = near.dataset.id || null; _drag.mode = 'slot';
-    }
+    _drag.cell = cell;
+    var pv = dropCellEl();
+    pv.style.gridColumn = cell.x + ' / span ' + f.s;
+    pv.style.gridRow = cell.y + ' / span ' + f.h;
+    pv.style.display = '';
   }
 
   board.addEventListener('pointerdown', function (e) {
@@ -2038,16 +2216,19 @@ function initBoardInteractions() {
       document.body.classList.remove('dragging-active');
       dropGhost(d.ghost);
       if (!CAN_EDIT) {
-        // v1.0：访客模式只支持换位置（分组 / 建组需要服务端，访客不做）
-        if (d.kind !== 'member' && d.target && d.target !== d.id) commitMove(d.id, d.target, d.after);
+        // v1.0：访客模式 —— 顶层元素自由摆放（只写本机缓存）；分组内图标仍走换位
+        if (d.kind !== 'member') { if (d.cell) freePlace(d.id, d.cell); }
+        else if (d.target && d.target !== d.id) commitMove(d.id, d.target, d.after);
       } else if (d.kind === 'member') {
         if (d.mode === 'into' && d.target) moveMemberToGroup(d.tabId, d.target.slice(2));
         else if (d.mode === 'slot' && d.target) moveMemberToTop(d.tabId, d.target, d.after);
         else if (!d.target && inBoard(d.lx, d.ly)) moveMemberToTop(d.tabId, null, true);
-      } else if (d.target && d.target !== d.id) {
-        if (d.kind === 'tab' && d.mode === 'into') joinGroup(d.id.slice(2), d.target.slice(2));
-        else if (d.kind === 'tab' && d.mode === 'merge') createGroupWith([d.id.slice(2), d.target.slice(2)], d.target);
-        else commitMove(d.id, d.target, d.after);
+      } else if (d.kind === 'tab' && d.mode === 'into') {
+        joinGroup(d.id.slice(2), d.target.slice(2));
+      } else if (d.kind === 'tab' && d.mode === 'merge') {
+        createGroupWith([d.id.slice(2), d.target.slice(2)], d.target);
+      } else if (d.cell) {
+        freePlace(d.id, d.cell); // v1.0.3：自由摆放（保留空格，占用则交换）
       }
     } else if (d.armed) {
       d.el.classList.remove('drag-ready');
@@ -2847,6 +3028,8 @@ async function boot() {
   renderPageRail();
   renderBoard();
   applyMobileLimit();
+  applyPosToDOM();   // v1.0.3：自由摆放坐标（首次加载会把现有布局迁移成网格坐标）
+  syncTopClock();    // v1.0.3：boot 里必须同步一次顶部隐藏，否则首次加载顶栏不隐藏
   initBoardInteractions();
   initCornerActions(me);
   initNetMode();          // v1.0.1：内外网模式（拉取判据 → 判定 → 刷新标签链接）
@@ -2866,6 +3049,7 @@ async function boot() {
     clearTimeout(t);
     t = setTimeout(function () {
       applyWidgetSpans(); applyMobileLimit(); relayoutGroups(); renderPageRail();
+      applyPosToDOM(); // 尺寸变化后坐标需按新列数重新钳制
       var rail = document.getElementById('pageRail');
       if (rail && window.innerWidth <= 760) rail.classList.add('show');
     }, 140);

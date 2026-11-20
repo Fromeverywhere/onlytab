@@ -461,6 +461,16 @@ body.theme-night .theme-btn .t-moon { display: block; }
 }
 /* v0.5：只有「已登录 + 编辑模式」才能拖动（顶栏编辑按钮切换） */
 body.editing .board-item { cursor: grab; }
+/* v1.0.3 自由摆放：拖动时的落点虚线预览（占住目标格，不影响其他显式定位元素） */
+.board .drop-cell {
+  border-radius: 16px;
+  border: 2px dashed rgba(255, 255, 255, .55);
+  background: rgba(255, 255, 255, .08);
+  pointer-events: none;
+  animation: dropCellIn .16s ease;
+}
+@keyframes dropCellIn { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+body:not(.theme-night) .board .drop-cell { border-color: rgba(30, 40, 60, .45); background: rgba(30, 40, 60, .06); }
 body.editing .board-item.tab .hit { cursor: grab; }
 body.editing .board-item.tab .hit * { cursor: grab; }
 body.editing .wimg-link, body.editing .wimg-link *,

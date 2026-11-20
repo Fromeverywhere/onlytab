@@ -1657,14 +1657,30 @@ const server = http.createServer(async (req, res) => {
       const order = posted && posted.order;
       const page = getPage(myPages, posted && posted.pageId);
       const valid = topLevelValid(page); // 分组占一个位置，分组内标签不在顶层
-      if (!Array.isArray(order) || order.length > 400 || order.length !== valid.length ||
-          !order.every((x) => typeof x === 'string' && valid.indexOf(x) > -1) ||
-          !valid.every((x) => order.indexOf(x) > -1)) {
-        sendJSON(res, 400, { error: 'invalid order' }); return;
+      if (Array.isArray(order)) {
+        if (order.length > 400 || order.length !== valid.length ||
+            !order.every((x) => typeof x === 'string' && valid.indexOf(x) > -1) ||
+            !valid.every((x) => order.indexOf(x) > -1)) {
+          sendJSON(res, 400, { error: 'invalid order' }); return;
+        }
+        page.layout.order = order;
       }
-      page.layout.order = order;
+      // v1.0.3 自由摆放：可选 pos 坐标表 { 'w:id'|'g:id'|'t:id': {x,y} }
+      if (posted && posted.pos && typeof posted.pos === 'object' && !Array.isArray(posted.pos)) {
+        const clean = {};
+        let n = 0;
+        for (const k of Object.keys(posted.pos)) {
+          if (n >= 400) break;
+          if (valid.indexOf(k) === -1) continue;
+          const v = posted.pos[k] || {};
+          const x = parseInt(v.x, 10), y = parseInt(v.y, 10);
+          if (!(x >= 1 && x <= 32 && y >= 1 && y <= 96)) continue;
+          clean[k] = { x, y }; n++;
+        }
+        page.layout.pos = clean;
+      }
       saveConfig(config);
-      sendJSON(res, 200, { ok: true, scope: sess.role, pageScope: scope, pageId: page.id });
+      sendJSON(res, 200, { ok: true, scope: sess.role, pageScope: scope, pageId: page.id, pos: page.layout.pos || {} });
       return;
     }
 
