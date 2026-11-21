@@ -1404,9 +1404,9 @@ function groupLayout(g, m) {
     if (f2.h <= innerH) return allBig(f2, false);
   }
   // 小米式 2×N 小堆：mini 由图标格尺寸反推，堆整体不超出一个图标格（行高不被撑爆）
-  // PPAD_V/PPAD_H 与 .g-small 的 padding(4px 5px) / gap(5px) 严格一致
+  // v1.0.9：堆无底框无内边距 —— PGAP 与 .g-small 的 gap(5px) 严格一致，PPAD 归零
   function pileOf(size) {
-    var per = 2, PGAP = 5, PPAD_V = 4, PPAD_H = 5;
+    var per = 2, PGAP = 5, PPAD_V = 0, PPAD_H = 0;
     var mini = Math.floor((size - PPAD_H * 2 - (per - 1) * PGAP) / per);
     if (mini < 11) mini = 11;
     return { per: per, mini: mini, PGAP: PGAP, PPAD_V: PPAD_V };

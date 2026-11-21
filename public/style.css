@@ -999,15 +999,14 @@ body.show-gname .board-item.group.no-gname > .panel { height: 100%; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 4px rgba(0,0,0,.45); }
 .g-app:hover .g-ico { filter: brightness(1.14); }
 /* 右下角小图标堆（占据网格最后一格/最后一行）：点击后全屏展开分组 */
+/* v1.0.9：小图标堆去掉深色底框 —— 就是一组小图标（无背景 / 无边框 / 无内边距） */
 .g-small {
   display: grid; gap: 5px; align-content: center; justify-content: center;
-  padding: 4px 5px; border-radius: 12px;
-  background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.14);
-  cursor: pointer; transition: background .16s, transform .16s;
-  -webkit-tap-highlight-color: transparent;
-  align-self: start;
+  background: none; border: none; padding: 0; margin: 0; font: inherit;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  align-self: center;
 }
-.g-small:hover { background: rgba(0,0,0,0.34); transform: translateY(-1px); }
+.g-small:hover { transform: translateY(-1px); }
 .g-mini { width: var(--gs, 24px); height: var(--gs, 24px); border-radius: 7px; overflow: hidden;
   background: var(--icon-bg, var(--glass-strong)); display: flex; align-items: center; justify-content: center;
   font-size: 10px; font-weight: 700; color: #fff; }
