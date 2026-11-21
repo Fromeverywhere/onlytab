@@ -27,7 +27,7 @@ const SESSION_TTL = 180 * 24 * 3600 * 1000; // 180 天
 const ADMIN_USER = process.env.ADMIN_USER || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 // 发版版本号：控制台左上角标签随此值自动更新（改版本只动这一处）
-const APP_VERSION = '1.0.9';
+const APP_VERSION = '1.0.10';
 
 const DEFAULT_CONFIG = {
   site: {
@@ -517,7 +517,8 @@ function normalizePage(page) {
     let id = String(w.id || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
     if (wids.has(id)) id = id + '_' + (i + 1);
     wids.add(id);
-    const type = (['weather', 'calendar', 'image', 'clock', 'search'].indexOf(w.type) > -1) ? w.type : 'calendar';
+    // v1.0.10：新增 countdown(倒数日) / clockAnalog(表盘钟) / clockDigital(电子表钟) / stopwatch(秒表) / timer(计时器)
+    const type = (['weather', 'calendar', 'image', 'clock', 'search', 'countdown', 'clockAnalog', 'clockDigital', 'stopwatch', 'timer'].indexOf(w.type) > -1) ? w.type : 'calendar';
     let span = parseInt(w.span, 10); if (!span || span < 1) span = 4; if (span > 16) span = 16;
     let rowSpan = parseInt(w.rowSpan, 10); if (!rowSpan) rowSpan = 2; if (rowSpan < 1) rowSpan = 1; if (rowSpan > 8) rowSpan = 8;
     // 多图：兼容旧的单图 image/link；images 里每项为 {url, link}
@@ -533,6 +534,9 @@ function normalizePage(page) {
       name: String((w && w.name) || '').slice(0, 40), // v0.9：小组件显示名称（框外底部）
       image: String(w.image || ''), link: String(w.link || ''),
       images: images, scroll: scroll, scrollInterval: scrollInterval,
+      // v1.0.10：倒数日的标题与目标日期（YYYY-MM-DD）
+      title: String((w && w.title) || '').slice(0, 60),
+      target: String((w && w.target) || '').slice(0, 32),
       style: normWidgetStyle(w.style) };
   });
 
@@ -579,6 +583,20 @@ function normalizePage(page) {
 }
 
 // v0.7：整组分页面归一化（个人页保存 / 新建用户时复用）
+// v1.0.10：整页复制时重映射坐标表 key（'t:id' / 'g:id' / 'w:id'）
+function remapKeys(pos, remapT, remapG, remapW) {
+  if (!pos || typeof pos !== 'object' || Array.isArray(pos)) return {};
+  const out = {};
+  Object.keys(pos).forEach((k) => {
+    const pre = k.slice(0, 2);
+    const id = k.slice(2);
+    const table = pre === 't:' ? remapT : pre === 'g:' ? remapG : pre === 'w:' ? remapW : null;
+    const nid = table ? (table[id] || id) : id;
+    out[pre + nid] = pos[k];
+  });
+  return out;
+}
+
 function normalizePages(list, limit) {
   const ids = new Set();
   const cap = limit || 12;
@@ -648,6 +666,10 @@ function migrateConfig(cfg) {
       user: String(u.user).slice(0, 40),
       salt: String(u.salt), hash: String(u.hash),
       role: 'user',
+      // v1.0.10：管理员协管 —— 开启后该用户拥有管理员权限（可进控制台、编辑全站与访客页）
+      isAdmin: u.isAdmin === true,
+      canEdit: u.canEdit !== false,
+      canUpload: u.canUpload !== false,
       avatar: String(u.avatar || '').slice(0, 800), // v0.8：头像（图片 URL，空 = 用户名首字）
       createdAt: Number(u.createdAt) || Date.now(),
       pages: pages
@@ -882,9 +904,15 @@ function loadSessions() {
     (Array.isArray(arr) ? arr : []).forEach((o) => {
       if (!o || typeof o.t !== 'string' || o.t.length < 16 || !(o.exp > now)) return;
       // 兼容 v0.6 及更早的 {t, exp} 纯过期时间格式：一律视为管理员会话
+      let role = o.role === 'user' ? 'user' : 'admin';
+      // v1.0.10：被设为管理员协管的普通用户，会话按管理员待遇加载
+      if (role === 'user' && o.uid) {
+        const u = (config.users || []).find((x) => x && x.id === String(o.uid));
+        if (u && u.isAdmin === true) role = 'admin';
+      }
       SESSIONS.set(o.t, {
         exp: o.exp,
-        role: o.role === 'user' ? 'user' : 'admin',
+        role: role,
         user: String(o.user || 'admin'),
         uid: String(o.uid || '')
       });
@@ -1543,7 +1571,8 @@ const server = http.createServer(async (req, res) => {
         hit = { role: 'admin', user: config.account.user, uid: '' };
       } else {
         const u = (config.users || []).find((x) => verifyAccount(x, user, pass));
-        if (u) hit = { role: 'user', user: u.user, uid: u.id };
+        // v1.0.10：被设为「管理员」的用户按管理员待遇登录（uid 保留，控制台里可随时收回）
+        if (u) hit = { role: u.isAdmin === true ? 'admin' : 'user', user: u.user, uid: u.id };
       }
       if (hit) {
         const token = createSession(hit);
@@ -1754,7 +1783,7 @@ const server = http.createServer(async (req, res) => {
         let id = String((w && w.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
         if (wids.has(id)) id = id + '_' + (i + 1);
         wids.add(id);
-        const type = (w && ['weather', 'calendar', 'image', 'clock', 'search'].indexOf(w.type) > -1) ? w.type : 'calendar';
+        const type = (w && ['weather', 'calendar', 'image', 'clock', 'search', 'countdown', 'clockAnalog', 'clockDigital', 'stopwatch', 'timer'].indexOf(w.type) > -1) ? w.type : 'calendar';
         let span = parseInt(w && w.span, 10); if (!span || span < 1) span = 4; if (span > 16) span = 16;
         let rowSpan = parseInt(w && w.rowSpan, 10); if (!rowSpan) rowSpan = 2; if (rowSpan < 1) rowSpan = 1; if (rowSpan > 8) rowSpan = 8;
         let images = [];
@@ -1770,7 +1799,10 @@ const server = http.createServer(async (req, res) => {
         return { id, type, span, rowSpan,
           name: String((w && w.name) || '').slice(0, 40),
           image: String((w && w.image) || ''), link: String((w && w.link) || ''),
-          images, scroll, scrollInterval, style: normWidgetStyle(w && w.style) };
+          images, scroll, scrollInterval,
+          title: String((w && w.title) || '').slice(0, 60),
+          target: String((w && w.target) || '').slice(0, 32),
+          style: normWidgetStyle(w && w.style) };
       });
       page.widgets = widgets;
       // 同步 order：保留仍存在的，移除已删除的，新增的补末尾（标签位置不动）
@@ -1892,6 +1924,51 @@ const server = http.createServer(async (req, res) => {
         myPages.splice(to, 0, p);
         saveConfig(config);
         sendJSON(res, 200, { ok: true, pages: myPages });
+        return;
+      }
+      if (action === 'copy') {
+        // v1.0.10：整页复制（含标签 / 小组件 / 分组 / 坐标），支持跨作用域（我的页 ↔ 访客页）
+        // posted.scope = 目标作用域；posted.srcScope = 源作用域（缺省 = 目标作用域）
+        if (myPages.length >= 12) { sendJSON(res, 400, { error: '页面数量已达上限（12）' }); return; }
+        const tgtScope = scope;
+        const srcScope = (posted && (posted.srcScope === 'guest' || posted.srcScope === 'mine')) ? posted.srcScope : tgtScope;
+        const srcPages = (srcScope === tgtScope) ? myPages : pagesOf(sess, srcScope);
+        if (!srcPages) { sendJSON(res, 401, { error: 'unauthorized' }); return; }
+        const src = srcPages.find((x) => x.id === String((posted && posted.srcId) || ''));
+        if (!src) { sendJSON(res, 404, { error: '源页面不存在' }); return; }
+        let n = myPages.length + 1, id;
+        do { id = 'p' + n++; } while (myPages.some((p) => p.id === id));
+        const dupe = JSON.parse(JSON.stringify(src));
+        dupe.id = id;
+        dupe.name = nameOf(posted && posted.name, (src.name || '页面') + ' 副本').slice(0, 24);
+        // 重编 id，避免与源页/目标页的标签组件分组 id 冲突
+        const remapT = {}, remapG = {}, remapW = {};
+        dupe.tabs = (dupe.tabs || []).map((t, i) => {
+          const nid = id + 't' + (i + 1); remapT[t.id] = nid; t.id = nid; return t;
+        });
+        dupe.widgets = (dupe.widgets || []).map((w, i) => {
+          const nid = id + 'w' + (i + 1); remapW[w.id] = nid; w.id = nid; return w;
+        });
+        dupe.groups = (dupe.groups || []).map((g, i) => {
+          const nid = id + 'g' + (i + 1); remapG[g.id] = nid; g.id = nid;
+          g.name = String(g.name || '新建分组');
+          return g;
+        });
+        (dupe.tabs || []).forEach((t) => { if (t.group && remapG[t.group]) t.group = remapG[t.group]; });
+        dupe.layout = dupe.layout || {};
+        const srcOrder = dupe.layout.order || [];
+        dupe.layout.order = srcOrder.map((k) => {
+          if (k.indexOf('t:') === 0) return 't:' + (remapT[k.slice(2)] || k.slice(2));
+          if (k.indexOf('g:') === 0) return 'g:' + (remapG[k.slice(2)] || k.slice(2));
+          if (k.indexOf('w:') === 0) return 'w:' + (remapW[k.slice(2)] || k.slice(2));
+          return k;
+        });
+        dupe.layout.pos = remapKeys(dupe.layout.pos, remapT, remapG, remapW);
+        dupe.layout.posMobile = remapKeys(dupe.layout.posMobile, remapT, remapG, remapW);
+        const at = Math.min(myPages.length, Math.max(0, parseInt(posted && posted.at, 10) || myPages.length));
+        myPages.splice(at, 0, dupe);
+        saveConfig(config);
+        sendJSON(res, 200, { ok: true, pages: myPages, pageId: id });
         return;
       }
       sendJSON(res, 400, { error: 'unknown action' });
@@ -2232,6 +2309,7 @@ const server = http.createServer(async (req, res) => {
       const brief = (u) => ({
         id: u.id, user: u.user, role: 'user', createdAt: u.createdAt,
         avatar: u.avatar || '',
+        isAdmin: u.isAdmin === true,   // v1.0.10：管理员协管标记
         canEdit: u.canEdit !== false,    // v1.0.3：权限开关（缺省允许）
         canUpload: u.canUpload !== false,
         pages: (u.pages || []).length,
@@ -2307,11 +2385,22 @@ const server = http.createServer(async (req, res) => {
       }
       if (action === 'perms') {
         // v1.0.3：设置用户权限（编辑 / 上传），即时生效，无需对方重新登录
+        // v1.0.10：isAdmin —— 管理员协管；切换后使该用户会话失效，重新登录生效
         const u = findUser(posted && posted.id);
         if (!u) { sendJSON(res, 404, { ok: false, error: '用户不存在' }); return; }
         if (typeof posted.canEdit === 'boolean') u.canEdit = posted.canEdit;
         if (typeof posted.canUpload === 'boolean') u.canUpload = posted.canUpload;
+        let roleChanged = false;
+        if (typeof posted.isAdmin === 'boolean' && u.isAdmin !== posted.isAdmin) {
+          u.isAdmin = posted.isAdmin;
+          roleChanged = true;
+        }
         saveConfig(config);
+        if (roleChanged) {
+          // 该用户的所有会话（含曾以管理员待遇登录的）全部失效，重新登录按新角色生效
+          SESSIONS.forEach((v, t) => { if (v.uid && v.uid === u.id) SESSIONS.delete(t); });
+          saveSessions();
+        }
         sendJSON(res, 200, { ok: true, users: config.users.map(brief) });
         return;
       }

@@ -72,6 +72,12 @@
   <div id="editScopeBanner" class="hidden" data-scope="mine" aria-live="polite">
     <span class="esb-dot"></span>
     <span id="editScopeTxt"></span>
+    <!-- v1.0.10：编辑模式内直接切换作用域与分页面（访客页仅管理员可见） -->
+    <select id="editScopeSel" class="esb-sel hidden" title="选择要编辑的页面组">
+      <option value="mine">我的页</option>
+      <option value="guest">访客公开页</option>
+    </select>
+    <select id="editPageSel" class="esb-sel" title="选择要编辑的分页面"></select>
     <button id="editScopeClose" type="button" title="退出编辑模式">退出</button>
   </div>
 
@@ -222,6 +228,14 @@
             <div class="ie-row" style="gap:8px">
               <label style="flex:1">毛玻璃(px)<input id="weBlur" type="number" min="0" max="40" placeholder="跟随" /></label>
               <label style="flex:1">圆角(px)<input id="weRadius" type="number" min="0" max="40" placeholder="跟随" /></label>
+            </div>
+            <!-- v1.0.10：倒数日设置 -->
+            <div id="weCdWrap" style="display:none;border-top:1px dashed rgba(255,255,255,.25);margin-top:8px;padding-top:10px">
+              <div class="ie-row" style="gap:8px">
+                <label style="flex:2">倒数日标题<input id="weCdTitle" type="text" maxlength="30" placeholder="例如：距离春节" /></label>
+                <label style="flex:1">目标日期<input id="weCdDate" type="date" /></label>
+              </div>
+              <div class="ie-hint">倒计时按「天」计算：当天显示「今天」，已过显示「已过 N 天」。</div>
             </div>
           </div>
         </div>

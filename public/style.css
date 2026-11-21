@@ -959,6 +959,17 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
   background: rgba(255,255,255,.22); color: #fff; font-size: 12px; font-weight: 700; line-height: 1.4;
 }
 #editScopeClose:hover { background: rgba(255,255,255,.36); }
+/* v1.0.10：横幅内嵌作用域 / 分页面下拉框 */
+.esb-sel {
+  flex: 0 1 auto; min-width: 0; max-width: 150px;
+  border: 1px solid rgba(255,255,255,.35); border-radius: 8px;
+  background: rgba(255,255,255,.16); color: #fff;
+  font: inherit; font-size: 12px; font-weight: 600;
+  padding: 3px 6px; cursor: pointer; outline: none;
+}
+.esb-sel option { color: #1e293b; font-weight: 600; }
+.esb-sel.hidden { display: none; }
+.esb-sel:focus { border-color: rgba(255,255,255,.7); }
 @media (max-width: 760px) {
   #editScopeBanner { top: 10px; right: 10px; left: auto; transform: none; font-size: 12px; max-width: 78vw; }
 }
@@ -976,6 +987,14 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
   border-radius: var(--w-radius, var(--radius));
   backdrop-filter: blur(var(--w-blur, var(--glass-blur, 14px)));
   -webkit-backdrop-filter: blur(var(--w-blur, var(--glass-blur, 14px)));
+  /* v1.0.10：默认更柔和的玻璃质感 —— 顶部内高光 + 悬停轻浮起 */
+  box-shadow: var(--w-shadow, var(--shadow)), inset 0 1px 0 rgba(255,255,255,.14);
+  transition: box-shadow .2s ease, transform .2s ease, border-color .2s ease;
+}
+.board-item.group:hover > .panel {
+  border-color: var(--w-border, rgba(255,255,255,.3));
+  transform: translateY(-2px);
+  box-shadow: var(--w-shadow, var(--shadow)), inset 0 1px 0 rgba(255,255,255,.14), 0 10px 30px rgba(0,0,0,.28);
 }
 /* v1.0.7：分组特效与小组件同款 */
 .board-item.group > .panel.fx-glow { box-shadow: 0 0 0 1px rgba(255,255,255,0.35), 0 0 30px rgba(255,255,255,0.32); }
@@ -1367,3 +1386,89 @@ body.on-tour .corner-actions { transform: translateX(0); opacity: 1; pointer-eve
   .tour-title { font-size: 15.5px; }
   .tour-desc { font-size: 12.5px; }
 }
+
+/* ---------- v1.0.10：天气组件去掉毛玻璃（背景渐变本身是实色，模糊只会显得浑浊） ---------- */
+.board-item.widget[data-type="weather"] > .panel {
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: transparent;
+}
+
+/* ---------- v1.0.10：新小组件（倒数日 / 表盘钟 / 电子表钟 / 秒表 / 计时器） ---------- */
+/* 倒数日 */
+.wcd {
+  height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2%; text-align: center;
+  padding: 6px;
+}
+.wcd-title { font-size: calc(clamp(11px, 9cqh, 16px) * var(--w-fs-scale, 1)); color: var(--text-dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wcd-num {
+  font-size: calc(clamp(30px, 46cqh, 92px) * var(--w-fs-scale, 1));
+  font-weight: 700; line-height: 1; letter-spacing: -.02em;
+  background: linear-gradient(135deg, var(--w-accent, #60a5fa), var(--w-accent2, #a78bfa));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.wcd-unit { font-size: calc(clamp(11px, 8cqh, 15px) * var(--w-fs-scale, 1)); color: var(--text-dim); }
+.wcd-date { font-size: calc(clamp(10px, 7cqh, 13px) * var(--w-fs-scale, 1)); color: var(--text-dim); opacity: .85; }
+
+/* 表盘钟 */
+.wanalogs, .wanalog { height: 100%; display: flex; align-items: center; justify-content: center; padding: 4px; }
+.wa-svg { width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
+.wa-face { fill: rgba(255,255,255,.06); stroke: rgba(255,255,255,.22); stroke-width: 1.6; }
+body.panel-light .wa-face { fill: rgba(15,32,58,.05); stroke: rgba(15,32,58,.22); }
+.wa-tick { stroke: rgba(255,255,255,.3); stroke-width: 1.4; stroke-linecap: round; }
+.wa-tick.major { stroke: rgba(255,255,255,.66); stroke-width: 2.4; }
+body.panel-light .wa-tick { stroke: rgba(15,32,58,.3); }
+body.panel-light .wa-tick.major { stroke: rgba(15,32,58,.66); }
+.wa-hand { stroke: rgba(255,255,255,.92); stroke-linecap: round; }
+body.panel-light .wa-hand { stroke: rgba(15,32,58,.9); }
+.wa-hand.hh { stroke-width: 4.4; }
+.wa-hand.mh { stroke-width: 3; }
+.wa-hand.sh { stroke: var(--w-accent, #60a5fa); stroke-width: 1.6; }
+.wa-pin { fill: var(--w-accent, #60a5fa); }
+
+/* 电子表钟 */
+.wdigit {
+  height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2%;
+  font-family: var(--font-time, ui-monospace, 'SF Mono', Consolas, monospace);
+  font-variant-numeric: tabular-nums;
+}
+.wd-time {
+  font-size: calc(clamp(26px, 40cqh, 86px) * var(--w-fs-scale, 1));
+  font-weight: 600; line-height: 1; letter-spacing: .02em;
+  text-shadow: 0 0 18px rgba(96,165,250,.35);
+}
+.wd-date { font-size: calc(clamp(10px, 8cqh, 14px) * var(--w-fs-scale, 1)); color: var(--text-dim); }
+
+/* 秒表 / 计时器 */
+.wtimer {
+  height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 4%; padding: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.wt-disp { font-size: calc(clamp(20px, 34cqh, 64px) * var(--w-fs-scale, 1)); font-weight: 650; line-height: 1; letter-spacing: .01em; }
+.wt-cs { font-size: .5em; color: var(--text-dim); font-weight: 500; }
+.wt-set { display: flex; align-items: center; gap: 4px; font-size: calc(clamp(10px, 8cqh, 13px) * var(--w-fs-scale, 1)); color: var(--text-dim); }
+.wt-set input {
+  width: 44px; text-align: center; padding: 3px 4px;
+  border: 1px solid var(--glass-border); border-radius: 7px;
+  background: rgba(255,255,255,.08); color: inherit; font: inherit; font-size: 12px;
+}
+body.panel-light .wt-set input { background: rgba(15,32,58,.06); }
+.wt-btns { display: flex; gap: 8px; }
+.wt-btn {
+  padding: 4px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--glass-border);
+  background: rgba(255,255,255,.1); color: inherit;
+  font: inherit; font-size: calc(clamp(11px, 8.5cqh, 13px) * var(--w-fs-scale, 1)); font-weight: 600;
+  transition: background .15s, transform .12s;
+}
+body.panel-light .wt-btn { background: rgba(15,32,58,.07); }
+.wt-btn:hover { background: rgba(255,255,255,.2); }
+body.panel-light .wt-btn:hover { background: rgba(15,32,58,.14); }
+.wt-btn:active { transform: scale(.96); }
+.wt-btn.wt-start { background: linear-gradient(135deg, #3b82f6, #2563eb); border-color: transparent; color: #fff; }
+.wt-btn.wt-start:hover { filter: brightness(1.12); background: linear-gradient(135deg, #3b82f6, #2563eb); }
+.wtimer[data-wstate="run"] .wt-disp { color: var(--w-accent, #60a5fa); }
+.wtimer[data-wstate="alarm"] .wt-disp { animation: wtAlarm .5s steps(2, jump-none) infinite; color: #f87171; }
+@keyframes wtAlarm { 0% { opacity: 1; } 100% { opacity: .25; } }

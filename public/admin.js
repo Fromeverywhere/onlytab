@@ -631,7 +631,8 @@ function renderTabs() {
 }
 
 // ---------- 小组件标签 / 字体等公共定义（实例编辑已移到首页右键弹窗） ----------
-var WIDGET_LABELS = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟', search: '搜索框' };
+var WIDGET_LABELS = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟', search: '搜索框',
+  countdown: '倒数日', clockAnalog: '表盘钟', clockDigital: '电子表钟', stopwatch: '秒表', timer: '计时器' };
 var FONT_CHOICES = [
   { v: '', n: '跟随全局' },
   { v: 'PingFang SC', n: '苹方' },
@@ -757,18 +758,29 @@ function renderTypeDefaults() {
     return;
   }
   if (card) card.style.display = '';
-  box.innerHTML = '';
-  ['weather', 'calendar', 'image', 'clock', 'search'].forEach(function (t) {
-    var item = document.createElement('div');
-    item.className = 'wedit';
-    var st = typeDefaultStyleObj(t);
-    item.innerHTML = '<div class="whd"><div class="wtype">' + WIDGET_LABELS[t] + '</div>' +
-      '<label style="margin:0;font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">' +
-      '<input type="checkbox" class="td-name" data-t="' + t + '"' + (st.showName === false ? '' : ' checked') + '> 显示名称</label></div>' +
-      typeStyleBlockHtml(t);
-    box.appendChild(item);
-    bindTypeStyleBlock(item, t);
-  });
+  var TYPES = ['clock', 'clockDigital', 'clockAnalog', 'search', 'weather', 'calendar', 'image', 'countdown', 'stopwatch', 'timer'];
+  // v1.0.10：改为「类型下拉框 + 单个编辑块」，替代原来全部平铺的长列表
+  var selId = 'tdTypeSel';
+  var cur = box.dataset.t || 'clock';
+  if (TYPES.indexOf(cur) < 0) cur = 'clock';
+  box.innerHTML =
+    '<div style="margin-bottom:10px;max-width:280px;"><label class="wlabel">选择小组件类型</label>' +
+    '<select id="' + selId + '">' + TYPES.map(function (t) {
+      return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + (WIDGET_LABELS[t] || t) + '</option>';
+    }).join('') + '</select></div>' +
+    '<div id="tdTypeBlock"></div>';
+  var block = document.getElementById('tdTypeBlock');
+  var st = typeDefaultStyleObj(cur);
+  block.innerHTML = '<div class="wedit">' +
+    '<div class="whd"><div class="wtype">' + (WIDGET_LABELS[cur] || cur) + ' 默认样式</div>' +
+    '<label style="margin:0;font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">' +
+    '<input type="checkbox" class="td-name" data-t="' + cur + '"' + (st.showName === false ? '' : ' checked') + '> 显示名称</label></div>' +
+    typeStyleBlockHtml(cur) + '</div>';
+  bindTypeStyleBlock(block, cur);
+  document.getElementById(selId).onchange = function () {
+    box.dataset.t = this.value;
+    renderTypeDefaults();
+  };
 }
 // ---------- 渲染：引擎 ----------
 function renderEngines() {
@@ -2659,26 +2671,28 @@ function renderUsers() {
     var d = '';
     try { d = new Date(u.createdAt || Date.now()).toLocaleDateString('zh-CN'); } catch (e) {}
     var canEdit = u.canEdit !== false, canUpload = u.canUpload !== false;
+    var isAdminUser = u.isAdmin === true;
     return '<div class="uitem">' +
       '<div class="uhd">' + uavatarHTML(u.user, u.avatar) +
-        '<span class="uname">' + escapeHtml(u.user) + '</span><span class="ubadge">用户</span></div>' +
+        '<span class="uname">' + escapeHtml(u.user) + '</span>' + (isAdminUser ? '<span class="ubadge admin">管理员</span>' : '<span class="ubadge">用户</span>') + '</div>' +
       '<div class="umeta">' + (u.pages || 0) + ' 个分页面 · ' + (u.tabs || 0) + ' 个标签' + (d ? ' · ' + escapeHtml(d) + ' 创建' : '') +
-        ' · 权限：' + (canEdit ? '可编辑' : '<span style="color:#dc2626;">禁编辑</span>') +
-        ' / ' + (canUpload ? '可上传' : '<span style="color:#dc2626;">禁上传</span>') + '</div>' +
+        ' · 权限：' + (isAdminUser ? '<b>管理员（全部权限）</b>' : (canEdit ? '可编辑' : '<span style="color:#dc2626;">禁编辑</span>') +
+        ' / ' + (canUpload ? '可上传' : '<span style="color:#dc2626;">禁上传</span>')) + '</div>' +
       '<div class="ubtns">' +
-        '<button class="btn ghost sm" type="button" data-uperm-edit="' + escapeAttr(u.id) + '" title="允许/禁止该用户编辑自己的标签、分页面与组件">' + (canEdit ? '编辑：开' : '编辑：关') + '</button>' +
-        '<button class="btn ghost sm" type="button" data-uperm-up="' + escapeAttr(u.id) + '" title="允许/禁止该用户上传图片文件做图标">' + (canUpload ? '上传：开' : '上传：关') + '</button>' +
+        '<button class="btn ghost sm' + (isAdminUser ? ' on' : '') + '" type="button" data-uperm-admin="' + escapeAttr(u.id) + '" title="开启后该用户拥有管理员权限：可进控制台、编辑全站与访客公开页；关闭后重新登录生效">' + (isAdminUser ? '管理员：开' : '设为管理员') + '</button>' +
+        '<button class="btn ghost sm" type="button" data-uperm-edit="' + escapeAttr(u.id) + '" title="允许/禁止该用户编辑自己的标签、分页面与组件"' + (isAdminUser ? ' disabled' : '') + '>' + (canEdit ? '编辑：开' : '编辑：关') + '</button>' +
+        '<button class="btn ghost sm" type="button" data-uperm-up="' + escapeAttr(u.id) + '" title="允许/禁止该用户上传图片文件做图标"' + (isAdminUser ? ' disabled' : '') + '>' + (canUpload ? '上传：开' : '上传：关') + '</button>' +
         '<button class="btn ghost sm" type="button" data-upass="' + escapeAttr(u.id) + '">重置密码</button>' +
         '<button class="btn ghost sm" type="button" data-urname="' + escapeAttr(u.id) + '">改名</button>' +
         '<button class="btn danger sm" type="button" data-udel="' + escapeAttr(u.id) + '">删除</button>' +
       '</div></div>';
   }).join('');
   box.innerHTML = admin + items;
-  // v1.0.3：权限开关（编辑 / 上传），服务端即时生效
+  // v1.0.3：权限开关（编辑 / 上传），服务端即时生效；v1.0.10：管理员协管
   function togglePerm(btn, uid, key) {
     var u = USERS.filter(function (x) { return x.id === uid; })[0];
     if (!u) return;
-    var next = !(u[key] !== false); // 当前缺省 = 开
+    var next = key === 'isAdmin' ? !(u.isAdmin === true) : !(u[key] !== false); // 当前缺省 = 开
     btn.disabled = true;
     var payload = { action: 'perms', id: u.id };
     payload[key] = next;
@@ -2686,15 +2700,22 @@ function renderUsers() {
       .then(function (r) { return r.json(); })
       .then(function (j) {
         btn.disabled = false;
-        if (j.ok) { USERS = j.users || []; renderUsers(); userStatus('已更新「' + u.user + '」的权限，即时生效', true); }
+        if (j.ok) {
+          USERS = j.users || []; renderUsers();
+          userStatus(key === 'isAdmin'
+            ? (next ? '已将「' + u.user + '」设为管理员，该用户重新登录后生效' : '已收回「' + u.user + '」的管理员权限，重新登录后生效')
+            : '已更新「' + u.user + '」的权限，即时生效', true);
+        }
         else userStatus(j.error || '权限更新失败', false);
       })
       .catch(function (e) { btn.disabled = false; userStatus('权限更新失败：' + e.message, false); });
   }
-  box.querySelectorAll('[data-uperm-edit], [data-uperm-up]').forEach(function (b) {
+  box.querySelectorAll('[data-uperm-edit], [data-uperm-up], [data-uperm-admin]').forEach(function (b) {
     b.onclick = function () {
-      var uid = b.dataset.upermEdit || b.dataset.upermUp || '';
-      togglePerm(b, uid, b.hasAttribute('data-uperm-edit') ? 'canEdit' : 'canUpload');
+      var uid = b.dataset.upermEdit || b.dataset.upermUp || b.dataset.upermAdmin || '';
+      var key = b.hasAttribute('data-uperm-edit') ? 'canEdit' : b.hasAttribute('data-uperm-up') ? 'canUpload' : 'isAdmin';
+      if (key === 'isAdmin' && !confirm('确认切换该用户的管理员权限？该用户会被强制退出登录，重新登录后按新角色生效。')) return;
+      togglePerm(b, uid, key);
     };
   });
   box.querySelectorAll('[data-upass]').forEach(function (b) {

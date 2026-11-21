@@ -540,13 +540,28 @@ function applyBackground(cfg) {
 // ---------- 时钟 ----------
 var _clockFittedLen = 0;
 // v1.0.7：时钟文本格式统一从这里出（渲染时就画当前时间，切页不再闪「--:-- / 加载中…」）
-function fmtClockParts() {
+function fmtClockParts(withSeconds) {
   var now = new Date();
   var p = function (n) { return n < 10 ? '0' + n : '' + n; };
   var t = p(now.getHours()) + ':' + p(now.getMinutes());
-  if (SHOW_SECONDS) t += ':' + p(now.getSeconds());
+  if (withSeconds || SHOW_SECONDS) t += ':' + p(now.getSeconds());
   var dTxt = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 星期' + WEEK[now.getDay()];
   return { t: t, d: dTxt };
+}
+// v1.0.10：倒数日文本（目标日期 YYYY-MM-DD）
+function fmtCountdown(target) {
+  var s = String(target || '').trim();
+  var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (!m) return { num: '--', unit: '天', dateTxt: '请设置目标日期' };
+  var y = parseInt(m[1], 10), mo = parseInt(m[2], 10) - 1, da = parseInt(m[3], 10);
+  var tgt = new Date(y, mo, da);
+  var now = new Date();
+  var day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var diff = Math.round((tgt - day0) / 86400000);
+  var dateTxt = y + '年' + (mo + 1) + '月' + da + '日';
+  if (diff === 0) return { num: '今天', unit: '', dateTxt: dateTxt };
+  if (diff < 0) return { num: String(-diff), unit: '天已过', dateTxt: dateTxt };
+  return { num: String(diff), unit: '天', dateTxt: dateTxt };
 }
 function tickClock() {
   var c = fmtClockParts(), t = c.t, dTxt = c.d;
@@ -555,8 +570,135 @@ function tickClock() {
   Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clock"] .wc-date'), function (el) { el.textContent = dTxt; });
   // v1.0.5：文本长度变化（分钟跳动 / 秒显隐切换）时重新自动撑满字号
   if (t.length !== _clockFittedLen) { _clockFittedLen = t.length; fitClockWidgets(); }
+  // v1.0.10：电子表钟（带秒）与倒数日同步刷新
+  var ds = fmtClockParts(true);
+  Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clockDigital"] .wd-time'), function (el) { el.textContent = ds.t; });
+  Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clockDigital"] .wd-date'), function (el) { el.textContent = ds.d; });
+  Array.prototype.forEach.call(document.querySelectorAll('.board-item.widget[data-type="countdown"]'), function (item) {
+    var w = findWidget((item.dataset.id || '').replace(/^w:/, ''));
+    if (!w) return;
+    var cd = fmtCountdown(w.target);
+    var n = item.querySelector('.wcd-num'), u = item.querySelector('.wcd-unit'), dt = item.querySelector('.wcd-date');
+    if (n) n.textContent = cd.num;
+    if (u) u.textContent = cd.unit;
+    if (dt) dt.textContent = cd.dateTxt;
+  });
+  tickAnalogClocks();
   // v0.11：每 20 秒检查一次主题（自定义时段到点 / 系统深浅色变化时自动切换）
   if ((++THEME_TICK % 20) === 0) refreshTheme();
+}
+// v1.0.10：表盘钟指针
+function tickAnalogClocks() {
+  var now = new Date();
+  var sec = now.getSeconds() + now.getMilliseconds() / 1000;
+  var min = now.getMinutes() + sec / 60;
+  var hr = (now.getHours() % 12) + min / 60;
+  Array.prototype.forEach.call(document.querySelectorAll('.board-item.widget[data-type="clockAnalog"]'), function (item) {
+    function rot(cls, ang) {
+      var el = item.querySelector(cls);
+      if (el) el.setAttribute('transform', 'rotate(' + ang.toFixed(2) + ' 50 50)');
+    }
+    rot('.wa-hand.hh', hr * 30);
+    rot('.wa-hand.mh', min * 6);
+    rot('.wa-hand.sh', sec * 6);
+  });
+}
+// v1.0.10：秒表 / 计时器 —— 本地运行状态（不落库），刷新即清零
+var _swTimer = null;
+function swState(item) {
+  if (!item._sw) item._sw = { mode: 'idle', base: 0, startedAt: 0 }; // base=已累计 ms
+  return item._sw;
+}
+function swFmt(ms) {
+  var cs = Math.floor(ms / 10) % 100;
+  var s = Math.floor(ms / 1000) % 60;
+  var m = Math.floor(ms / 60000);
+  var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+  return { main: p(m) + ':' + p(s), cs: '.' + p(cs), ms: ms };
+}
+function swPaint(item) {
+  var st = swState(item);
+  var cur = st.mode === 'run' ? (Date.now() - st.startedAt + st.base) : st.base;
+  // 计时器待机时显示设定的目标时长
+  if (item.dataset.type === 'timer' && st.mode === 'idle' && !st.base) cur = st.limit || timerLimit(item);
+  var f = swFmt(st.mode === 'alarm' ? 0 : cur);
+  var d = item.querySelector('.wt-disp');
+  if (d) d.innerHTML = esc(f.main) + '<span class="wt-cs">' + esc(f.cs) + '</span>';
+  var btn = item.querySelector('.wt-start');
+  if (btn) btn.textContent = st.mode === 'run' ? '暂停' : (st.mode === 'idle' ? '开始' : '继续');
+  item.dataset.wstate = st.mode;
+}
+// 重绘后初始化秒表/计时器显示
+function swInitAll() {
+  Array.prototype.forEach.call(document.querySelectorAll('.board-item.widget[data-type="stopwatch"],.board-item.widget[data-type="timer"]'), swPaint);
+}
+function swEnsureTimer() {
+  if (_swTimer) return;
+  _swTimer = setInterval(function () {
+    var any = false;
+    Array.prototype.forEach.call(document.querySelectorAll('.board-item.widget[data-type="stopwatch"],.board-item.widget[data-type="timer"]'), function (item) {
+      var st = swState(item);
+      if (st.mode !== 'run') return;
+      any = true;
+      swPaint(item);
+      // 计时器到点：响铃提示 + 停表
+      if (item.dataset.type === 'timer' && Date.now() - st.startedAt + st.base >= st.limit) {
+        st.mode = 'alarm'; st.base = st.limit;
+        swPaint(item);
+        toast('⏰ 计时结束！');
+        try { document.title = '⏰ 计时结束 - OnlyTab'; setTimeout(function () { document.title = document.title.replace('⏰ 计时结束 - ', ''); }, 6000); } catch (e) {}
+      }
+    });
+    if (!any && _swTimer) { clearInterval(_swTimer); _swTimer = null; }
+  }, 100);
+}
+function swBind() {
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.wt-btn');
+    if (!b) return;
+    var item = b.closest('.board-item.widget');
+    if (!item || ['stopwatch', 'timer'].indexOf(item.dataset.type) < 0) return;
+    var st = swState(item);
+    if (b.classList.contains('wt-start')) {
+      if (st.mode === 'run') { st.base = Date.now() - st.startedAt + st.base; st.mode = 'pause'; }
+      else if (st.mode !== 'alarm') { st.startedAt = Date.now(); st.mode = 'run'; if (item.dataset.type === 'timer' && st.base <= 0) st.limit = timerLimit(item); }
+      else { st.mode = 'idle'; st.base = 0; st.startedAt = Date.now(); if (item.dataset.type === 'timer') { st.limit = timerLimit(item); st.mode = 'run'; } }
+    } else if (b.classList.contains('wt-reset')) {
+      st.mode = 'idle'; st.base = 0;
+      if (item.dataset.type === 'timer') st.limit = timerLimit(item);
+    }
+    swPaint(item);
+    if (item.dataset.type === 'timer' && st.mode === 'run') swPaintTimerRemain(item);
+    swEnsureTimer();
+  });
+  // 计时器改分钟/秒：未运行时立即刷新显示
+  document.addEventListener('input', function (e) {
+    if (!e.target.classList || !(e.target.classList.contains('wt-min') || e.target.classList.contains('wt-sec'))) return;
+    var item = e.target.closest('.board-item.widget[data-type="timer"]');
+    if (!item) return;
+    var st = swState(item);
+    if (st.mode === 'run' || st.mode === 'pause') return;
+    st.limit = timerLimit(item);
+    swPaintTimerRemain(item);
+  });
+  // 输入框 / 按钮不触发拖动
+  document.addEventListener('pointerdown', function (e) {
+    if (e.target.closest && e.target.closest('.wtimer .wt-btn, .wtimer input, [data-nodrag]')) {
+      e.stopPropagation();
+    }
+  }, true);
+}
+function timerLimit(item) {
+  var mi = parseInt((item.querySelector('.wt-min') || {}).value, 10) || 0;
+  var se = parseInt((item.querySelector('.wt-sec') || {}).value, 10) || 0;
+  return Math.max(1000, (mi * 60 + se) * 1000);
+}
+function swPaintTimerRemain(item) {
+  var st = swState(item);
+  var remain = Math.max(0, (st.limit || timerLimit(item)) - (st.mode === 'run' ? Date.now() - st.startedAt + st.base : st.base));
+  var f = swFmt(remain);
+  var d = item.querySelector('.wt-disp');
+  if (d) d.innerHTML = esc(f.main) + '<span class="wt-cs">' + esc(f.cs) + '</span>';
 }
 
 // v1.0.5：时钟小组件时间字号自动撑满 —— 按面板可用宽高算出最大字号（用户可用「字号缩放 %」调小）
@@ -1228,7 +1370,8 @@ function resizeControls(w) {
   }).join('');
 }
 
-var WIDGET_NAMES = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟', search: '搜索' };
+var WIDGET_NAMES = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟', search: '搜索',
+  countdown: '倒数日', clockAnalog: '表盘钟', clockDigital: '电子表钟', stopwatch: '秒表', timer: '计时器' };
 
 function widgetHTML(w) {
   var id = 'w:' + w.id;
@@ -1304,6 +1447,52 @@ function widgetHTML(w) {
         : '<div class="wimg-link">' + imTag2 + '</div>';
     }
     return open + body + '</div>' + label + ctrl + '</div>';
+  }
+  // v1.0.10：倒数日
+  if (w.type === 'countdown') {
+    var cd = fmtCountdown(w.target);
+    return open + '<div class="wcd"><div class="wcd-title">' + esc(String(w.title || '').trim() || '倒数日') + '</div>' +
+      '<div class="wcd-num">' + esc(cd.num) + '</div>' +
+      '<div class="wcd-unit">' + esc(cd.unit) + '</div>' +
+      '<div class="wcd-date">' + esc(cd.dateTxt) + '</div></div></div>' + label + ctrl + '</div>';
+  }
+  // v1.0.10：表盘钟（SVG 指针）
+  if (w.type === 'clockAnalog') {
+    return open + '<div class="wanalog"><svg class="wa-svg" viewBox="0 0 100 100" aria-hidden="true">' +
+      '<circle class="wa-face" cx="50" cy="50" r="46" />' +
+      Array.prototype.map.call(Array.apply(null, Array(12)), function (_, i) {
+        var a = i * 30 * Math.PI / 180;
+        var x1 = 50 + Math.sin(a) * (i % 3 === 0 ? 37 : 40), y1 = 50 - Math.cos(a) * (i % 3 === 0 ? 37 : 40);
+        var x2 = 50 + Math.sin(a) * 43, y2 = 50 - Math.cos(a) * 43;
+        return '<line class="wa-tick' + (i % 3 === 0 ? ' major' : '') + '" x1="' + x1.toFixed(2) + '" y1="' + y1.toFixed(2) + '" x2="' + x2.toFixed(2) + '" y2="' + y2.toFixed(2) + '" />';
+      }).join('') +
+      '<line class="wa-hand hh" x1="50" y1="50" x2="50" y2="27" />' +
+      '<line class="wa-hand mh" x1="50" y1="50" x2="50" y2="18" />' +
+      '<line class="wa-hand sh" x1="50" y1="55" x2="50" y2="14" />' +
+      '<circle class="wa-pin" cx="50" cy="50" r="3" />' +
+      '</svg></div></div>' + label + ctrl + '</div>';
+  }
+  // v1.0.10：电子表钟（HH:MM:SS + 日期）
+  if (w.type === 'clockDigital') {
+    var dck = fmtClockParts(true);
+    return open + '<div class="wdigit"><div class="wd-time">' + esc(dck.t) + '</div><div class="wd-date">' + esc(dck.d) + '</div></div></div>' + label + ctrl + '</div>';
+  }
+  // v1.0.10：秒表 / 计时器（本地运行，不落库）
+  if (w.type === 'stopwatch') {
+    return open + '<div class="wtimer" data-wstate="idle"><div class="wt-disp">00:00<span class="wt-cs">.00</span></div>' +
+      '<div class="wt-btns">' +
+        '<button type="button" class="wt-btn wt-start" data-nodrag="1">开始</button>' +
+        '<button type="button" class="wt-btn wt-reset" data-nodrag="1">清零</button>' +
+      '</div></div></div>' + label + ctrl + '</div>';
+  }
+  if (w.type === 'timer') {
+    return open + '<div class="wtimer" data-wstate="idle"><div class="wt-disp">05:00<span class="wt-cs">.00</span></div>' +
+      '<div class="wt-set"><input type="number" class="wt-min" data-nodrag="1" min="0" max="99" value="5" title="分钟" />分' +
+      '<input type="number" class="wt-sec" data-nodrag="1" min="0" max="59" value="0" title="秒" />秒</div>' +
+      '<div class="wt-btns">' +
+        '<button type="button" class="wt-btn wt-start" data-nodrag="1">开始</button>' +
+        '<button type="button" class="wt-btn wt-reset" data-nodrag="1">重置</button>' +
+      '</div></div></div>' + label + ctrl + '</div>';
   }
   // calendar（默认）
   return open + '<div class="calendar-head">' +
@@ -1758,7 +1947,7 @@ function setPos(pos, quiet) {
   PAGE.layout[store.field] = pos;
   applyPosToDOM();
   if (!CAN_EDIT) return;
-  var body = { pageId: PAGE.id };
+  var body = scopeField({ pageId: PAGE.id });
   body[store.field] = pos;
   fetch('/api/order', {
     method: 'POST', headers: adminHeaders(),
@@ -1847,6 +2036,7 @@ function refreshBoard() {
   renderCalendar();
   initCarousels();
   bindWidgetSearches(); // v1.0.3：搜索小组件实例绑定（重绘后重新挂事件）
+  swInitAll();       // v1.0.10：秒表/计时器显示初始化
   syncTopClock();
   tickClock();       // v1.0.7：重绘后立即校准时钟文本（渲染时已带当前时间，这里兜底）
   fitClockWidgets(); // v1.0.5：时钟字号自动撑满
@@ -2097,7 +2287,7 @@ function deleteTabDirect(id) {
   if (!confirm('删除图标「' + (t.name || '') + '」？它会被移出当前分页面。')) return;
   fetch('/api/tabs', {
     method: 'POST', headers: adminHeaders(),
-    body: JSON.stringify({ pageId: PAGE.id, action: 'delete', tab: { id: id } })
+    body: JSON.stringify(scopeField({ pageId: PAGE.id, action: 'delete', tab: { id: id } }))
   }).then(function (r) { return r.json(); }).then(function (j) {
     if (!j || !j.ok) { toast((j && j.error) || '删除失败'); return; }
     applyTabResult(j);
@@ -2145,9 +2335,12 @@ function addWidgetInline(type) {
   var seq = 1, ids = (PAGE.widgets || []).map(function (w) { return w.id; });
   while (ids.indexOf('w' + seq) > -1) seq++;
   var d = { clock: { span: 6, rowSpan: 2 }, search: { span: 10, rowSpan: 1 }, weather: { span: 4, rowSpan: 3 },
-    calendar: { span: 4, rowSpan: 4 }, image: { span: 4, rowSpan: 2 } }[type] || { span: 4, rowSpan: 2 };
+    calendar: { span: 4, rowSpan: 4 }, image: { span: 4, rowSpan: 2 },
+    countdown: { span: 3, rowSpan: 2 }, clockAnalog: { span: 2, rowSpan: 2 }, clockDigital: { span: 6, rowSpan: 2 },
+    stopwatch: { span: 3, rowSpan: 2 }, timer: { span: 3, rowSpan: 2 } }[type] || { span: 4, rowSpan: 2 };
   var nw = { id: 'w' + seq, type: type, span: d.span, rowSpan: d.rowSpan, name: '',
-    image: '', link: '', images: [], scroll: false, scrollInterval: 4, style: {} };
+    image: '', link: '', images: [], scroll: false, scrollInterval: 4,
+    title: '', target: '', style: {} };
   var list = (PAGE.widgets || []).concat([nw]);
   saveWidgets(list).then(function (j) {
     if (j && j.ok) {
@@ -2159,7 +2352,8 @@ function addWidgetInline(type) {
 }
 function openAddWidgetMenu() {
   var p = _ctxPos || { x: window.innerWidth / 2 - 80, y: window.innerHeight / 2 - 60 };
-  var items = ['clock', 'search', 'weather', 'calendar', 'image'].map(function (t) {
+  var items = ['clock', 'clockAnalog', 'clockDigital', 'search', 'weather', 'calendar', 'image',
+    'countdown', 'stopwatch', 'timer'].map(function (t) {
     return { label: WIDGET_NAMES[t] || t, icon: CTX_ICONS.widget, act: function () { addWidgetInline(t); } };
   });
   openCtx(p.x, p.y, items);
@@ -2217,6 +2411,30 @@ function adminHeaders() {
   return headers;
 }
 
+// ---------- v1.0.10：首页编辑作用域（mine 我的页 / guest 访客公开页） ----------
+// 访客公开页仅管理员可编辑；切换作用域时 CONFIG.pages 指向对应容器，保存请求带 scope 字段
+var HOME_SCOPE = 'mine';
+var MINE_PAGES = null;   // 我的页容器（boot 时备份）
+var GUEST_PAGES = [];    // 访客公开页容器（仅管理员 config 视图里有 guest.pages）
+function scopeField(obj) {
+  var o = obj || {};
+  if (HOME_SCOPE === 'guest') o.scope = 'guest';
+  return o;
+}
+function scopePagesNow() { return HOME_SCOPE === 'guest' ? GUEST_PAGES : (MINE_PAGES || CONFIG.pages); }
+function setHomeScope(scope) {
+  scope = scope === 'guest' ? 'guest' : 'mine';
+  if (scope === HOME_SCOPE) return;
+  if (scope === 'guest' && !(GUEST_PAGES && GUEST_PAGES.length)) { toast('访客公开页为空，可先在首页菜单里把我的页复制过去'); return; }
+  HOME_SCOPE = scope;
+  CONFIG.pages = scopePagesNow();
+  PAGE = CONFIG.pages[0] || PAGE;
+  try { localStorage.setItem(PAGE_KEY, PAGE.id); } catch (e) {}
+  renderPageRail(); refreshBoard(); applyPosToDOM();
+  updateEditScopeBanner();
+  toast(scope === 'guest' ? '正在编辑访客公开页（改动全站可见）' : '正在编辑我的页');
+}
+
 function setOrder(order) {
   var ids = validIds();
   var clean = order.filter(function (x) { return ids.indexOf(x) > -1; });
@@ -2227,7 +2445,7 @@ function setOrder(order) {
   if (!CAN_EDIT) return;
   fetch('/api/order', {
     method: 'POST', headers: adminHeaders(),
-    body: JSON.stringify({ pageId: PAGE.id, order: clean })
+    body: JSON.stringify(scopeField({ pageId: PAGE.id, order: clean }))
   })
     .then(function (r) { return r.json(); })
     .then(function (j) {
@@ -2267,12 +2485,12 @@ function saveGroups(payload) {
   var tabs = (PAGE.tabs || []).map(function (t) { return { id: t.id, group: t.group || '' }; });
   return fetch('/api/groups', {
     method: 'POST', headers: adminHeaders(),
-    body: JSON.stringify({
+    body: JSON.stringify(scopeField({
       pageId: PAGE.id,
       groups: (payload && payload.groups) || groups,
       tabs: (payload && payload.tabs) || tabs,
       order: (payload && payload.order) || getOrder()
-    })
+    }))
   }).then(function (r) { return r.json(); });
 }
 
@@ -2499,7 +2717,7 @@ function setGroupSize(gid, span, rowSpan) {
 function saveWidgets(widgets) {
   return fetch('/api/widgets', {
     method: 'POST', headers: adminHeaders(),
-    body: JSON.stringify({ pageId: PAGE.id, widgets: widgets })
+    body: JSON.stringify(scopeField({ pageId: PAGE.id, widgets: widgets }))
   }).then(function (r) { return r.json(); });
 }
 
@@ -3104,15 +3322,35 @@ function addPage() {
   if (name === null) return; // 取消
   fetch('/api/pages', {
     method: 'POST', headers: adminHeaders(),
-    body: JSON.stringify({ action: 'add', name: String(name || '').trim() })
+    body: JSON.stringify(scopeField({ action: 'add', name: String(name || '').trim() }))
   }).then(function (r) { return r.json(); }).then(function (j) {
     if (!j || !j.ok) { toast((j && j.error) || '新建失败'); return; }
     CONFIG.pages = j.pages;
     var p = j.pages.filter(function (x) { return x.id === j.pageId; })[0];
     if (p) { PAGE = p; try { localStorage.setItem(PAGE_KEY, p.id); } catch (e) {} }
-    renderPageRail(); refreshBoard();
-    toast('已新建分页面，可在控制台里为它添加标签');
+    renderPageRail(); refreshBoard(); updateEditScopeBanner();
+    toast('已新建分页面，右键它可编辑名称 / 图标');
   }).catch(function () { toast('新建失败（网络错误）'); });
+}
+
+function pagesPost(body, okMsg) {
+  return fetch('/api/pages', {
+    method: 'POST', headers: adminHeaders(),
+    body: JSON.stringify(scopeField(body))
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j || !j.ok) { toast((j && j.error) || '操作失败'); return null; }
+    CONFIG.pages = j.pages;
+    if (body && body.pageId && j.pages) {
+      PAGE = j.pages.filter(function (x) { return x.id === PAGE.id; })[0] || j.pages[0];
+      try { localStorage.setItem(PAGE_KEY, PAGE.id); } catch (e) {}
+    } else if (j.pageId) {
+      PAGE = j.pages.filter(function (x) { return x.id === j.pageId; })[0] || j.pages[0];
+      try { localStorage.setItem(PAGE_KEY, PAGE.id); } catch (e) {}
+    }
+    renderPageRail(); refreshBoard(); updateEditScopeBanner();
+    if (okMsg) toast(okMsg);
+    return j;
+  }).catch(function () { toast('操作失败（网络错误）'); return null; });
 }
 
 function renamePage(pid) {
@@ -3121,16 +3359,89 @@ function renamePage(pid) {
   var name = window.prompt('分页面名称', p.name);
   if (name === null) return;
   var v = String(name).trim().slice(0, 24) || p.name;
+  pagesPost({ action: 'rename', pageId: pid, name: v }, '已改名');
+}
+
+// v1.0.10：分页面右键菜单
+function deletePage(pid) {
+  var p = (CONFIG.pages || []).filter(function (x) { return x.id === pid; })[0];
+  if (!p) return;
+  if (!confirm('删除分页面「' + (p.name || pid) + '」？里面的标签、组件与分组会一起删除。')) return;
+  pagesPost({ action: 'delete', pageId: pid }, '已删除分页面');
+}
+function movePage(pid, dir) {
+  pagesPost({ action: 'move', pageId: pid, dir: dir }, dir < 0 ? '已左移' : '已右移');
+}
+function copyPage(pid, fromScope) {
+  var p = (CONFIG.pages || []).filter(function (x) { return x.id === pid; })[0];
+  var name = window.prompt('复制为新页面，名称：', p ? (p.name + ' 副本') : '');
+  if (name === null) return;
+  var body = { action: 'copy', srcId: pid, name: String(name).trim().slice(0, 24) };
+  if (fromScope === 'guest' && HOME_SCOPE === 'mine') body.scope = 'guest'; // 源是访客页
+  // 注意：copy 的目标始终是当前作用域，源页用 srcId + 源作用域区分
+  if (fromScope === 'guest' && HOME_SCOPE === 'guest') body.scope = 'guest';
+  pagesPost(body, '已复制分页面');
+}
+function pageIconPrompt(pid) {
+  var p = (CONFIG.pages || []).filter(function (x) { return x.id === pid; })[0];
+  if (!p) return;
+  var v = window.prompt('页面图标地址（/icons/xxx.png、https://... 或 preset:home / preset:grid / preset:star 等）', p.icon || '');
+  if (v === null) return;
+  pagesPost({ action: 'rename', pageId: pid, icon: String(v).trim().slice(0, 500) }, '已更新页面图标');
+}
+function pageMenuItems(pid) {
+  if (!CAN_EDIT || !permEdit()) return null;
+  var ps = (CONFIG.pages || []);
+  var idx = -1;
+  for (var k = 0; k < ps.length; k++) { if (ps[k].id === pid) { idx = k; break; } }
+  var items = [
+    { label: '编辑页面名称…', icon: CTX_ICONS.edit, act: function () { renamePage(pid); } },
+    { label: '编辑页面图标…', icon: CTX_ICONS.style || CTX_ICONS.edit, act: function () { pageIconPrompt(pid); } },
+    { sep: true },
+    { label: '复制此页面…', icon: CTX_ICONS.copy, act: function () { copyPage(pid, HOME_SCOPE); } },
+    { label: '左移', icon: CTX_ICONS.openall, act: function () { movePage(pid, -1); }, disabled: idx <= 0 },
+    { label: '右移', icon: CTX_ICONS.openall, act: function () { movePage(pid, 1); }, disabled: idx < 0 || idx >= ps.length - 1 }
+  ];
+  // 管理员在「我的页」作用域里可把分页面复制到访客公开页
+  if (CAN_EDIT && USER_PERMS.edit !== false && meIsAdmin()) {
+    items.push({ label: '复制到访客公开页', icon: CTX_ICONS.openall, act: function () { copyPageToGuest(pid); } });
+  }
+  items.push({ sep: true });
+  items.push({ label: '新建分页面', icon: CTX_ICONS.plus, act: function () { addPage(); } });
+  if (ps.length > 1) items.push({ label: '删除此页面…', danger: true, act: function () { deletePage(pid); } });
+  return items;
+}
+function meIsAdmin() {
+  try {
+    var t = sessionStorage.getItem('onlytab_admin_token') || localStorage.getItem('onlytab_admin_token') || '';
+    return !!t && document.body.classList.contains('role-admin');
+  } catch (e) { return false; }
+}
+function copyPageToGuest(pid) {
+  var p = (CONFIG.pages || []).filter(function (x) { return x.id === pid; })[0];
+  var name = window.prompt('复制到访客公开页，页面名称：', p ? p.name : '');
+  if (name === null) return;
+  // 目标 scope=guest：服务端把源页（mine 的 srcId）复制进访客公开页
   fetch('/api/pages', {
     method: 'POST', headers: adminHeaders(),
-    body: JSON.stringify({ action: 'rename', pageId: pid, name: v })
+    body: JSON.stringify({ scope: 'guest', action: 'copy', srcId: pid, srcScope: 'mine', name: String(name).trim().slice(0, 24) })
   }).then(function (r) { return r.json(); }).then(function (j) {
-    if (!j || !j.ok) { toast('改名失败'); return; }
-    CONFIG.pages = j.pages;
-    PAGE = (j.pages || []).filter(function (x) { return x.id === PAGE.id; })[0] || j.pages[0];
-    renderPageRail(); refreshBoard();
-    toast('已改名');
-  }).catch(function () { toast('改名失败（网络错误）'); });
+    if (j && j.ok) toast('已复制到访客公开页');
+    else toast((j && j.error) || '复制失败');
+  }).catch(function () { toast('复制失败（网络错误）'); });
+}
+// v1.0.10：分页面按钮右键菜单（编辑模式 / 有编辑权限时）
+function initRailMenu() {
+  var rail = document.getElementById('pageRail');
+  if (!rail) return;
+  rail.addEventListener('contextmenu', function (e) {
+    var b = e.target.closest && e.target.closest('[data-page]');
+    if (!b) return;
+    if (!CAN_EDIT || !permEdit()) return;
+    e.preventDefault(); e.stopPropagation();
+    var items = pageMenuItems(b.dataset.page);
+    if (items) openCtx(e.clientX, e.clientY, items);
+  });
 }
 
 // v0.8：左上角只保留「头像（已登录）/ 登录」和「编辑」两个按钮，点头像直接进控制台
@@ -3231,19 +3542,41 @@ function initCornerActions(me) {
 
 // v1.0.6：编辑模式右上角常驻横幅（与控制台 scopeBanner 同款）——进入全局编辑模式即出现，
 // 提示正在编辑哪个作用域的哪一页；点「退出」或再次点编辑按钮结束
+// v1.0.10：横幅内嵌作用域 + 分页面下拉框，编辑模式里直接切换编辑目标
 function updateEditScopeBanner() {
   var b = document.getElementById('editScopeBanner');
   if (!b) return;
   if (!EDIT_MODE) { b.classList.add('hidden'); return; }
   var guestScope = !CAN_EDIT || !!(CONFIG && CONFIG.guestMode);
+  if (CAN_EDIT) guestScope = (HOME_SCOPE === 'guest'); // 管理员以横幅下拉框的选择为准
   b.dataset.scope = guestScope ? 'guest' : 'mine';
   var t = document.getElementById('editScopeTxt');
   if (t) {
     var scopeTxt = guestScope ? '访客公开页' : '我的页';
     var pageName = (PAGE && (PAGE.name || PAGE.id)) || '';
-    t.innerHTML = '正在编辑「<b>' + esc(scopeTxt) + '</b>」· ' + esc(pageName);
+    t.innerHTML = '编辑「<b>' + esc(scopeTxt) + '</b>」· ' + esc(pageName);
+  }
+  // 同步下拉框
+  var sel = document.getElementById('editScopeSel');
+  if (sel) {
+    sel.classList.toggle('hidden', !CAN_EDIT || !meIsAdmin());
+    sel.value = guestScope ? 'guest' : 'mine';
+  }
+  var psel = document.getElementById('editPageSel');
+  if (psel) {
+    var ps = (CONFIG.pages || []);
+    psel.innerHTML = ps.map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (PAGE && p.id === PAGE.id ? ' selected' : '') + '>' + esc(p.name || p.id) + '</option>';
+    }).join('');
+    psel.classList.toggle('hidden', !EDIT_MODE || ps.length <= 1);
   }
   b.classList.remove('hidden');
+}
+function initEditScopeSel() {
+  var sel = document.getElementById('editScopeSel');
+  if (sel) sel.onchange = function () { setHomeScope(sel.value); };
+  var psel = document.getElementById('editPageSel');
+  if (psel) psel.onchange = function () { switchPage(psel.value); };
 }
 
 function toggleEdit() {
@@ -3257,6 +3590,8 @@ function toggleEdit() {
     edit.classList.toggle('on', EDIT_MODE);
     edit.title = EDIT_MODE ? '退出编辑模式' : '编辑模式（拖动排序 / 调整大小 / 重叠建组）';
   }
+  // v1.0.10：退出编辑模式时从访客页回到我的页，避免正常浏览停留在访客数据上
+  if (!EDIT_MODE && HOME_SCOPE === 'guest') setHomeScope('mine');
   updateEditScopeBanner(); // v1.0.6：进入 / 退出编辑模式时同步右上角横幅
   renderPageRail();
   setEdge(EDIT_MODE);
@@ -3398,7 +3733,7 @@ function saveIconEditor() {
   };
   var btn = ieEl('ieSave');
   btn.disabled = true;
-  fetch('/api/tabs', { method: 'POST', headers: adminHeaders(), body: JSON.stringify(body) })
+  fetch('/api/tabs', { method: 'POST', headers: adminHeaders(), body: JSON.stringify(scopeField(body)) })
     .then(function (r) { return r.json(); })
     .then(function (j) {
       btn.disabled = false;
@@ -3415,7 +3750,7 @@ function deleteIcon() {
   if (!confirm('删除图标「' + ((t && t.name) || '') + '」？')) return;
   fetch('/api/tabs', {
     method: 'POST', headers: adminHeaders(),
-    body: JSON.stringify({ pageId: PAGE.id, action: 'delete', tab: { id: _ie.tabId } })
+    body: JSON.stringify(scopeField({ pageId: PAGE.id, action: 'delete', tab: { id: _ie.tabId } }))
   }).then(function (r) { return r.json(); }).then(function (j) {
     if (!j || !j.ok) { ieEl('ieHint').textContent = (j && j.error) || '删除失败'; return; }
     applyTabResult(j);
@@ -3503,6 +3838,13 @@ function openWidgetEditor(wid) {
   if (isImg) {
     weEl('weImage').value = w.image || '';
     weEl('weLink').value = w.link || '';
+  }
+  // v1.0.10：倒数日的标题与目标日期
+  var isCd = w.type === 'countdown';
+  weEl('weCdWrap').style.display = isCd ? '' : 'none';
+  if (isCd) {
+    weEl('weCdTitle').value = w.title || '';
+    weEl('weCdDate').value = String(w.target || '').slice(0, 10);
   }
   weFillSel(weEl('weFont'), WE_FONTS, st.fontFamily || '');
   weFillSel(weEl('weWeight'), WE_WEIGHTS, parseInt(st.fontWeight, 10) >= 100 ? st.fontWeight : '');
@@ -3599,6 +3941,10 @@ function saveWidgetEditor() {
         n.images = imgs;
         n.scroll = !!weEl('weScroll').checked;
         n.scrollInterval = Math.max(1, Math.min(60, parseInt(weEl('weInterval').value, 10) || 4));
+      }
+      if (w.type === 'countdown') {
+        n.title = weEl('weCdTitle').value.trim().slice(0, 60);
+        n.target = String(weEl('weCdDate').value || '').trim();
       }
       n.style = st;
     }
@@ -3881,6 +4227,12 @@ async function boot() {
     CONFIG.guestMode = false;
     if (me.role === 'user') document.body.classList.add('role-user');
   }
+  // v1.0.10：作用域编辑 —— 我的页容器备份 + 管理员加载访客公开页容器
+  MINE_PAGES = CONFIG.pages;
+  document.body.classList.toggle('role-admin', !!(me && me.role === 'admin'));
+  if (me && me.role === 'admin' && CONFIG.guest && Array.isArray(CONFIG.guest.pages)) {
+    GUEST_PAGES = CONFIG.guest.pages;
+  }
   if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
     CONFIG.pages = [{ id: 'p1', name: '首页', icon: 'preset:home', tabs: [], widgets: [], groups: [], layout: { order: [] } }];
   }
@@ -3920,6 +4272,9 @@ async function boot() {
   initIconEditor();
   initWidgetEditor(); // v1.0.4：小组件右键弹窗编辑
   initGroupStyleEditor(); // v1.0.7：分组右键样式/名称弹窗
+  swBind();          // v1.0.10：秒表/计时器按钮与拖动隔离
+  initRailMenu();    // v1.0.10：分页面按钮右键菜单
+  initEditScopeSel(); // v1.0.10：编辑横幅作用域/页面下拉
   renderWeather();
   renderCalendar();
   initCarousels();
