@@ -27,7 +27,7 @@ const SESSION_TTL = 180 * 24 * 3600 * 1000; // 180 天
 const ADMIN_USER = process.env.ADMIN_USER || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 // 发版版本号：控制台左上角标签随此值自动更新（改版本只动这一处）
-const APP_VERSION = '1.0.6';
+const APP_VERSION = '1.0.7';
 
 const DEFAULT_CONFIG = {
   site: {
@@ -36,6 +36,8 @@ const DEFAULT_CONFIG = {
     copyright: 'OnlyTab © 2026 Fromeverywhere',
     // v1.0：是否允许未登录访客调整访客公开页（排序 / 组件大小）。改动只写浏览器 localStorage，清缓存即失效
     guestEdit: false,
+    // v1.0.7：是否允许手机端单独编辑手机端布局（手机 4 列坐标独立存放，不影响电脑端 16 列布局）
+    allowMobileEdit: false,
     icp: '',
     police: '',
     policeIcon: true,  // v0.4：填写网安备案号时是否在前面显示小图标
@@ -534,11 +536,13 @@ function normalizePage(page) {
 
   // v0.5：分组归一化。分组内标签只在 groups 内，不占顶层 order
   // v0.6：分组卡片大小 span / rowSpan（像小组件一样可缩放）
+  // v1.0.7：分组样式（背景 / 外框 / 毛玻璃 / 圆角 / 阴影 / 特效 / 名称开关）随分组持久化
   page.groups = (Array.isArray(page.groups) ? page.groups : []).slice(0, 60).filter(Boolean).map((g, i) => {
     const id = String((g && g.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('g' + (i + 1));
     let span = parseInt(g.span, 10); if (!span || span < 1) span = 3; if (span > 12) span = 12;
     let rowSpan = parseInt(g.rowSpan, 10); if (!rowSpan || rowSpan < 1) rowSpan = 2; if (rowSpan > 6) rowSpan = 6;
-    return { id: id, name: String((g && g.name) || '新建分组').slice(0, 40), span: span, rowSpan: rowSpan };
+    return { id: id, name: String((g && g.name) || '新建分组').slice(0, 40), span: span, rowSpan: rowSpan,
+      style: normWidgetStyle(g.style) };
   });
   const gidSet = new Set();
   page.groups.forEach((g, i) => {
@@ -557,10 +561,17 @@ function normalizePage(page) {
   order = order.filter((x, i) => order.indexOf(x) === i);
   valid.forEach((x) => { if (order.indexOf(x) < 0) order.push(x); });
   // v0.3：无论旧配置如何，排序都需登录；v0.5：保留「自动补位」开关
+  // v1.0.7：layout.pos / layout.posMobile 必须保留（之前每次重启都会被剥掉，靠前端缓存回填兜底）
+  const keepPos = (page.layout && page.layout.pos && typeof page.layout.pos === 'object' && !Array.isArray(page.layout.pos))
+    ? page.layout.pos : {};
+  const keepPosM = (page.layout && page.layout.posMobile && typeof page.layout.posMobile === 'object' && !Array.isArray(page.layout.posMobile))
+    ? page.layout.posMobile : {};
   page.layout = {
     order: order,
     publicReorder: false,
-    autoCompact: !(page.layout && page.layout.autoCompact === false)
+    autoCompact: !(page.layout && page.layout.autoCompact === false),
+    pos: keepPos,
+    posMobile: keepPosM
   };
   return page;
 }
@@ -792,6 +803,8 @@ function migrateConfig(cfg) {
     cfg.site.customCss = String(cfg.site.customCss || '').slice(0, 20000); // v0.5
     // v1.0：是否允许未登录访客调整访客公开页（只写浏览器 localStorage）
     cfg.site.guestEdit = cfg.site.guestEdit === true;
+    // v1.0.7：手机端独立编辑布局开关（默认关，防手机 4 列坐标打乱电脑 16 列布局）
+    cfg.site.allowMobileEdit = cfg.site.allowMobileEdit === true;
   }
   // v1.0：新手指引开关 —— home: off(关闭) | first(仅首次) | always(每次都显示)；admin: off | first
   if (!cfg.guide || typeof cfg.guide !== 'object') cfg.guide = { home: 'first', admin: 'first' };
@@ -1696,21 +1709,28 @@ const server = http.createServer(async (req, res) => {
         page.layout.order = order;
       }
       // v1.0.3 自由摆放：可选 pos 坐标表 { 'w:id'|'g:id'|'t:id': {x,y} }
-      if (posted && posted.pos && typeof posted.pos === 'object' && !Array.isArray(posted.pos)) {
+      // v1.0.7：手机端独立坐标表 posMobile（4 列坐标系，与桌面端 pos 互不影响）
+      const cleanPos = (raw) => {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
         const clean = {};
         let n = 0;
-        for (const k of Object.keys(posted.pos)) {
+        for (const k of Object.keys(raw)) {
           if (n >= 400) break;
           if (valid.indexOf(k) === -1) continue;
-          const v = posted.pos[k] || {};
+          const v = raw[k] || {};
           const x = parseInt(v.x, 10), y = parseInt(v.y, 10);
           if (!(x >= 1 && x <= 32 && y >= 1 && y <= 96)) continue;
           clean[k] = { x, y }; n++;
         }
-        page.layout.pos = clean;
-      }
+        return clean;
+      };
+      const cleanPosD = cleanPos(posted && posted.pos);
+      if (cleanPosD) page.layout.pos = cleanPosD;
+      const cleanPosM = cleanPos(posted && posted.posMobile);
+      if (cleanPosM) page.layout.posMobile = cleanPosM;
       saveConfig(config);
-      sendJSON(res, 200, { ok: true, scope: sess.role, pageScope: scope, pageId: page.id, pos: page.layout.pos || {} });
+      sendJSON(res, 200, { ok: true, scope: sess.role, pageScope: scope, pageId: page.id,
+        pos: page.layout.pos || {}, posMobile: page.layout.posMobile || {} });
       return;
     }
 
@@ -1784,7 +1804,8 @@ const server = http.createServer(async (req, res) => {
         gidSet.add(id);
         let span = parseInt(g && g.span, 10); if (!span || span < 1) span = 3; if (span > 12) span = 12;
         let rowSpan = parseInt(g && g.rowSpan, 10); if (!rowSpan || rowSpan < 1) rowSpan = 2; if (rowSpan > 6) rowSpan = 6;
-        groups.push({ id: id, name: String((g && g.name) || '新建分组').slice(0, 40), span: span, rowSpan: rowSpan });
+        groups.push({ id: id, name: String((g && g.name) || '新建分组').slice(0, 40), span: span, rowSpan: rowSpan,
+          style: normWidgetStyle(g && g.style) });
       });
       const assign = {};
       tlist.forEach((t) => {

@@ -145,7 +145,7 @@ function fillFontSelects() {
 var DEFAULTS = {
   site: { title: 'OnlyTab', copyright: 'OnlyTab © 2026 Fromeverywhere', icp: '', police: '', policeIcon: true, background: '',
     bgMode: 'default', bgValue: '', bgColor1: '#1e3c72', bgColor2: '#6dd5ed', bgImage: '', bgBlur: 14,
-    bgFxMode: 'none', bgFxIntensity: 8, customCss: '', guestEdit: false },
+    bgFxMode: 'none', bgFxIntensity: 8, customCss: '', guestEdit: false, allowMobileEdit: false },
   guide: { home: 'first', admin: 'first' },
   search: {
     defaultEngine: 'baidu',
@@ -1242,6 +1242,8 @@ function renderSite() {
   // v1.0：访客行为 + 新手指引
   var ge = document.getElementById('siteGuestEdit');
   if (ge) ge.checked = CONFIG.site.guestEdit === true;
+  var me2 = document.getElementById('siteMobileEdit');
+  if (me2) me2.checked = CONFIG.site.allowMobileEdit === true;
   var gh = document.getElementById('guideHome');
   if (gh) gh.value = (CONFIG.guide && CONFIG.guide.home) || 'first';
   var ga = document.getElementById('guideAdmin');
@@ -1330,6 +1332,8 @@ function readSite() {
   // v1.0：访客行为 + 新手指引
   var ge = document.getElementById('siteGuestEdit');
   CONFIG.site.guestEdit = ge ? ge.checked : false;
+  var me2 = document.getElementById('siteMobileEdit');
+  CONFIG.site.allowMobileEdit = me2 ? me2.checked : false;
   CONFIG.guide = CONFIG.guide || {};
   var gh = document.getElementById('guideHome');
   if (gh) CONFIG.guide.home = gh.value;

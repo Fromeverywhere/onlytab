@@ -539,12 +539,17 @@ function applyBackground(cfg) {
 
 // ---------- 时钟 ----------
 var _clockFittedLen = 0;
-function tickClock() {
+// v1.0.7：时钟文本格式统一从这里出（渲染时就画当前时间，切页不再闪「--:-- / 加载中…」）
+function fmtClockParts() {
   var now = new Date();
   var p = function (n) { return n < 10 ? '0' + n : '' + n; };
   var t = p(now.getHours()) + ':' + p(now.getMinutes());
   if (SHOW_SECONDS) t += ':' + p(now.getSeconds());
   var dTxt = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 星期' + WEEK[now.getDay()];
+  return { t: t, d: dTxt };
+}
+function tickClock() {
+  var c = fmtClockParts(), t = c.t, dTxt = c.d;
   // v1.0.4：时钟/日期小组件同步刷新（顶部固定时间已删除）
   Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clock"] .wc-time'), function (el) { el.textContent = t; });
   Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clock"] .wc-date'), function (el) { el.textContent = dTxt; });
@@ -1070,9 +1075,10 @@ function initRainFx(cfg) {
 }
 
 // 每个小组件按自身 span/rowSpan 占用行列数（对齐图标网格）；手机端按手机列数钳制
+// v1.0.7：统一手机端判断（≤760px 视为手机）
+function isMobileNow() { return window.matchMedia('(max-width: 760px)').matches; }
 function currentCols() {
-  var isMobile = window.matchMedia('(max-width: 760px)').matches;
-  return isMobile ? (CONFIG.style.mobileColumns || 4) : (CONFIG.style.columns || 8);
+  return isMobileNow() ? (CONFIG.style.mobileColumns || 4) : (CONFIG.style.columns || 8);
 }
 function currentRowMax() {
   // 手机端最多跨 6 行，桌面端最多 8 行
@@ -1212,9 +1218,10 @@ function tabIconStyle(t) {
 }
 
 // v0.10：缩放把手 —— 4 个角 + 上下左右 4 条边
-// v1.0.6：登录有编辑权限就渲染（不必先进编辑模式），悬停组件边缘即出现，解决「小蓝框不是每次都有」
+// v1.0.7：回退 v1.0.6 的口径 —— 缩放把手只在「编辑模式」（或访客可调整）下渲染；
+// 登录但不进编辑模式时只允许右键弹窗编辑，不允许拖把手改大小
 function resizeControls(w) {
-  if (!(permEdit() || GUEST_EDIT)) return '';
+  if (!((permEdit() && EDIT_MODE) || GUEST_EDIT)) return '';
   var dirs = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
   return dirs.map(function (d) {
     return '<button class="rz-h ' + d + '" type="button" data-rz="' + d + '" aria-label="调整大小"></button>';
@@ -1249,7 +1256,9 @@ function widgetHTML(w) {
   }
   if (w.type === 'clock') {
     // v1.0.3：时钟/日期小组件——默认全透明背景（独立样式里可调背景色 / 不透明度 / 毛玻璃）
-    return open + '<div class="wclock"><div class="wc-time">--:--</div><div class="wc-date">加载中…</div></div></div>' + label + ctrl + '</div>';
+    // v1.0.7：渲染时直接画当前时间（不再显示 --:-- / 加载中…，换页时钟不闪断）
+    var ck = fmtClockParts();
+    return open + '<div class="wclock"><div class="wc-time">' + esc(ck.t) + '</div><div class="wc-date">' + esc(ck.d) + '</div></div></div>' + label + ctrl + '</div>';
   }
   if (w.type === 'search') {
     // v1.0.3：搜索框小组件——与顶部搜索栏同款样式（引擎下拉 + 输入 + 放大镜），
@@ -1340,64 +1349,91 @@ function boardMetrics() {
 }
 
 // 根据分组卡片大小计算：大图标列数/尺寸、能显示几个大图标、小图标堆占几列
-// 规则（参考 mTab）：先把格子排满大图标；成员放不下时，把最后一格（或最后一整行）
-// 让给小图标堆，其余成员以大图标展示
+// v1.0.7（参考小米手机文件夹 UI）：
+//  · 图标尺寸只缩不涨 —— 分组里的图标 ≤ 全局图标大小，绝不放大；
+//  · 有竖向空间优先换行而不是缩小图标；
+//  · 放不下时进入「堆叠模式」：满尺寸、不带名称的大图标 + 右下角 2×2 小图标堆，
+//    超出的大图标收进分组（点开分组才可见），一键打开不受影响。
 function groupLayout(g, m) {
   m = m || boardMetrics();
   var span = clampNum(g.span, 1, m.cols);
   var rowSpan = clampNum(g.rowSpan, 1, currentRowMax());
   var W = span * m.colW + (span - 1) * m.gapX;
   var H = rowSpan * m.cellH + (rowSpan - 1) * m.gapY;
-  var GAP = 6, PAD = 10, LABEL = 13;
-  // v0.9：分组名显示在框外时，可用高度要扣掉名称行，保证图标下沿与文字对齐
-  var NAME_H = namesShown('group') ? nameH() : 0;
+  var GAP = 6, PAD = 10;
+  var ROW_FIX = 16;   // 图标下方名称(gap 2 + 文字 13)的固定高度
+  // v1.0.7：名称行高度 —— 分组样式可单独关闭名称显示
+  var NAME_H = (namesShown('group') && effectiveStyle(g).showName !== false) ? nameH() : 0;
   var innerW = Math.max(40, W - PAD * 2);
   var innerH = Math.max(40, H - PAD * 2 - NAME_H);
-  var base = parseInt((CONFIG.style || {}).iconSize, 10) || 46;
+  var base = parseInt((CONFIG.style || {}).iconSize, 10) || 46; // 全局图标大小 = 分组图标上限
   var n = groupMembers(g.id).length;
-  // v0.10：先按宽度选列数，再按「行数 × 行高 ≤ 可用高度」反推，避免图标越出卡片压住名称
-  var ROW_FIX = 16;   // 图标下方名称(gap 2 + 文字 13)的固定高度
-  function fitOf(c) {
-    var cellW = (innerW - (c - 1) * GAP) / c;
-    var rows = Math.max(1, Math.ceil(n / c));
-    return { cellW: cellW, rows: rows, h: rows * (cellW + ROW_FIX + GAP) - GAP };
+  if (!n) {
+    return { span: span, rowSpan: rowSpan, cols: 1, size: Math.min(base, 46),
+      big: 0, small: 0, smallCols: 0, mini: 0, per: 0, sShow: 0, names: true };
   }
-  var cols = clampNum(Math.floor((innerW + GAP) / (base + GAP)), 2, 6);
-  var fit = fitOf(cols);
-  for (var c = cols; c <= 6; c++) {
-    var f = fitOf(c);
-    cols = c; fit = f;
-    if (f.h <= innerH) break;
+  // 给定列数 c 时的大图标格宽（不超过全局图标大小）
+  function fitBig(c, withNames) {
+    var cellW = Math.min(base, Math.floor((innerW - (c - 1) * GAP) / c));
+    if (cellW < 20) return null;
+    var unit = cellW + (withNames ? ROW_FIX : 0) + GAP;
+    var rows = Math.ceil(n / c);
+    return { cols: c, size: cellW, rows: rows, h: rows * unit - GAP };
   }
-  var size = Math.floor(fit.cellW);
-  var rowUnit = size + ROW_FIX + GAP;
-  var rowsFit = Math.max(1, Math.floor((innerH + GAP) / rowUnit));
-  var cells = rowsFit * cols;
-
-  if (n <= cells) {
-    return { span: span, rowSpan: rowSpan, cols: cols, size: size, big: n,
-      small: 0, smallCols: 0, mini: 0, per: 0, sShow: 0 };
+  function allBig(f, withNames) {
+    return { span: span, rowSpan: rowSpan, cols: f.cols, size: f.size,
+      big: n, small: 0, smallCols: 0, mini: 0, per: 0, sShow: 0, names: withNames };
   }
-  // 每个大图标格子里能塞 per×per 个小图标
-  var mini = Math.max(11, Math.round(size * 0.44));
-  var per = Math.max(1, Math.floor((size + 5) / (mini + 5)));
-  var smallCols = cols, big = Math.max(0, cells - cols), small = n - big, sShow = 0;
-  for (var k = 1; k <= cols; k++) {
-    var remain = n - (cells - k);
-    if (remain <= k * per * per) { big = cells - k; small = remain; smallCols = k; break; }
+  var cols0 = clampNum(Math.floor((innerW + GAP) / (base + GAP)), 1, 8);
+  // ① 满尺寸 + 名称：只在「图标不缩小」的列数下尝试（放不下直接进入 ②，不靠缩小图标硬塞名称）
+  var f1 = fitBig(cols0, true);
+  if (f1 && f1.h <= innerH) return allBig(f1, true);
+  // ② 满尺寸、不带名称（小米文件夹风：图标不变小，去掉名称行）；
+  //    只允许有限缩小（≥ 全局图标的 72%），缩到一定程度仍放不下 → 进入堆叠模式
+  var SHRINK_FLOOR = Math.max(30, Math.round(base * 0.72));
+  for (var c2 = cols0; c2 <= 8; c2++) {
+    var f2 = fitBig(c2, false);
+    if (!f2 || f2.size < SHRINK_FLOOR) break;
+    if (f2.h <= innerH) return allBig(f2, false);
   }
-  sShow = Math.min(small, Math.max(1, smallCols) * per * per);
-  return { span: span, rowSpan: rowSpan, cols: cols, size: size, big: big,
-    small: small, smallCols: smallCols, mini: mini, per: per, sShow: sShow };
+  // ③ 堆叠模式：满尺寸不带名称的大图标 + 右下角小图标堆；实在放不下才逐级缩小
+  for (var c3 = cols0; c3 <= 8; c3++) {
+    var fb = fitBig(c3, false);
+    if (!fb) break;
+    var rowsFit = Math.max(1, Math.floor((innerH + GAP) / (fb.size + GAP)));
+    var cells = rowsFit * fb.cols;
+    if (cells >= n) continue; // 理论上 ② 已接住，这里只作边界保护
+    var mini = Math.max(11, Math.round(fb.size * 0.44));
+    var per = Math.max(2, Math.floor((fb.size + 5) / (mini + 5)));
+    for (var k = 1; k <= fb.cols; k++) {
+      var remain = n - (cells - k);
+      if (remain > 0 && remain <= k * per * per) {
+        return { span: span, rowSpan: rowSpan, cols: fb.cols, size: fb.size,
+          big: cells - k, small: remain, smallCols: k, mini: mini, per: per,
+          sShow: Math.min(remain, k * per * per), names: false };
+      }
+    }
+  }
+  // ④ 兜底：最多列 + 全部塞堆（极端多图标）
+  var fmax = fitBig(8, false) || { cols: 8, size: 20 };
+  var miniX = Math.max(11, Math.round(fmax.size * 0.44));
+  var perX = Math.max(2, Math.floor((fmax.size + 5) / (miniX + 5)));
+  var rowsX = Math.max(1, Math.floor((innerH + GAP) / (fmax.size + GAP)));
+  var cellsX = rowsX * fmax.cols;
+  var bigX = Math.max(0, cellsX - fmax.cols);
+  var smallX = Math.max(1, n - bigX);
+  return { span: span, rowSpan: rowSpan, cols: fmax.cols, size: fmax.size,
+    big: bigX, small: smallX, smallCols: fmax.cols, mini: miniX, per: perX,
+    sShow: Math.min(smallX, fmax.cols * perX * perX), names: false };
 }
 
-function groupAppHTML(t, gid) {
+function groupAppHTML(t, gid, showName) {
   var realUrl = netTabUrl(t);
   return '<a class="g-app" data-gapp="' + esc(t.id) + '" data-ingroup="' + esc(gid || '') + '" href="' + esc(realUrl) +
     '" target="_blank" rel="noopener noreferrer" draggable="false" title="' +
     esc(t.name + (realUrl && realUrl !== '#' ? '  •  ' + realUrl : '')) + '">' +
     '<span class="g-ico"' + tabIconStyle(t) + '>' + iconHTML(t.icon, t.name) + '</span>' +
-    '<span class="g-name">' + esc(t.name || '') + '</span></a>';
+    (showName === false ? '' : '<span class="g-name">' + esc(t.name || '') + '</span>') + '</a>';
 }
 
 function groupHTML(g, m) {
@@ -1405,7 +1441,9 @@ function groupHTML(g, m) {
   var L = groupLayout(g, m);
   var bigList = mem.slice(0, L.big);
   var rest = mem.slice(L.big);
-  var bigHTML = bigList.map(function (t) { return groupAppHTML(t, g.id); }).join('');
+  // v1.0.7：堆叠模式下大图标不带名称（参考小米文件夹）
+  var showBigNames = L.names !== false;
+  var bigHTML = bigList.map(function (t) { return groupAppHTML(t, g.id, showBigNames); }).join('');
 
   var smallHTML = '';
   if (L.small > 0 && rest.length) {
@@ -1422,14 +1460,19 @@ function groupHTML(g, m) {
     '</button>';
   }
 
-  return '<div class="board-item group" data-id="g:' + esc(g.id) + '" data-group="' + esc(g.id) +
+  // v1.0.7：分组样式（背景 / 外框 / 毛玻璃 / 圆角 / 阴影 / 特效）与每分组名称开关
+  var gst = widgetStyleAttr(g);
+  var gfx = effectClass(g);
+  var gShowName = effectiveStyle(g).showName !== false;
+  // v1.0.7：固定像素列 + 居中 —— 图标严格按 L.size 渲染，卡片内多余空间均匀留白
+  return '<div class="board-item group' + (gShowName ? '' : ' no-gname') + '" data-id="g:' + esc(g.id) + '" data-group="' + esc(g.id) +
     '" data-span="' + L.span + '" data-rowspan="' + L.rowSpan + '">' +
-    '<div class="panel glass" data-gpanel="' + esc(g.id) + '">' +
-      '<div class="g-big" style="grid-template-columns:repeat(' + L.cols + ',minmax(0,1fr))">' +
+    '<div class="panel glass' + gfx + '"' + gst + ' data-gpanel="' + esc(g.id) + '">' +
+      '<div class="g-big' + (showBigNames ? '' : ' g-nonames') + '" style="grid-template-columns:repeat(' + L.cols + ',' + L.size + 'px);justify-content:center;align-content:center">' +
         bigHTML + smallHTML +
       '</div>' +
     '</div>' +
-    // v0.9：分组名放在框外底部（双击可改名）
+    // v0.9：分组名放在框外底部（双击可改名；分组样式里可单独关闭）
     '<span class="g-label" data-gname="' + esc(g.id) + '" title="双击可改名">' + esc(g.name) + '</span>' +
     resizeControls(null) + '</div>';
 }
@@ -1486,12 +1529,20 @@ function applyOrderToDOM(order) {
 // 坐标系用桌面端列数（CONFIG.style.columns，默认 8）；手机端仍走自动流
 function desktopCols() { return CONFIG && CONFIG.style && CONFIG.style.columns ? CONFIG.style.columns : 8; }
 function posKey() { return orderKey() + ':pos'; }
+// v1.0.7：当前生效的坐标存储（桌面 pos / 手机 posMobile）
+function posStore() {
+  return isMobileNow()
+    ? { key: posKey() + ':m', field: 'posMobile' }
+    : { key: posKey(), field: 'pos' };
+}
 
 function getPos() {
+  // v1.0.7：手机端读独立坐标表 posMobile（4 列系），与桌面端 pos（16 列系）互不干扰
+  var store = posStore();
   var saved = null;
-  try { saved = JSON.parse(localStorage.getItem(posKey()) || 'null'); } catch (e) {}
+  try { saved = JSON.parse(localStorage.getItem(store.key) || 'null'); } catch (e) {}
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
-    saved = (PAGE.layout && PAGE.layout.pos) || {};
+    saved = (PAGE.layout && PAGE.layout[store.field]) || {};
   }
   var out = {};
   validIds().forEach(function (id) {
@@ -1543,10 +1594,10 @@ function ensurePos() {
   var complete = ids.length > 0 && ids.every(function (id) { return cur[id]; });
   if (complete) {
     // v1.0.4：即使坐标齐全也要消除历史遗留的重叠（改过尺寸 / 旧数据迁移）
-    var changed = resolveOverlaps(cur, desktopCols());
+    var changed = resolveOverlaps(cur, currentCols());
     return { pos: cur, migrated: changed };
   }
-  var pos = packPositions(getOrder(), desktopCols());
+  var pos = packPositions(getOrder(), currentCols());
   // 已有的部分坐标保留（用户已摆过一部分，新加的元素补坐标）
   ids.forEach(function (id) { if (cur[id]) pos[id] = cur[id]; });
   resolveOverlaps(pos, desktopCols()); // v1.0.4：保留的旧坐标可能与密排结果重叠，必须消解
@@ -1599,27 +1650,28 @@ function resolveOverlaps(pos, cols) {
 function applyPosToDOM() {
   var board = document.getElementById('board');
   if (!board) return;
-  var isMobile = window.matchMedia('(max-width: 760px)').matches;
-  var cols = isMobile ? currentCols() : desktopCols();
+  var isMobile = isMobileNow();
+  var cols = currentCols();
   var res = ensurePos();
   var pos = res.pos;
   // v1.0.5 bug 修复：改尺寸 / 换列数后坐标可能互相压盖，落位前统一消解一遍重叠
+  // v1.0.7：手机端也有独立坐标表了，重叠消解两端都跑
   var changed = res.migrated;
-  if (!isMobile && resolveOverlaps(pos, cols)) changed = true;
+  if (resolveOverlaps(pos, cols)) changed = true;
   if (changed) setPos(pos, true); // 迁移 / 消重叠后落盘，之后就是稳定的自由坐标
   Array.prototype.forEach.call(board.querySelectorAll('.board-item'), function (el) {
     var id = el.dataset.id || '';
     var f = footOf(id);
     var span = Math.max(1, Math.min(f.s, cols));
     var rows = Math.max(1, f.h);
-    var p = (!isMobile) ? pos[id] : null;
+    var p = pos[id] || null; // 坐标缺项（如手机端没编辑过）→ 自动流占位
     if (p) {
       var x = Math.max(1, Math.min(p.x, cols - span + 1));
       var y = Math.max(1, p.y);
       el.style.gridColumn = x + ' / span ' + span;
       el.style.gridRow = y + ' / span ' + rows;
     } else {
-      // 手机端 / 无坐标：自动流占位
+      // 无坐标：自动流占位
       el.style.gridColumn = 'span ' + span;
       el.style.gridRow = 'span ' + rows;
     }
@@ -1671,19 +1723,23 @@ function renderGhostCells() {
 }
 
 // 保存坐标：本地立即生效；登录用户同步服务端（quiet=true 时不打断）
+// v1.0.7：按当前端写入对应坐标表（桌面 pos / 手机 posMobile）
 function setPos(pos, quiet) {
-  try { localStorage.setItem(posKey(), JSON.stringify(pos)); } catch (e) {}
+  var store = posStore();
+  try { localStorage.setItem(store.key, JSON.stringify(pos)); } catch (e) {}
   PAGE.layout = PAGE.layout || {};
-  PAGE.layout.pos = pos;
+  PAGE.layout[store.field] = pos;
   applyPosToDOM();
   if (!CAN_EDIT) return;
+  var body = { pageId: PAGE.id };
+  body[store.field] = pos;
   fetch('/api/order', {
     method: 'POST', headers: adminHeaders(),
-    body: JSON.stringify({ pageId: PAGE.id, pos: pos })
+    body: JSON.stringify(body)
   })
     .then(function (r) { return r.json(); })
     .then(function (j) {
-      if (j && j.ok) { localStorage.removeItem(posKey()); PAGE.layout.pos = j.pos || pos; }
+      if (j && j.ok) { localStorage.removeItem(store.key); PAGE.layout[store.field] = j[store.field] || pos; }
       else if (!quiet) toast('位置未保存（会话可能已失效，请重新登录）');
     })
     .catch(function () { if (!quiet) toast('位置已存本机，稍后同步'); });
@@ -1765,6 +1821,7 @@ function refreshBoard() {
   initCarousels();
   bindWidgetSearches(); // v1.0.3：搜索小组件实例绑定（重绘后重新挂事件）
   syncTopClock();
+  tickClock();       // v1.0.7：重绘后立即校准时钟文本（渲染时已带当前时间，这里兜底）
   fitClockWidgets(); // v1.0.5：时钟字号自动撑满
   scheduleFitClock(); // v1.0.5：布局/字体稳定后延迟补算，防止首帧溢出
   _clockFittedLen = 0;
@@ -1902,7 +1959,8 @@ var CTX_ICONS = {
   console: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18"/><path d="M7 13.5h4.5"/>',
   size: '<path d="M4 9.5V4h5.5"/><path d="M20 14.5V20h-5.5"/><path d="M4 4l6.5 6.5"/><path d="M20 20l-6.5-6.5"/>',
   openall: '<path d="M8 8V6.2A2.2 2.2 0 0 1 10.2 4h7.6A2.2 2.2 0 0 1 20 6.2v7.6A2.2 2.2 0 0 1 17.8 16H16"/><rect x="4" y="8" width="12" height="12" rx="2.2"/>',
-  group: '<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="13" width="7.5" height="7.5" rx="2.2"/>'
+  group: '<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="13" width="7.5" height="7.5" rx="2.2"/>',
+  style: '<circle cx="12" cy="12" r="8.2"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor" stroke="none"/>'
 };
 var _ctxEl = null, _ctxItems = [], _ctxPos = null;
 
@@ -2033,8 +2091,10 @@ function deleteWidgetDirect(wid) {
     } else toast('删除失败（请重新登录）');
   }).catch(function () { toast('删除失败（网络错误）'); });
 }
-// v1.0.6：与把手渲染口径一致 —— 有编辑权限（或访客可调整）即可缩放，不再要求先进入编辑模式
-function canResizeNow() { return permEdit() || GUEST_EDIT; }
+// v1.0.7：只有「编辑模式」（或访客可调整）才能缩放 —— 非编辑模式下把手不可见也不可拖
+function canResizeNow() { return (permEdit() && EDIT_MODE) || GUEST_EDIT; }
+// v1.0.7：手机端是否允许编辑布局（控制台「允许手机端单独编辑手机端页面」开关；访客可调整不受限）
+function canMobileEdit() { return GUEST_EDIT || !!(CONFIG && CONFIG.site && CONFIG.site.allowMobileEdit); }
 function widgetMenuItems(w) {
   // v1.0.5：登录即可右键编辑单个组件，不再要求先进编辑模式；去掉「无法编辑」的底部弹窗
   var items = [];
@@ -2085,7 +2145,13 @@ function groupMenuItems(g) {
   if (CAN_EDIT) {
     items.push({ sep: true });
     if (permEdit()) {
-      items.push({ label: '重命名分组', icon: CTX_ICONS.edit, act: function () { renameGroup(g.id); } });
+      // v1.0.7：修复右键重命名失效（原来调 renameGroup 少传名称参数）
+      items.push({ label: '重命名分组…', icon: CTX_ICONS.edit, act: function () {
+        var v = window.prompt('分组名称', g.name || '');
+        if (v !== null && String(v).trim() && String(v).trim() !== g.name) renameGroup(g.id, String(v).trim());
+      } });
+      // v1.0.7：分组样式弹窗（背景 / 外框 / 毛玻璃 / 圆角 / 阴影 / 特效 / 名称开关）
+      items.push({ label: '编辑分组样式…', icon: CTX_ICONS.style || CTX_ICONS.edit, act: function () { openGroupStyleEditor(g.id); } });
     }
   }
   return items;
@@ -2106,7 +2172,8 @@ function blankMenuItems() {
   } else {
     items.push({ label: '添加图标（需登录）', icon: CTX_ICONS.plus, act: function () { location.href = '/login?next=%2Fadmin'; } });
     if (GUEST_EDIT) items.push({ label: '恢复默认布局', icon: CTX_ICONS.openall, act: function () {
-      try { localStorage.removeItem(orderKey()); localStorage.removeItem(wSizeKey()); } catch (e) {}
+      try { localStorage.removeItem(orderKey()); localStorage.removeItem(wSizeKey());
+        localStorage.removeItem(posKey()); localStorage.removeItem(posKey() + ':m'); } catch (e) {}
       PAGE = pickPage(CONFIG); applyLocalSizes(); refreshBoard(); toast('已恢复默认布局');
     } });
     items.push({ sep: true });
@@ -2167,7 +2234,8 @@ function commitMove(id, targetId, after) {
 // ---------- v0.5：分组操作（保存到 /api/groups） ----------
 function saveGroups(payload) {
   var groups = (PAGE.groups || []).map(function (g) {
-    return { id: g.id, name: g.name, span: g.span, rowSpan: g.rowSpan };
+    // v1.0.7：分组样式随分组一起保存
+    return { id: g.id, name: g.name, span: g.span, rowSpan: g.rowSpan, style: g.style || {} };
   });
   var tabs = (PAGE.tabs || []).map(function (t) { return { id: t.id, group: t.group || '' }; });
   return fetch('/api/groups', {
@@ -2196,11 +2264,30 @@ function createGroupWith(tabIds, insertAfterId) {
   var gid = 'g' + seq;
   var before = getOrder();
   var pos = insertAfterId ? before.indexOf(insertAfterId) : -1;
-  PAGE.groups = (PAGE.groups || []).concat([{ id: gid, name: '新建分组', span: 3, rowSpan: 2 }]);
+  // v1.0.7：先记下合并图标的坐标（分组后再取会被 getPos 当成无效 id 丢掉）
+  var anchor = null;
+  try {
+    var pa = getPos();
+    anchor = pa['t:' + tabIds[0]] || pa['t:' + tabIds[1]] || null;
+  } catch (e) {}
+  PAGE.groups = (PAGE.groups || []).concat([{ id: gid, name: '新建分组', span: 3, rowSpan: 2, style: {} }]);
   PAGE.tabs.forEach(function (t) { if (tabIds.indexOf(t.id) > -1) t.group = gid; });
   var order = before.filter(function (x) { return tabIds.indexOf(x.replace(/^t:/, '')) < 0 && x !== 'g:' + gid; });
   if (pos < 0) order.push('g:' + gid);
   else order.splice(Math.min(pos, order.length), 0, 'g:' + gid);
+  // v1.0.7：新分组直接生成在合并图标原位置（不再跳到别处）
+  try {
+    if (anchor) {
+      var p1 = getPos();
+      var cs1 = currentCols();
+      var gs1 = Math.min(3, cs1);
+      p1['g:' + gid] = {
+        x: Math.max(1, Math.min(anchor.x, Math.max(1, cs1 - gs1 + 1))),
+        y: Math.max(1, anchor.y)
+      };
+      setPos(p1, true);
+    }
+  } catch (e) {}
   saveGroups({ order: order }).then(afterGroupsChanged).catch(function () { toast('分组未保存（网络错误）'); });
 }
 
@@ -2516,6 +2603,8 @@ function initBoardInteractions() {
     if (!item) return;
     // v1.0：编辑模式可拖动；未登录时若站点放开「访客可调整」，也允许拖动（只写本机缓存，不再弹提示）
     if (!EDIT_MODE && !GUEST_EDIT) return;
+    // v1.0.7：手机端拖动需要站点开启「允许手机端单独编辑」（4 列坐标独立存放，防止打乱电脑端布局）
+    if (isMobileNow() && !canMobileEdit()) return;
     if (e.button !== undefined && e.button !== 0) return;
     var app = e.target.closest('.g-app');
     if (app && app.dataset.gapp) {
@@ -2615,6 +2704,8 @@ function initBoardInteractions() {
   board.addEventListener('pointerdown', function (e) {
     var h = e.target.closest('.rz-h');
     if (!h || !canResizeNow()) return;
+    // v1.0.7：手机端缩放同样受「允许手机端单独编辑」开关限制
+    if (isMobileNow() && !canMobileEdit()) return;
     var item = h.closest('.board-item');
     if (!item) return;
     e.preventDefault(); e.stopPropagation();
@@ -3358,7 +3449,7 @@ function weFillSel(sel, list, cur) {
 }
 function weSyncColor(colorInput, hexInput, val) {
   if (val) { colorInput.value = val; hexInput.value = val; }
-  else { hexInput.value = ''; }
+  else { hexInput.value = ''; colorInput.value = '#000000'; } // v1.0.7：未设置时归位到默认黑，配合 hexOf 当作「未填」
 }
 // 「特效」下拉里用 none2 表示「显式无特效」，存库时还原成 none
 function weEffectVal() {
@@ -3433,24 +3524,30 @@ function saveWidgetEditor() {
     if (isNaN(v)) return dflt;
     return Math.max(lo, Math.min(hi, v));
   }
-  function hexOf(input, hexInput) {
+  function hexOf(input, hexInput, orig) {
     var v = String(hexInput.value || '').trim();
     if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase();
-    // 只点了取色器没填 hex 也认
-    if (/^#[0-9a-fA-F]{6}$/.test(String(input.value || ''))) return input.value.toLowerCase();
+    // 只点了取色器没填 hex 也认；但取色器的默认 #000000 在「原本未设置」时不算填写
+    //（v1.0.7 修复：一打开弹窗就保存会莫名带出黑色外框 / 黑色背景）
+    var iv = String(input.value || '').toLowerCase();
+    if (/^#[0-9a-fA-F]{6}$/.test(iv)) {
+      if (!orig && iv === '#000000') return '';
+      return iv;
+    }
     return '';
   }
+  var wStyle0 = w.style || {};
   var st = {
     fontFamily: weEl('weFont').value || '',
     fontWeight: parseInt(weEl('weWeight').value, 10) >= 100 ? parseInt(weEl('weWeight').value, 10) : 0,
     fontSize: num(weEl('weFontSize'), 10, 40, 0),
-    color: hexOf(weEl('weColor'), weEl('weColorHex')),
-    bg: hexOf(weEl('weBg'), weEl('weBgHex')),
+    color: hexOf(weEl('weColor'), weEl('weColorHex'), wStyle0.color || ''),
+    bg: hexOf(weEl('weBg'), weEl('weBgHex'), wStyle0.bg || ''),
     bgOpacity: Math.max(0, Math.min(100, parseInt(weEl('weBgOp').value, 10) || 0)),
     blur: weEl('weBlur').value === '' ? -1 : num(weEl('weBlur'), 0, 40, -1),
     radius: weEl('weRadius').value === '' ? -1 : num(weEl('weRadius'), 0, 40, -1),
     effect: weEffectVal() || 'none',
-    border: hexOf(weEl('weBorder'), weEl('weBorderHex')),
+    border: hexOf(weEl('weBorder'), weEl('weBorderHex'), wStyle0.border || ''),
     borderOpacity: weEl('weBorder').value || weEl('weBorderHex').value
       ? Math.max(0, Math.min(100, parseInt(weEl('weBorderOp').value, 10) || 0)) : -1,
     shadow: weEl('weShadow').value === '' ? -1 : num(weEl('weShadow'), 0, 3, -1),
@@ -3534,6 +3631,109 @@ function renderWeImgs(imgs) {
   box.innerHTML = '';
   (imgs || []).forEach(function (im) {
     if (im && String(im.url || '').trim()) box.appendChild(weImgRow(im.url, im.link));
+  });
+}
+
+// ---------- v1.0.7：分组右键编辑弹层（名称 / 显示开关 / 独立样式） ----------
+var _ge = { gid: '' };
+function geEl(id) { return document.getElementById(id); }
+function findGroup(id) {
+  return (PAGE.groups || []).filter(function (g) { return g && g.id === id; })[0] || null;
+}
+function openGroupStyleEditor(gid) {
+  if (!CAN_EDIT || !USER_PERMS.edit) { toast('当前账号没有编辑权限'); return; }
+  var g = findGroup(gid); if (!g) return;
+  _ge.gid = gid;
+  var st = g.style || {};
+  geEl('geTitle').textContent = '编辑分组：' + (g.name || '新建分组');
+  geEl('geName').value = g.name || '';
+  geEl('geNameOn').checked = st.showName !== false;
+  geEl('geEffect').value = st.effect && st.effect !== 'none' ? st.effect : (st.effect === 'none' ? 'none2' : '');
+  var shv = parseInt(st.shadow, 10);
+  geEl('geShadow').value = (shv >= 0 && shv <= 3) ? String(shv) : '';
+  weSyncColor(geEl('geBg'), geEl('geBgHex'), st.bg || '');
+  geEl('geBgOp').value = st.bg ? (st.bgOpacity == null ? 14 : st.bgOpacity) : 14;
+  geEl('geBgOpVal').textContent = geEl('geBgOp').value + '%';
+  weSyncColor(geEl('geBorder'), geEl('geBorderHex'), st.border || '');
+  var bop = (st.borderOpacity == null || st.borderOpacity < 0) ? 100 : st.borderOpacity;
+  geEl('geBorderOp').value = st.border ? bop : 100;
+  geEl('geBorderOpVal').textContent = geEl('geBorderOp').value + '%';
+  geEl('geBlur').value = parseInt(st.blur, 10) >= 0 ? st.blur : '';
+  geEl('geRadius').value = parseInt(st.radius, 10) >= 0 ? st.radius : '';
+  geEl('geHint').textContent = '';
+  var m = geEl('geModal');
+  m.classList.add('show');
+  m.setAttribute('aria-hidden', 'false');
+}
+function closeGroupStyleEditor() {
+  var m = geEl('geModal');
+  if (!m) return;
+  m.classList.remove('show');
+  m.setAttribute('aria-hidden', 'true');
+  _ge.gid = '';
+}
+function saveGroupStyleEditor() {
+  var g = findGroup(_ge.gid);
+  if (!g) { closeGroupStyleEditor(); return; }
+  function num(el, lo, hi, dflt) {
+    var v = parseInt(el.value, 10);
+    if (isNaN(v)) return dflt;
+    return Math.max(lo, Math.min(hi, v));
+  }
+  function hexOf(input, hexInput, orig) {
+    var v = String(hexInput.value || '').trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase();
+    var iv = String(input.value || '').toLowerCase();
+    if (/^#[0-9a-fA-F]{6}$/.test(iv)) {
+      if (!orig && iv === '#000000') return ''; // 取色器默认黑 = 未设置
+      return iv;
+    }
+    return '';
+  }
+  var st = {
+    fontFamily: '', fontWeight: 0, fontSize: 0, color: '',
+    bg: hexOf(geEl('geBg'), geEl('geBgHex'), (g.style && g.style.bg) || ''),
+    bgOpacity: Math.max(0, Math.min(100, parseInt(geEl('geBgOp').value, 10) || 0)),
+    blur: geEl('geBlur').value === '' ? -1 : num(geEl('geBlur'), 0, 40, -1),
+    radius: geEl('geRadius').value === '' ? -1 : num(geEl('geRadius'), 0, 40, -1),
+    effect: (function () { var v = geEl('geEffect').value; return v === 'none2' ? 'none' : (v || 'none'); })(),
+    border: hexOf(geEl('geBorder'), geEl('geBorderHex'), (g.style && g.style.border) || ''),
+    borderOpacity: geEl('geBorder').value || geEl('geBorderHex').value
+      ? Math.max(0, Math.min(100, parseInt(geEl('geBorderOp').value, 10) || 0)) : -1,
+    shadow: geEl('geShadow').value === '' ? -1 : num(geEl('geShadow'), 0, 3, -1),
+    scale: 0,
+    showName: !!geEl('geNameOn').checked
+  };
+  var newName = geEl('geName').value.trim().slice(0, 40);
+  var list = (PAGE.groups || []).map(function (o) {
+    var n = {}; Object.keys(o).forEach(function (k) { n[k] = o[k]; });
+    if (n.id === g.id) { n.name = newName || n.name; n.style = st; }
+    return n;
+  });
+  PAGE.groups = list;
+  saveGroups({ groups: list.map(function (x) {
+    return { id: x.id, name: x.name, span: x.span, rowSpan: x.rowSpan, style: x.style || {} };
+  }) }).then(function (j) {
+    if (j && j.ok) {
+      PAGE.groups = j.groups;
+      closeGroupStyleEditor();
+      refreshBoard();
+      toast('分组样式已保存');
+    } else geEl('geHint').textContent = '保存失败（请重新登录）';
+  }).catch(function () { geEl('geHint').textContent = '保存失败（网络错误）'; });
+}
+function initGroupStyleEditor() {
+  var m = geEl('geModal');
+  if (!m) return;
+  geEl('geClose').onclick = closeGroupStyleEditor;
+  geEl('geSave').onclick = saveGroupStyleEditor;
+  m.addEventListener('click', function (e) { if (e.target === m) closeGroupStyleEditor(); });
+  geEl('geBgOp').addEventListener('input', function () { geEl('geBgOpVal').textContent = geEl('geBgOp').value + '%'; });
+  geEl('geBorderOp').addEventListener('input', function () { geEl('geBorderOpVal').textContent = geEl('geBorderOp').value + '%'; });
+  geEl('geBg').addEventListener('input', function () { geEl('geBgHex').value = geEl('geBg').value; });
+  geEl('geBorder').addEventListener('input', function () { geEl('geBorderHex').value = geEl('geBorder').value; });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && m.classList.contains('show')) closeGroupStyleEditor();
   });
 }
 
@@ -3690,6 +3890,7 @@ async function boot() {
   initGroupOverlay();
   initIconEditor();
   initWidgetEditor(); // v1.0.4：小组件右键弹窗编辑
+  initGroupStyleEditor(); // v1.0.7：分组右键样式/名称弹窗
   renderWeather();
   renderCalendar();
   initCarousels();

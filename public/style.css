@@ -561,10 +561,7 @@ body.editing .board-item.group > .rz-h { opacity: 1; }
 /* 访客可调整时，把手只在鼠标悬停到组件上时出现，平时不打扰观感 */
 body.guest-edit .board-item.widget:hover > .rz-h,
 body.guest-edit .board-item.group:hover > .rz-h { opacity: .95; }
-/* v1.0.6：登录即可编辑（不必先进编辑模式）——悬停组件边缘同样能看到缩放把手，
-   解决「调整宽度的小蓝框不是每次都出现」（之前只在编辑模式下才渲染 / 显示） */
-body.can-edit .board-item.widget:hover > .rz-h,
-body.can-edit .board-item.group:hover > .rz-h { opacity: .95; }
+/* v1.0.7：回退 v1.0.6 —— 只有编辑模式下把手常显；登录但未进编辑模式不允许缩放（去掉 can-edit 悬停规则） */
 .rz-h::after {
   content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   background: rgba(255,255,255,.85); border-radius: 99px;
@@ -972,7 +969,21 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
   height: 100%;              /* container-type:size 会抹掉内在高度，必须显式撑满 */
   container-type: size; container-name: gpanel;
   display: flex; flex-direction: column;
+  /* v1.0.7：分组独立样式（右键「编辑分组样式」）—— 背景 / 外框 / 阴影 / 圆角 / 毛玻璃 */
+  background: var(--w-bg, var(--glass));
+  border-color: var(--w-border, var(--glass-border));
+  box-shadow: var(--w-shadow, var(--shadow));
+  border-radius: var(--w-radius, var(--radius));
+  backdrop-filter: blur(var(--w-blur, var(--glass-blur, 14px)));
+  -webkit-backdrop-filter: blur(var(--w-blur, var(--glass-blur, 14px)));
 }
+/* v1.0.7：分组特效与小组件同款 */
+.board-item.group > .panel.fx-glow { box-shadow: 0 0 0 1px rgba(255,255,255,0.35), 0 0 30px rgba(255,255,255,0.32); }
+.board-item.group > .panel.fx-shadow { box-shadow: 0 16px 42px rgba(0,0,0,0.45); }
+.board-item.group > .panel.fx-neon { box-shadow: 0 0 18px rgba(59,130,246,0.75), inset 0 0 22px rgba(34,211,238,0.22); }
+/* v1.0.7：单个分组关闭名称显示 → 面板占满整格（不空出名称行） */
+.board-item.group.no-gname > .g-label { display: none; }
+body.show-gname .board-item.group.no-gname > .panel { height: 100%; }
 .g-big { display: grid; gap: 6px; align-content: start; flex: 0 0 auto; min-height: 0; }
 .g-app { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-decoration: none; }
 .g-ico {
@@ -1003,11 +1014,11 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
 .g-mini.g-more { background: rgba(255,255,255,0.3); font-size: 9px; letter-spacing: -.3px; }
 .board-item.group.drop-into { outline: 2px dashed rgba(255,255,255,0.75); outline-offset: 2px; border-radius: 14px; }
 
-/* ---------- v0.6 分组全屏展示层（v0.9：分组名放大在页面上方正中间） ---------- */
+/* ---------- v0.6 分组全屏展示层（v0.9：分组名放大在页面上方正中间；v1.0.7：整体垂直居中） ---------- */
 .group-overlay {
   position: fixed; inset: 0; z-index: 200;
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-  padding: 6vh 4vw 4vh;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 4vh 4vw 4vh;
   background: rgba(8, 16, 30, 0.46);
   backdrop-filter: blur(16px) saturate(1.15);
   -webkit-backdrop-filter: blur(16px) saturate(1.15);
@@ -1180,6 +1191,7 @@ body.editing .go-app:hover .go-ico { outline-color: #3b82f6; }
   .w-label, .g-label { height: var(--name-h-m, 20px); font-size: 11.5px; }
   body.show-wname .board-item.widget > .panel,
   body.show-gname .board-item.group > .panel { height: calc(100% - var(--name-h-m, 20px)); }
+  body.show-gname .board-item.group.no-gname > .panel { height: 100%; }
   body.show-wname .board-item.widget.no-name > .panel { height: 100%; }
   body.show-wname .board-item.widget .widget-resize,
   body.show-gname .board-item.group .widget-resize { bottom: calc(var(--name-h-m, 20px) + 3px); }

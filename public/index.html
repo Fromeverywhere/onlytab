@@ -233,6 +233,59 @@
     </div>
   </div>
 
+  <!-- v1.0.7：分组右键编辑弹层（名称 / 显示开关 / 独立样式：背景 外框 毛玻璃 圆角 阴影 特效） -->
+  <div class="iemodal" id="geModal" aria-hidden="true">
+    <div class="ie-box" role="dialog" aria-modal="true" aria-labelledby="geTitle" style="width:min(520px,94vw)">
+      <div class="ie-head">
+        <b id="geTitle">编辑分组</b>
+        <button class="ie-x" id="geClose" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="ie-body">
+        <div class="ie-fields" style="max-width:none;width:100%">
+          <div class="ie-row" style="gap:8px">
+            <label style="flex:1">分组名称<input id="geName" type="text" maxlength="40" placeholder="分组名" /></label>
+            <label class="ie-chk" style="flex:0 0 auto;align-self:flex-end;padding-bottom:8px;white-space:nowrap"><input type="checkbox" id="geNameOn" /> 显示名称</label>
+          </div>
+          <div style="border-top:1px dashed rgba(255,255,255,.25);margin-top:8px;padding-top:10px">
+            <div class="ie-hint" style="margin-bottom:6px">独立样式 —— 留空的项跟随全局外观</div>
+            <div class="ie-row" style="gap:8px">
+              <label style="flex:1">特效<select id="geEffect">
+                <option value="">跟随全局</option>
+                <option value="none2">无特效</option>
+                <option value="glow">柔光</option>
+                <option value="shadow">投影</option>
+                <option value="neon">霓虹</option>
+              </select></label>
+              <label style="flex:1">阴影<select id="geShadow">
+                <option value="">跟随全局</option>
+                <option value="0">无阴影</option>
+                <option value="1">浅阴影</option>
+                <option value="2">中阴影</option>
+                <option value="3">深阴影</option>
+              </select></label>
+            </div>
+            <div class="ie-row" style="gap:8px;align-items:center">
+              <label style="flex:1">背景颜色<span style="display:inline-flex;align-items:center;gap:4px"><input type="color" id="geBg" style="width:40px;height:26px;padding:0" /><input type="text" id="geBgHex" maxlength="7" placeholder="留空" style="width:72px" /></span></label>
+              <label style="flex:1">背景不透明<input type="range" id="geBgOp" min="0" max="100" step="1" /><span id="geBgOpVal" style="min-width:38px;text-align:right">14%</span></label>
+            </div>
+            <div class="ie-row" style="gap:8px;align-items:center">
+              <label style="flex:1">外框颜色<span style="display:inline-flex;align-items:center;gap:4px"><input type="color" id="geBorder" style="width:40px;height:26px;padding:0" /><input type="text" id="geBorderHex" maxlength="7" placeholder="留空" style="width:72px" /></span></label>
+              <label style="flex:1">外框不透明<input type="range" id="geBorderOp" min="0" max="100" step="1" /><span id="geBorderOpVal" style="min-width:38px;text-align:right">100%</span></label>
+            </div>
+            <div class="ie-row" style="gap:8px">
+              <label style="flex:1">毛玻璃(px)<input id="geBlur" type="number" min="0" max="40" placeholder="跟随" /></label>
+              <label style="flex:1">圆角(px)<input id="geRadius" type="number" min="0" max="40" placeholder="跟随" /></label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ie-foot">
+        <span class="ie-hint" id="geHint"></span>
+        <button class="ie-btn" id="geSave" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
   <script src="pageicons.js"></script>
   <script src="lunar.js"></script>
   <script src="tour.js"></script>
