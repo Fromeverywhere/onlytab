@@ -984,7 +984,8 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
 /* v1.0.7：单个分组关闭名称显示 → 面板占满整格（不空出名称行） */
 .board-item.group.no-gname > .g-label { display: none; }
 body.show-gname .board-item.group.no-gname > .panel { height: 100%; }
-.g-big { display: grid; gap: 6px; align-content: start; flex: 0 0 auto; min-height: 0; }
+/* v1.0.8：撑满面板 + space-evenly —— 图标行/列在分组里均匀分布（换行间距 = gap，可由分组样式调整） */
+.g-big { display: grid; gap: 6px; align-content: space-evenly; justify-content: space-evenly; flex: 1 1 auto; min-height: 0; }
 .g-app { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-decoration: none; }
 .g-ico {
   width: 100%; aspect-ratio: 1 / 1; border-radius: 22%;
@@ -999,8 +1000,8 @@ body.show-gname .board-item.group.no-gname > .panel { height: 100%; }
 .g-app:hover .g-ico { filter: brightness(1.14); }
 /* 右下角小图标堆（占据网格最后一格/最后一行）：点击后全屏展开分组 */
 .g-small {
-  display: grid; gap: 5px; align-content: space-between; justify-content: end;
-  padding: 4px 6px; border-radius: 12px;
+  display: grid; gap: 5px; align-content: center; justify-content: center;
+  padding: 4px 5px; border-radius: 12px;
   background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.14);
   cursor: pointer; transition: background .16s, transform .16s;
   -webkit-tap-highlight-color: transparent;

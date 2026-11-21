@@ -1354,13 +1354,17 @@ function boardMetrics() {
 //  · 有竖向空间优先换行而不是缩小图标；
 //  · 放不下时进入「堆叠模式」：满尺寸、不带名称的大图标 + 右下角 2×2 小图标堆，
 //    超出的大图标收进分组（点开分组才可见），一键打开不受影响。
+// v1.0.8：
+//  · 间距可调 —— 分组样式弹窗新增「间距」（g.style.gap，0-24px，留空 6px）；
+//  · 剩余空间均匀分布（CSS space-evenly，见 .g-big）；
+//  · 修复堆叠模式溢出：小堆高度精确计入行高，保证内容永不超出卡片被裁切。
 function groupLayout(g, m) {
   m = m || boardMetrics();
   var span = clampNum(g.span, 1, m.cols);
   var rowSpan = clampNum(g.rowSpan, 1, currentRowMax());
   var W = span * m.colW + (span - 1) * m.gapX;
   var H = rowSpan * m.cellH + (rowSpan - 1) * m.gapY;
-  var GAP = 6, PAD = 10;
+  var PAD = 10;
   var ROW_FIX = 16;   // 图标下方名称(gap 2 + 文字 13)的固定高度
   // v1.0.7：名称行高度 —— 分组样式可单独关闭名称显示
   var NAME_H = (namesShown('group') && effectiveStyle(g).showName !== false) ? nameH() : 0;
@@ -1368,8 +1372,11 @@ function groupLayout(g, m) {
   var innerH = Math.max(40, H - PAD * 2 - NAME_H);
   var base = parseInt((CONFIG.style || {}).iconSize, 10) || 46; // 全局图标大小 = 分组图标上限
   var n = groupMembers(g.id).length;
+  // v1.0.8：图标间距可调（分组样式里的「间距」，0-24px；留空/非法 = 默认 6px）
+  var uGap = parseInt((g.style || {}).gap, 10);
+  var GAP = (uGap >= 0 && uGap <= 24) ? uGap : 6;
   if (!n) {
-    return { span: span, rowSpan: rowSpan, cols: 1, size: Math.min(base, 46),
+    return { span: span, rowSpan: rowSpan, cols: 1, size: Math.min(base, 46), gap: GAP,
       big: 0, small: 0, smallCols: 0, mini: 0, per: 0, sShow: 0, names: true };
   }
   // 给定列数 c 时的大图标格宽（不超过全局图标大小）
@@ -1381,7 +1388,7 @@ function groupLayout(g, m) {
     return { cols: c, size: cellW, rows: rows, h: rows * unit - GAP };
   }
   function allBig(f, withNames) {
-    return { span: span, rowSpan: rowSpan, cols: f.cols, size: f.size,
+    return { span: span, rowSpan: rowSpan, cols: f.cols, size: f.size, gap: GAP,
       big: n, small: 0, smallCols: 0, mini: 0, per: 0, sShow: 0, names: withNames };
   }
   var cols0 = clampNum(Math.floor((innerW + GAP) / (base + GAP)), 1, 8);
@@ -1396,35 +1403,54 @@ function groupLayout(g, m) {
     if (!f2 || f2.size < SHRINK_FLOOR) break;
     if (f2.h <= innerH) return allBig(f2, false);
   }
-  // ③ 堆叠模式：满尺寸不带名称的大图标 + 右下角小图标堆；实在放不下才逐级缩小
+  // 小米式 2×N 小堆：mini 由图标格尺寸反推，堆整体不超出一个图标格（行高不被撑爆）
+  // PPAD_V/PPAD_H 与 .g-small 的 padding(4px 5px) / gap(5px) 严格一致
+  function pileOf(size) {
+    var per = 2, PGAP = 5, PPAD_V = 4, PPAD_H = 5;
+    var mini = Math.floor((size - PPAD_H * 2 - (per - 1) * PGAP) / per);
+    if (mini < 11) mini = 11;
+    return { per: per, mini: mini, PGAP: PGAP, PPAD_V: PPAD_V };
+  }
+  // ③ 堆叠模式：满尺寸不带名称的大图标 + 右下角小图标堆；
+  //    小堆占一整行宽（容量最大），堆内行数封顶保证堆高 ≤ 图标格；
+  //    优先选「全部可见（大图标 + 小堆）」的最大图标方案，都放不下则选可见数最多的，
+  //    仍塞不下的图标收进分组浮层（点开分组可见，一键打开不受影响）。
+  var best = null;
   for (var c3 = cols0; c3 <= 8; c3++) {
     var fb = fitBig(c3, false);
     if (!fb) break;
     var rowsFit = Math.max(1, Math.floor((innerH + GAP) / (fb.size + GAP)));
+    var pl = pileOf(fb.size);
+    // 极端小格子：mini 被钳到 11 时堆可能比图标格高 —— 行高按实际堆高算，必要时减行
+    var pileH2 = Math.max(fb.size, 2 * pl.mini + (2 - 1) * pl.PGAP + pl.PPAD_V * 2);
+    var extra = pileH2 - fb.size;
+    while (rowsFit > 1 && rowsFit * (fb.size + GAP) - GAP + extra > innerH) rowsFit--;
     var cells = rowsFit * fb.cols;
-    if (cells >= n) continue; // 理论上 ② 已接住，这里只作边界保护
-    var mini = Math.max(11, Math.round(fb.size * 0.44));
-    var per = Math.max(2, Math.floor((fb.size + 5) / (mini + 5)));
-    for (var k = 1; k <= fb.cols; k++) {
-      var remain = n - (cells - k);
-      if (remain > 0 && remain <= k * per * per) {
-        return { span: span, rowSpan: rowSpan, cols: fb.cols, size: fb.size,
-          big: cells - k, small: remain, smallCols: k, mini: mini, per: per,
-          sShow: Math.min(remain, k * per * per), names: false };
-      }
-    }
+    if (cells < fb.cols || cells >= n) continue; // 该尺寸本来就放得下（②的职责）/ 无效行数
+    var k = fb.cols;                       // 小堆占一整行宽
+    var perPile = k * pl.per;              // 小堆内部列数
+    // 堆内行数封顶：ceil((size - 上下padding + gap) / (mini+gap))，保证堆高 ≤ 图标格
+    var rowsMax = Math.max(1, Math.floor((fb.size - pl.PPAD_V * 2 + pl.PGAP) / (pl.mini + pl.PGAP)));
+    var big = cells - k;
+    var small = n - big;
+    var sShow = Math.min(small, perPile * rowsMax);
+    var cand = { span: span, rowSpan: rowSpan, cols: fb.cols, size: fb.size, gap: GAP,
+      big: big, small: small, smallCols: k, mini: pl.mini, per: perPile,
+      sShow: sShow, names: false };
+    if (!best || big + sShow > best.big + best.sShow) best = cand;
+    if (small <= sShow) { best = cand; break; } // 图标最大且全部可见 —— 直接采用
   }
+  if (best) return best;
   // ④ 兜底：最多列 + 全部塞堆（极端多图标）
   var fmax = fitBig(8, false) || { cols: 8, size: 20 };
-  var miniX = Math.max(11, Math.round(fmax.size * 0.44));
-  var perX = Math.max(2, Math.floor((fmax.size + 5) / (miniX + 5)));
+  var plx = pileOf(fmax.size);
   var rowsX = Math.max(1, Math.floor((innerH + GAP) / (fmax.size + GAP)));
-  var cellsX = rowsX * fmax.cols;
+  var cellsX = Math.max(0, rowsX * fmax.cols);
   var bigX = Math.max(0, cellsX - fmax.cols);
   var smallX = Math.max(1, n - bigX);
-  return { span: span, rowSpan: rowSpan, cols: fmax.cols, size: fmax.size,
-    big: bigX, small: smallX, smallCols: fmax.cols, mini: miniX, per: perX,
-    sShow: Math.min(smallX, fmax.cols * perX * perX), names: false };
+  return { span: span, rowSpan: rowSpan, cols: fmax.cols, size: fmax.size, gap: GAP,
+    big: bigX, small: smallX, smallCols: fmax.cols, mini: plx.mini, per: fmax.cols * plx.per,
+    sShow: Math.min(smallX, fmax.cols * plx.per * 2), names: false };
 }
 
 function groupAppHTML(t, gid, showName) {
@@ -1464,11 +1490,12 @@ function groupHTML(g, m) {
   var gst = widgetStyleAttr(g);
   var gfx = effectClass(g);
   var gShowName = effectiveStyle(g).showName !== false;
-  // v1.0.7：固定像素列 + 居中 —— 图标严格按 L.size 渲染，卡片内多余空间均匀留白
+  // v1.0.8：固定像素列 + 均匀分布（.g-big 用 space-evenly 把剩余空间摊到行/列间）；
+  // 间距可由分组样式「间距」覆盖（g.style.gap）
   return '<div class="board-item group' + (gShowName ? '' : ' no-gname') + '" data-id="g:' + esc(g.id) + '" data-group="' + esc(g.id) +
     '" data-span="' + L.span + '" data-rowspan="' + L.rowSpan + '">' +
     '<div class="panel glass' + gfx + '"' + gst + ' data-gpanel="' + esc(g.id) + '">' +
-      '<div class="g-big' + (showBigNames ? '' : ' g-nonames') + '" style="grid-template-columns:repeat(' + L.cols + ',' + L.size + 'px);justify-content:center;align-content:center">' +
+      '<div class="g-big' + (showBigNames ? '' : ' g-nonames') + '" style="grid-template-columns:repeat(' + L.cols + ',' + L.size + 'px);gap:' + L.gap + 'px">' +
         bigHTML + smallHTML +
       '</div>' +
     '</div>' +
@@ -3660,6 +3687,7 @@ function openGroupStyleEditor(gid) {
   geEl('geBorderOpVal').textContent = geEl('geBorderOp').value + '%';
   geEl('geBlur').value = parseInt(st.blur, 10) >= 0 ? st.blur : '';
   geEl('geRadius').value = parseInt(st.radius, 10) >= 0 ? st.radius : '';
+  geEl('geGap').value = parseInt((g.style || {}).gap, 10) >= 0 ? g.style.gap : '';
   geEl('geHint').textContent = '';
   var m = geEl('geModal');
   m.classList.add('show');
@@ -3696,6 +3724,7 @@ function saveGroupStyleEditor() {
     bgOpacity: Math.max(0, Math.min(100, parseInt(geEl('geBgOp').value, 10) || 0)),
     blur: geEl('geBlur').value === '' ? -1 : num(geEl('geBlur'), 0, 40, -1),
     radius: geEl('geRadius').value === '' ? -1 : num(geEl('geRadius'), 0, 40, -1),
+    gap: geEl('geGap').value === '' ? -1 : num(geEl('geGap'), 0, 24, -1),
     effect: (function () { var v = geEl('geEffect').value; return v === 'none2' ? 'none' : (v || 'none'); })(),
     border: hexOf(geEl('geBorder'), geEl('geBorderHex'), (g.style && g.style.border) || ''),
     borderOpacity: geEl('geBorder').value || geEl('geBorderHex').value

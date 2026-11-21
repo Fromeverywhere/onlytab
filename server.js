@@ -27,7 +27,7 @@ const SESSION_TTL = 180 * 24 * 3600 * 1000; // 180 天
 const ADMIN_USER = process.env.ADMIN_USER || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 // 发版版本号：控制台左上角标签随此值自动更新（改版本只动这一处）
-const APP_VERSION = '1.0.7';
+const APP_VERSION = '1.0.8';
 
 const DEFAULT_CONFIG = {
   site: {
@@ -430,6 +430,8 @@ function normWidgetStyle(s) {
   // v1.0.5：阴影档位（-1 跟随 / 0 无 / 1 浅 / 2 中 / 3 深），时钟字号缩放（0 自动撑满，30-100 %）
   let sh = parseInt(s.shadow, 10); if (isNaN(sh) || sh < 0) sh = -1; if (sh > 3) sh = 3;
   let sc = parseInt(s.scale, 10); if (isNaN(sc) || sc <= 0) sc = 0; if (sc > 0 && sc < 30) sc = 30; if (sc > 100) sc = 100;
+  // v1.0.8：分组图标间距（-1 = 自动均匀分布，0-24px 固定）
+  let gp = parseInt(s.gap, 10); if (isNaN(gp) || gp < 0) gp = -1; if (gp > 24) gp = 24;
   const fam = String(s.fontFamily || '').slice(0, 120);
   return {
     fontFamily: /^[a-zA-Z0-9 ,'"\u4e00-\u9fa5_-]*$/.test(fam) ? fam : '',
@@ -438,7 +440,7 @@ function normWidgetStyle(s) {
     blur: blur, radius: radius,
     effect: WIDGET_EFFECTS.indexOf(s.effect) > -1 ? s.effect : 'none',
     border: hex6(s.border), borderOpacity: bop,
-    shadow: sh, scale: sc,
+    shadow: sh, scale: sc, gap: gp,
     showName: (s.showName === true || s.showName === false) ? s.showName : null
   };
 }
