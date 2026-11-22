@@ -728,7 +728,7 @@ var EFFECT_CHOICES = [
 function typeDefaultStyleObj(t) {
   CONFIG.widgetDefaults = CONFIG.widgetDefaults || {};
   if (!CONFIG.widgetDefaults[t] || typeof CONFIG.widgetDefaults[t] !== 'object' || Array.isArray(CONFIG.widgetDefaults[t])) {
-    CONFIG.widgetDefaults[t] = { fontFamily: '', fontWeight: 0, fontSize: 0, color: '', bg: '', bgOpacity: 14, blur: -1, radius: -1, effect: 'none', border: '', borderOpacity: -1, showName: null };
+    CONFIG.widgetDefaults[t] = { fontFamily: '', fontWeight: 0, fontSize: 0, color: '', bg: '', bgOpacity: 14, blur: -1, radius: -1, effect: 'none', border: '', borderOpacity: -1, shadow: -1, scale: 0, showName: null };
   }
   return CONFIG.widgetDefaults[t];
 }
@@ -786,7 +786,14 @@ function typeStyleBlockHtml(t) {
         '<input type="number" class="td-blur-num" data-t="' + t + '" min="0" max="40" step="1" value="' + (blur >= 0 ? blur : 14) + '"></div></div>' +
       '<div><label class="wlabel">特效</label><select class="td-effect" data-t="' + t + '">' + sel(EFFECT_CHOICES, st.effect || 'none') + '</select></div>' +
     '</div>' +
-    '<div class="hint" style="font-size:11.5px;margin-top:6px;">留空 = 跟随主题；首页实例留空的字段跟随这里。改完点底部「保存」。</div>';
+    '<div class="grid2">' +
+      '<div><label class="wlabel">阴影档位</label><select class="td-shadow" data-t="' + t + '">' +
+        [{ v: -1, n: '跟随（1.0.0 文字阴影）' }, { v: 0, n: '无阴影' }, { v: 1, n: '浅阴影' }, { v: 2, n: '中阴影' }, { v: 3, n: '深阴影' }]
+          .map(function (o) { return '<option value="' + o.v + '"' + ((parseInt(st.shadow, 10) < 0 ? -1 : parseInt(st.shadow, 10)) === o.v ? ' selected' : '') + '>' + o.n + '</option>'; }).join('') +
+      '</select></div>' +
+      (t === 'clock' ? '<div><label class="wlabel">字号缩放 (%，100 = 自动撑满)</label><input type="number" class="td-scale" data-t="' + t + '" min="30" max="100" step="1" value="' + (parseInt(st.scale, 10) >= 30 ? parseInt(st.scale, 10) : '') + '" placeholder="100"></div>' : '') +
+    '</div>' +
+    '<div class="hint" style="font-size:11.5px;margin-top:6px;">留空 = 跟随主题；首页实例留空的字段跟随这里。时钟默认沿用 1.0.0 的特粗白字 + 文字阴影。改完点底部「保存」。</div>';
 }
 function bindTypeStyleBlock(scope, t) {
   var st = typeDefaultStyleObj(t);
@@ -827,6 +834,8 @@ function bindTypeStyleBlock(scope, t) {
     bln.oninput = function () { var v = Math.max(0, Math.min(40, parseInt(bln.value, 10) || 0)); bl.value = v; st.blur = v; dirty(); };
   }
   var ef = q('td-effect'); if (ef) ef.onchange = function () { st.effect = ef.value; dirty(); };
+  var sh = q('td-shadow'); if (sh) sh.onchange = function () { st.shadow = parseInt(sh.value, 10); dirty(); };
+  var sc = q('td-scale'); if (sc) sc.oninput = function () { st.scale = parseInt(sc.value, 10) || 0; dirty(); };
   var nm = q('td-name'); if (nm) nm.onchange = function () { st.showName = !!nm.checked; dirty(); };
 }
 function renderTypeDefaults() {
@@ -839,28 +848,140 @@ function renderTypeDefaults() {
   }
   if (card) card.style.display = '';
   var TYPES = ['clock', 'clockDigital', 'clockAnalog', 'search', 'weather', 'calendar', 'image', 'countdown', 'stopwatch', 'timer'];
-  // v1.0.10：改为「类型下拉框 + 单个编辑块」，替代原来全部平铺的长列表
-  var selId = 'tdTypeSel';
-  var cur = box.dataset.t || 'clock';
-  if (TYPES.indexOf(cur) < 0) cur = 'clock';
-  box.innerHTML =
-    '<div style="margin-bottom:10px;max-width:280px;"><label class="wlabel">选择小组件类型</label>' +
-    '<select id="' + selId + '">' + TYPES.map(function (t) {
-      return '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + (WIDGET_LABELS[t] || t) + '</option>';
-    }).join('') + '</select></div>' +
-    '<div id="tdTypeBlock"></div>';
-  var block = document.getElementById('tdTypeBlock');
-  var st = typeDefaultStyleObj(cur);
-  block.innerHTML = '<div class="wedit">' +
-    '<div class="whd"><div class="wtype">' + (WIDGET_LABELS[cur] || cur) + ' 默认样式</div>' +
-    '<label style="margin:0;font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">' +
-    '<input type="checkbox" class="td-name" data-t="' + cur + '"' + (st.showName === false ? '' : ' checked') + '> 显示名称</label></div>' +
-    typeStyleBlockHtml(cur) + '</div>';
-  bindTypeStyleBlock(block, cur);
-  document.getElementById(selId).onchange = function () {
-    box.dataset.t = this.value;
-    renderTypeDefaults();
-  };
+  // v1.0.11：全部类型平铺成卡片，默认收起；点标题展开样式。展开状态记在 box.dataset.open
+  var openT = box.dataset.open || '';
+  var counts = widgetTypeCounts();
+  box.innerHTML = TYPES.map(function (t) {
+    var st = typeDefaultStyleObj(t);
+    var n = counts[t] || 0;
+    var open = (t === openT);
+    return '<div class="wedit td-card' + (open ? ' open' : '') + '" data-card="' + t + '">' +
+      '<div class="whd td-card-hd" data-toggle="' + t + '" role="button" tabindex="0">' +
+        '<div class="wtype">' + (WIDGET_LABELS[t] || t) +
+          ' <span class="badge">已添加 ' + n + ' 个</span></div>' +
+        '<span class="td-arrow">' + (open ? '▾' : '▸') + '</span></div>' +
+      '<div class="td-card-bd"' + (open ? '' : ' style="display:none"') + '>' +
+        '<label style="margin:4px 0 2px;font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">' +
+        '<input type="checkbox" class="td-name" data-t="' + t + '"' + (st.showName === false ? '' : ' checked') + '> 显示名称</label>' +
+        typeStyleBlockHtml(t) +
+        '<div style="margin-top:10px;text-align:right;">' +
+          '<button class="btn ghost sm" type="button" data-reset-type="' + t + '">恢复默认样式</button></div>' +
+      '</div></div>';
+  }).join('');
+  TYPES.forEach(function (t) {
+    var card = box.querySelector('[data-card="' + t + '"]');
+    if (!card) return;
+    bindTypeStyleBlock(card, t);
+    var hd = card.querySelector('[data-toggle="' + t + '"]');
+    if (hd) hd.onclick = function () {
+      var open = box.dataset.open === t;
+      box.dataset.open = open ? '' : t;
+      Array.prototype.forEach.call(box.querySelectorAll('.td-card'), function (c) {
+        var ct = c.getAttribute('data-card');
+        var isOpen = !open && ct === t;
+        c.classList.toggle('open', isOpen);
+        var bd = c.querySelector('.td-card-bd'), ar = c.querySelector('.td-arrow');
+        if (bd) bd.style.display = isOpen ? '' : 'none';
+        if (ar) ar.textContent = isOpen ? '▾' : '▸';
+      });
+    };
+    var rb = card.querySelector('[data-reset-type="' + t + '"]');
+    if (rb) rb.onclick = function () {
+      if (!confirm('把「' + (WIDGET_LABELS[t] || t) + '」默认样式恢复为内置默认？点右下角保存后生效。')) return;
+      delete CONFIG.widgetDefaults[t];
+      typeDefaultStyleObj(t);
+      markDirty();
+      setStatus('「' + (WIDGET_LABELS[t] || t) + '」已恢复内置样式，点保存生效', true);
+      renderTypeDefaults();
+    };
+  });
+}
+// ---------- v1.0.11：各样式卡独立「恢复默认样式」 ----------
+// 关键：恢复前先把所有表单当前值收进 CONFIG（readSite/readTheme 会读整页表单），
+// 这样别的卡里「未保存的修改」不会被重绘冲掉；再只覆盖目标卡的字段并重绘全部表单。
+function readAllFormsQuiet() {
+  try { readSite(); } catch (e) {}
+}
+var RESET_CARD_FIELDS = {
+  site: function (c, d) { ['title','copyright','icp','police','policeIcon','background','bgMode','bgValue','bgColor1','bgColor2','bgImage','bgBlur','bgFxMode','bgFxIntensity'].forEach(function (k) {
+    if (d.site && d.site[k] !== undefined) c.site[k] = JSON.parse(JSON.stringify(d.site[k]));
+  }); },
+  theme: function (c, d) { c.style.theme = JSON.parse(JSON.stringify((d.style && d.style.theme) || THEME_FALLBACK)); },
+  desktop: function (c, d) { ['columns','iconSize','fontWeight','showSeconds','tabColor','iconSpread','fontFamily','timeFont','iconBg','iconBgOpacity','showWidgetName','showGroupName'].forEach(function (k) {
+    if (d.style && d.style[k] !== undefined) c.style[k] = JSON.parse(JSON.stringify(d.style[k]));
+  }); },
+  mobile: function (c, d) { ['mobileColumns','mobileIconSize','mobileTabFontSize','mobileMaxTabs'].forEach(function (k) {
+    if (d.style && d.style[k] !== undefined) c.style[k] = JSON.parse(JSON.stringify(d.style[k]));
+  }); },
+  css: function (c, d) { c.site.customCss = ''; },
+  bg: function (c, d) { ['background','bgMode','bgValue','bgColor1','bgColor2','bgImage','bgBlur','bgFxMode','bgFxIntensity'].forEach(function (k) {
+    if (d.site && d.site[k] !== undefined) c.site[k] = JSON.parse(JSON.stringify(d.site[k]));
+  }); },
+  fx: function (c, d) { ['bgFxMode','bgFxIntensity','bgBlur'].forEach(function (k) {
+    if (d.site && d.site[k] !== undefined) c.site[k] = JSON.parse(JSON.stringify(d.site[k]));
+  }); },
+  search: function (c, d) { c.search = JSON.parse(JSON.stringify(d.search)); },
+  iconsplus: function (c, d) { c.iconsplus = JSON.parse(JSON.stringify(d.iconsplus)); }
+};
+function resetStyleCard(key, label) {
+  if (!confirm('把「' + label + '」恢复为默认样式？其它框里未保存的修改会保留，点右下角「保存」后一起生效。')) return;
+  readAllFormsQuiet();
+  var fn = RESET_CARD_FIELDS[key];
+  if (!fn) return;
+  fn(CONFIG, DEFAULTS);
+  if (key === 'iconsplus' && window.IconPlusUI) window.IconPlusUI.configure(CONFIG.iconsplus);
+  renderAll();
+  if (window.IconPlusUI) window.IconPlusUI.bindAll(document, ipMatchNotice);
+  markDirty();
+  setStatus('「' + label + '」已恢复默认，点右下角保存生效', true);
+}
+function injectResetButtons() {
+  var CARDS = [
+    ['站点与底部信息', 'site', '站点与底部信息'],
+    ['主题模式', 'theme', '主题模式'],
+    ['样式 · 桌面端', 'desktop', '桌面端样式'],
+    ['样式 · 手机端', 'mobile', '手机端样式'],
+    ['自定义 CSS', 'css', '自定义 CSS'],
+    ['背景模式', 'bg', '背景模式'],
+    ['背景整图特效', 'fx', '背景特效'],
+    ['搜索引擎', 'search', '搜索引擎'],
+    ['icons+', 'iconsplus', 'icons+ 适配']
+  ];
+  Array.prototype.forEach.call(document.querySelectorAll('.card'), function (card) {
+    var h2 = card.querySelector('h2');
+    if (!h2 || h2.querySelector('.card-reset')) return;
+    var title = h2.textContent || '';
+    for (var i = 0; i < CARDS.length; i++) {
+      if (title.indexOf(CARDS[i][0]) < 0) continue;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn ghost sm card-reset';
+      b.style.cssText = 'margin-left:auto;font-size:11px;';
+      b.textContent = '恢复默认样式';
+      b.setAttribute('data-reset-card', CARDS[i][1]);
+      b.setAttribute('data-reset-label', CARDS[i][2]);
+      h2.appendChild(b);
+      b.onclick = function () { resetStyleCard(this.getAttribute('data-reset-card'), this.getAttribute('data-reset-label')); };
+      break;
+    }
+  });
+}
+// 统计各类型小组件在「我的页 + 访客页」所有分页里的实例数量
+function widgetTypeCounts() {
+  // 同一分页会被多个列表引用，按「分页 id + 组件 id」去重
+  var lists = [MINE_PAGES, GUEST_PAGES, CONFIG.pages, CONFIG.guest && CONFIG.guest.pages];
+  var seen = {}, tally = {};
+  lists.forEach(function (pages) {
+    (pages || []).forEach(function (p) {
+      (p.widgets || []).forEach(function (w) {
+        if (!w || !w.type) return;
+        var key = String(p.id || '') + ':' + String(w.id || '');
+        if (seen[key]) return;
+        seen[key] = 1;
+        tally[w.type] = (tally[w.type] || 0) + 1;
+      });
+    });
+  });
+  return tally;
 }
 // ---------- 渲染：引擎 ----------
 function renderEngines() {
@@ -1186,14 +1307,6 @@ function bindColorPair(colorId, hexId, onChange) {
   c.oninput = function () { h.value = c.value; if (onChange) onChange(); };
   h.oninput = function () { var n = normHex(h.value); if (n) c.value = n; if (onChange) onChange(); };
 }
-// 时钟预览跟随输入实时更新（v1.0.11 恢复）
-['styleTimeSize', 'styleTimeWeight', 'styleFontTime'].forEach(function (id) {
-  var el = document.getElementById(id);
-  if (!el) return;
-  el.addEventListener('input', updateTimePreview);
-  el.addEventListener('change', updateTimePreview);
-});
-bindColorPair('styleTimeColor', 'styleTimeColorHex', updateTimePreview);
 
 // ---------- 和风 JWT 密钥对 ----------
 document.getElementById('genKeyBtn').onclick = async function () {
@@ -1490,16 +1603,10 @@ function renderSite() {
   var iboN = document.getElementById('styleIconBgOpNum'); if (iboN) iboN.value = String(ibo);
   document.getElementById('styleWeight').value = (st.fontWeight != null) ? st.fontWeight : 400;
   document.getElementById('styleSeconds').value = (st.showSeconds !== false) ? '1' : '0';
-  // v1.0.11：恢复时钟 / 日期样式
-  var tsEl = document.getElementById('styleTimeSize'); if (tsEl) tsEl.value = (st.timeFontSize != null) ? st.timeFontSize : 80;
-  var twEl = document.getElementById('styleTimeWeight'); if (twEl) twEl.value = (st.timeFontWeight != null) ? st.timeFontWeight : 400;
-  var tcEl = document.getElementById('styleTimeColor'); if (tcEl) tcEl.value = toColorInput(st.timeColor);
-  var tchEl = document.getElementById('styleTimeColorHex'); if (tchEl) tchEl.value = st.timeColor || '#ffffff';
   document.getElementById('styleTabColor').value = toColorInput(st.tabColor);
   document.getElementById('styleTabColorHex').value = st.tabColor || '#ffffff';
   document.getElementById('styleMobileColumns').value = (st.mobileColumns != null) ? st.mobileColumns : 4;
   document.getElementById('styleMobileIcon').value = (st.mobileIconSize != null) ? st.mobileIconSize : 38;
-  var mtEl = document.getElementById('styleMobileTime'); if (mtEl) mtEl.value = (st.mobileTimeSize != null) ? st.mobileTimeSize : 40;
   document.getElementById('styleMobileFont').value = (st.mobileTabFontSize != null) ? st.mobileTabFontSize : 12;
   document.getElementById('styleMobileMaxTabs').value = (st.mobileMaxTabs != null) ? st.mobileMaxTabs : 0;
   // v0.9：名称显示开关
@@ -1511,28 +1618,8 @@ function renderSite() {
   if (cc) cc.value = CONFIG.site.customCss || '';
   var ac = document.getElementById('layoutAutoCompact');
   if (ac) ac.checked = !(EP.layout && EP.layout.autoCompact === false);
-  updateTimePreview();
   refreshSysHints();
   renderGroupList();
-}
-
-// ---------- 时钟实时预览（v1.0.11 恢复：字体 / 字号 / 粗细 / 颜色） ----------
-function updateTimePreview() {
-  var c = document.getElementById('tpClock'), d = document.getElementById('tpDate');
-  if (!c || !d) return;
-  var s = parseInt((document.getElementById('styleTimeSize') || {}).value, 10) || 80;
-  var fw = parseInt((document.getElementById('styleTimeWeight') || {}).value, 10) || 400;
-  var ch = document.getElementById('styleTimeColorHex'), cc = document.getElementById('styleTimeColor');
-  var color = normHex(ch && ch.value) || normHex(cc && cc.value) || '#ffffff';
-  var ft = document.getElementById('styleFontTime');
-  var font = (ft && ft.value) || 'inherit';
-  c.style.fontFamily = font; d.style.fontFamily = font;
-  c.style.fontSize = Math.min(s, 72) + 'px';
-  c.style.fontWeight = String(fw);
-  c.style.color = color;
-  d.style.fontSize = Math.max(12, Math.min(s * 0.26, 20)) + 'px';
-  d.style.fontWeight = String(fw);
-  d.style.color = color;
 }
 
 function readSite() {
@@ -1603,13 +1690,9 @@ function readSite() {
     iconSize: parseInt(document.getElementById('styleIconSize').value, 10) || 46,
     fontWeight: parseInt(document.getElementById('styleWeight').value, 10) || 400,
     showSeconds: document.getElementById('styleSeconds').value === '1',
-    timeFontWeight: clampNum((document.getElementById('styleTimeWeight') || {}).value, 100, 900, 400),
-    timeFontSize: clampNum((document.getElementById('styleTimeSize') || {}).value, 32, 160, 80),
-    timeColor: normHex((document.getElementById('styleTimeColorHex') || {}).value) || normHex((document.getElementById('styleTimeColor') || {}).value) || '#ffffff',
     tabColor: normHex(document.getElementById('styleTabColorHex').value) || normHex(document.getElementById('styleTabColor').value) || '#ffffff',
     mobileColumns: parseInt(document.getElementById('styleMobileColumns').value, 10) || 4,
     mobileIconSize: parseInt(document.getElementById('styleMobileIcon').value, 10) || 38,
-    mobileTimeSize: clampNum((document.getElementById('styleMobileTime') || {}).value, 30, 80, 40),
     mobileTabFontSize: parseInt(document.getElementById('styleMobileFont').value, 10) || 12,
     mobileMaxTabs: Math.max(0, parseInt(document.getElementById('styleMobileMaxTabs').value, 10) || 0),
     // v0.9：小组件 / 分组名称是否显示
@@ -1920,33 +2003,6 @@ document.getElementById('saveBtn').onclick = function () {
     }
   });
 };
-document.getElementById('resetBtn').onclick = function () {
-  if (!confirm('将恢复为默认配置（含所有分页面与访客公开页）并保存，确定？')) return;
-  var keepPresets = CONFIG.presets; // v0.9：自定义预设图标库不随「恢复默认」丢失
-  CONFIG = JSON.parse(JSON.stringify(DEFAULTS));
-  if (keepPresets && keepPresets.length) CONFIG.presets = keepPresets;
-  if (!Array.isArray(CONFIG.pages) || !CONFIG.pages.length) {
-    CONFIG.pages = [{ id: 'p1', name: '首页', tabs: [], widgets: [], groups: [], layout: { order: [] } }];
-  }
-  MINE_PAGES = CONFIG.pages;
-  GUEST_PAGES = (CONFIG.guest && CONFIG.guest.pages && CONFIG.guest.pages.length)
-    ? CONFIG.guest.pages : JSON.parse(JSON.stringify(CONFIG.pages));
-  SCOPE = 'mine';
-  EP_SCOPE = 'mine';
-  CONFIG.pages = MINE_PAGES;
-  EP = CONFIG.pages[0];
-  normalizeEP();
-  rebuildOrder();
-  renderAll();
-  var payload = JSON.parse(JSON.stringify(CONFIG));
-  payload.pages = MINE_PAGES;
-  payload.guest = { pages: GUEST_PAGES };
-  api('/api/config', 'POST', payload).then(function (r) {
-    if (r.ok) { clearDirty(); setStatus('已恢复默认 ✓', true); toastCenter('已恢复默认', '刷新首页即可看到默认布局'); }
-    else toastCenter('恢复失败', '请重新登录后再试', true);
-  });
-};
-
 // v0.5：顶层混排项（分组占一位；分组内标签不进顶层）
 function topLevelIds() {
   return (EP.groups || []).map(function (g) { return 'g:' + g.id; })
@@ -3100,6 +3156,7 @@ async function load() {
     renderAccAvatar();
     showLogin(false);
     renderAll();
+    injectResetButtons();
     bindIconsPlus();
     if (window.IconPlusUI) window.IconPlusUI.bindAll(document, ipMatchNotice);
     initNetPage();
@@ -3131,8 +3188,6 @@ function applyRoleUI() {
     if (asp) asp.textContent = isAdmin ? '账号与用户' : '我的账号';
     else an.textContent = isAdmin ? '账号与用户' : '我的账号';
   }
-  var rb = document.getElementById('resetBtn');
-  if (rb) rb.classList.toggle('hidden', !isAdmin);
   if (!isAdmin) {
     var pt = document.getElementById('pageTitle');
     if (pt) pt.textContent = '我的标签页';

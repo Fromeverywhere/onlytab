@@ -283,15 +283,18 @@ body.theme-night .theme-btn .t-moon { display: block; }
 .netmode-btn .n-wan, .netmode-btn .n-auto-tag { display: none; }
 .netmode-btn[data-result="wan"] .n-lan { display: none; }
 .netmode-btn[data-result="wan"] .n-wan { display: block; }
-/* 自动模式：图标跟随识别结果（小房子 / 地球），右上角挂 AUTO 小徽标，一眼能看出在自动判定 */
+/* 自动模式：图标跟随识别结果（小房子 / 地球），AUTO 小徽标放在图标正下方内侧，
+   不再挂到圆外被 overflow 裁成折角；按钮允许溢出以便徽标完整显示。 */
+.netmode-btn { overflow: visible; }
 .netmode-btn[data-mode="auto"] .n-auto-tag {
-  display: block; position: absolute; right: -7px; top: -5px;
-  padding: 1px 3px; border-radius: 5px;
-  font-size: 7px; line-height: 1; font-weight: 900; letter-spacing: .2px;
-  color: #fff; background: rgba(17, 24, 39, .78);
-  border: 1px solid rgba(255,255,255,.8);
-  box-shadow: 0 2px 6px rgba(0,0,0,.35); pointer-events: none;
+  display: block; position: absolute; left: 50%; bottom: 1px; transform: translateX(-50%);
+  padding: 0 3px; border-radius: 4px;
+  font-size: 6.5px; line-height: 1.15; font-weight: 900; letter-spacing: .2px;
+  color: #fff; background: rgba(17, 24, 39, .82);
+  border: 1px solid rgba(255,255,255,.7);
+  box-shadow: 0 1px 4px rgba(0,0,0,.4); pointer-events: none;
 }
+.netmode-btn[data-mode="auto"] svg { transform: translateY(-4px); }
 .netmode-btn[data-result="lan"] { background: linear-gradient(135deg,#1D9E75,#0F6E56); border-color: rgba(255,255,255,.75); }
 .netmode-btn[data-result="wan"] { background: linear-gradient(135deg,#3B82F6,#6366F1); border-color: rgba(255,255,255,.75); }
 .netmode-btn[data-mode="auto"] { border-color: rgba(255,255,255,.8); }

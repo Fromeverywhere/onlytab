@@ -453,7 +453,7 @@ function normWidgetStyle(s) {
   };
 }
 // v1.0.4：小组件「类型默认样式」——控制台里按类型配置，首页实例留空的字段跟随它
-const WIDGET_TYPES = ['weather', 'calendar', 'image', 'clock', 'search'];
+const WIDGET_TYPES = ['weather', 'calendar', 'image', 'clock', 'search', 'countdown', 'clockAnalog', 'clockDigital', 'stopwatch', 'timer'];
 function normTypeStyles(v) {
   const out = {};
   WIDGET_TYPES.forEach((t) => {

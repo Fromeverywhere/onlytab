@@ -222,6 +222,14 @@
     .wedit input, .wedit select { padding:6px 8px; font-size:13px; }
     .wedit .wlabel { font-size:11px; color:#5b6b82; margin:6px 0 3px; display:block; }
     .wedit .wactions { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+    /* v1.0.11：小组件类型默认样式 —— 平铺卡片，点标题展开 */
+    #typeDefaultsBox { display:flex; flex-direction:column; gap:8px; }
+    .td-card { padding:0; }
+    .td-card-hd { margin:0; padding:11px 13px; cursor:pointer; user-select:none; border-radius:10px; }
+    .td-card-hd:hover { background:#eaf2ff; }
+    .td-card.open .td-card-hd { border-bottom:1px solid #dbe7f5; border-radius:10px 10px 0 0; }
+    .td-arrow { font-size:15px; color:#6c86a8; }
+    .td-card-bd { padding:10px 13px 13px; }
     /* 预设图标选择弹层 */
     .iconpick { display:none; position:fixed; inset:0; background:rgba(15,36,64,0.5); z-index:200; align-items:center; justify-content:center; }
     .iconpick.show { display:flex; }
@@ -652,36 +660,16 @@
           </label>
         </div>
 
-        <!-- v1.0.11：恢复时钟 / 日期 样式（作为时钟小组件默认值；组件实例可覆盖） -->
+        <!-- 时钟 / 日期样式归「小组件 → 时钟 默认样式」管；主题页只留图标名称颜色 -->
         <div style="margin-top:10px; border-top:1px dashed #cdd9e8; padding-top:12px;">
-          <label style="font-weight:600; color:#243b5e;">时钟 / 日期 样式（时钟小组件的默认值）</label>
+          <label style="font-weight:600; color:#243b5e;">图标名称颜色</label>
           <div class="row" style="margin-top:6px;">
-            <div><label>桌面端 · 时钟字号 (px)</label><input type="number" id="styleTimeSize" min="32" max="160" step="2" /></div>
             <div>
-              <label>桌面端 · 时钟粗细</label>
-              <select id="styleTimeWeight">
-                <option value="100">极细 (100)</option><option value="200">特细 (200)</option>
-                <option value="300">细 (300)</option><option value="400">常规 (400)</option>
-                <option value="500">中等 (500)</option><option value="600">加粗 (600)</option><option value="700">特粗 (700)</option>
-                <option value="800">很粗 (800)</option><option value="900">最粗 (900)</option>
-              </select>
-            </div>
-          </div>
-          <div class="row">
-            <div>
-              <label>时钟 / 日期 颜色（六位十六进制）</label>
-              <div class="color-row"><input type="color" id="styleTimeColor" /><input type="text" id="styleTimeColorHex" placeholder="#ffffff" maxlength="7" /></div>
-            </div>
-            <div>
-              <label>图标名称 颜色（六位十六进制）</label>
+              <label>颜色（六位十六进制）</label>
               <div class="color-row"><input type="color" id="styleTabColor" /><input type="text" id="styleTabColorHex" placeholder="#ffffff" maxlength="7" /></div>
             </div>
           </div>
-          <div class="time-preview" id="timePreview">
-            <div class="tp-clock" id="tpClock">12:34:56</div>
-            <div class="tp-date" id="tpDate">2026年11月11日 星期三</div>
-          </div>
-          <div class="hint" style="font-size:12px;">↑ 实时预览。这里的字体取自上方「时钟 / 日期 字体」，字号 / 粗细 / 颜色同时作用于时钟与日期两行；首页单个时钟组件可在右键里覆盖。</div>
+          <div class="hint" style="font-size:12px;">只影响图标 / 分组名称。时钟小组件的时间字号、粗细、颜色与阴影在「小组件 → 时钟 默认样式」里设置，首页单个组件可右键覆盖。</div>
         </div>
       </div>
 
@@ -693,7 +681,6 @@
           <div><label>手机端 · 图标大小 (px)</label><input type="number" id="styleMobileIcon" min="24" max="96" step="2" /></div>
         </div>
         <div class="row">
-          <div><label>手机端 · 时钟字号 (px)</label><input type="number" id="styleMobileTime" min="30" max="80" step="2" /></div>
           <div><label>手机端 · 图标名称字号 (px)</label><input type="number" id="styleMobileFont" min="10" max="20" step="1" /></div>
         </div>
         <div class="row">
@@ -709,7 +696,7 @@
           placeholder="/* 例：整体更通透、图标更大 */&#10;:root{&#10;  --glass: rgba(255,255,255,0.10);&#10;  --icon-size: 54px;&#10;  --radius: 20px;&#10;}&#10;.board{ row-gap: 20px; }"></textarea>
         <div class="steps" style="margin-top:8px;">
           可用变量：<code>--content-w</code> 内容宽度 · <code>--glass</code> 面板底色 · <code>--glass-blur</code> 毛玻璃 · <code>--radius</code> 圆角 ·
-          <code>--icon-size</code> 图标大小 · <code>--tab-color</code> 名称颜色 · <code>--time-weight</code> 时钟字重 · <code>--time-size</code> 时钟字号 · <code>--time-color</code> 时钟小组件时间颜色 ·
+          <code>--icon-size</code> 图标大小 · <code>--tab-color</code> 名称颜色 · <code>--time-weight</code> 时钟小组件默认字重 · <code>--time-size</code> 时钟小组件默认字号 · <code>--time-color</code> 时钟小组件默认时间颜色 ·
           <code>--spread</code> 分散程度（1~6）· <code>--cell-h</code> 图标格高度。
         </div>
       </div>
@@ -887,7 +874,7 @@
     <section class="page hidden" data-page="widgets">
       <div class="card" id="typeDefaultsCard">
         <h2><span class="dot"></span>小组件类型默认样式（全局）</h2>
-        <div class="desc">从下拉框选择类型设置默认样式，应用到所有该类型组件；首页登录后<b>右键空白处 → 添加小组件</b>可新增，<b>右键单个组件 → 编辑此组件</b>可单独覆盖（留空 = 跟随这里）。时钟默认全透明背景、无阴影、不显示名称。</div>
+        <div class="desc">每种小组件一张卡片，标题后显示<b>已添加的数量</b>，点标题展开该类型的默认样式；应用到所有该类型组件，首页单个组件可右键覆盖。时钟默认沿用 1.0.0 的<b>特粗白字 + 文字阴影</b>。改完点右下角「保存」才生效。</div>
         <div id="typeDefaultsBox"></div>
       </div>
 
@@ -1241,7 +1228,6 @@
       <div class="savebar">
         <div class="inner">
           <span class="status" id="status"></span>
-          <button class="btn ghost" type="button" id="resetBtn">恢复默认</button>
           <button class="btn" type="button" id="saveBtn">保存</button>
         </div>
       </div>

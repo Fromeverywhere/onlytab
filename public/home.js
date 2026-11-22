@@ -890,10 +890,11 @@ function hexToRgba(hex, a) {
   var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
   return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
 }
-// v1.0.4：类型内置默认样式（控制台「类型默认样式」为空时生效）。
-// 时钟：全透明背景、不显示名称、无阴影（v1.0.5：默认无样式）
+// v1.0.11：类型内置默认样式（控制台「类型默认样式」为空时生效）。
+// 时钟：恢复 1.0.0 时期的外观 —— 全透明背景、不显示名称、特粗白字 + 明显文字阴影。
+// 内置不设 shadow（0 会关掉文字阴影）；面板阴影交给 CSS 默认 none，字号由 fitClockWidgets 撑满。
 var BUILTIN_TYPE_STYLES = {
-  clock: { bg: '#000000', bgOpacity: 0, showName: false, shadow: 0 }
+  clock: { bg: '#000000', bgOpacity: 0, showName: false, fontWeight: 900 }
 };
 function typeDefaultStyle(type) {
   // v1.0.5 bug 修复：控制台保存类型默认样式时未填的字段是空串 / -1 / 0，
@@ -902,9 +903,22 @@ function typeDefaultStyle(type) {
   Object.keys(d).forEach(function (k) {
     var v = d[k];
     if (v === '' || v == null) { delete d[k]; return; }
-    if ((k === 'shadow' || k === 'scale') && typeof v === 'number' && v <= 0) delete d[k];
+    if (typeof v !== 'number') return;
+    // 服务端会给所有字段补 0/-1 这类「未设置」标记，必须剔除，
+    // 否则会用 0 覆盖内置默认（如时钟 fontWeight 900 被 0 冲掉）。
+    // shadow:0 = 显式「无阴影」要保留；-1 才是跟随。
+    if (k === 'shadow') { if (v < 0) delete d[k]; return; }
+    if (k === 'gap') { if (v < 0) delete d[k]; return; }
+    // blur:0 / radius:0 是有效值（清晰 / 直角），-1 才是未设置
+    if (k === 'blur' || k === 'radius') { if (v < 0) delete d[k]; return; }
+    if (k === 'borderOpacity') { if (v < 0) delete d[k]; return; }
+    if (k === 'bgOpacity') return;            // 0 = 全透明，有效值
+    if (v === 0) delete d[k];                 // fontWeight / fontSize / scale 的 0 = 未设置
   });
-  return Object.assign({}, BUILTIN_TYPE_STYLES[type] || {}, d);
+  var builtin = BUILTIN_TYPE_STYLES[type] || {};
+  // 用户没设背景色时，服务端补的 bgOpacity（默认 14）不该冲掉内置的透明背景
+  if (builtin.bg && !d.bg && Object.prototype.hasOwnProperty.call(d, 'bgOpacity')) delete d.bgOpacity;
+  return Object.assign({}, builtin, d);
 }
 // v1.0.4：实例样式与类型默认样式的合并（实例只覆盖已填的字段，留空 = 跟随默认）
 function effectiveStyle(w) {
