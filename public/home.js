@@ -2700,10 +2700,10 @@ function openGroupView(gid) {
       '<span class="go-ico"' + tabIconStyle(t) + '>' + iconHTML(t.icon, t.name) + '</span>' +
       '<span class="go-name">' + esc(t.name || '') + '</span></a>';
   }).join('');
-  // v0.9：面板宽度随图标数量自适应（少量图标时不再是一条长空板）
-  var n = mem.length;
-  var goCols = n <= 6 ? n : (n <= 12 ? Math.ceil(n / 2) : (n <= 24 ? Math.ceil(n / 3) : 8));
-  document.getElementById('goGrid').style.setProperty('--go-cols', String(Math.max(1, Math.min(8, goCols))));
+  // v1.0.11 覆盖3：这里只给「期望列数」用于算面板宽度；真正的列数由 CSS auto-fit
+  // 按面板实际宽度决定 —— 桌面/手机同一套逻辑，窄屏自动减列换行，不再横向溢出。
+  var goCols = mem.length <= 6 ? mem.length : (mem.length <= 12 ? Math.ceil(mem.length / 2) : (mem.length <= 24 ? Math.ceil(mem.length / 3) : 8));
+  document.getElementById('groupOverlay').style.setProperty('--go-cols', String(Math.max(1, Math.min(8, goCols))));
   var ov = document.getElementById('groupOverlay');
   ov.classList.add('show');
   ov.setAttribute('aria-hidden', 'false');
