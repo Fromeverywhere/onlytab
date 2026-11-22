@@ -10,9 +10,8 @@
   /* 内容统一宽度：时钟/搜索、混排面板 两者齐平 */
   /* v0.12：默认 16 列标签，内容区放大到 1400px，16 格并排时不至于挤在一起 */
   --content-w: min(1400px, 95vw);
-  /* 时间字体 / 标签名称颜色（管理页可调，支持六位十六进制） */
-  --time-weight: 400;
-  --time-size: 76px;
+  /* 时钟小组件默认字重 / 颜色 + 标签名称颜色；顶部时钟已删，字号变量不再需要 */
+  --time-weight: 600;
   --time-color: #ffffff;
   --tab-color: #ffffff;
   /* 每行个数 / 小组件占位列数 */
@@ -34,7 +33,6 @@
   /* 手机端独立可调（由管理页「站点与样式」写入） */
   --mcols: 4;            /* 手机端每行个数 */
   --micon: 38px;         /* 手机端图标大小 */
-  --mtime-size: 40px;    /* 手机端时钟字号 */
   --mtab-font: 12px;     /* 手机端标签名称字号 */
 }
 
@@ -278,15 +276,27 @@ body.theme-night .theme-btn .t-sun { display: none; }
 body.theme-night .theme-btn .t-moon { display: block; }
 .theme-btn:hover { transform: scale(1.06) rotate(-8deg); }
 
-/* ---------- v1.0.1 内外网三态按钮：图标随模式切换，配色区分 LAN / WAN / 自动 ---------- */
-.netmode-btn .n-wan, .netmode-btn .n-auto { display: none; }
-.netmode-btn[data-mode="wan"] .n-lan { display: none; }
-.netmode-btn[data-mode="wan"] .n-wan { display: block; }
-.netmode-btn[data-mode="auto"] .n-lan { display: none; }
-.netmode-btn[data-mode="auto"] .n-auto { display: block; }
-.netmode-btn[data-mode="lan"] { background: linear-gradient(135deg,#1D9E75,#0F6E56); border-color: rgba(255,255,255,.75); }
-.netmode-btn[data-mode="wan"] { background: linear-gradient(135deg,#3B82F6,#6366F1); border-color: rgba(255,255,255,.75); }
-.netmode-btn[data-mode="auto"] { background: linear-gradient(135deg,#8B5CF6,#22D3EE); border-color: rgba(255,255,255,.8); }
+/* ---------- v1.0.11 内外网按钮：局域网=小房子，公网=地球；自动加 AUTO，右键固定加锁 ---------- */
+.netmode-btn { position: relative; }
+.netmode-btn .n-wan, .netmode-btn .n-auto-tag, .netmode-btn .n-lock { display: none; }
+.netmode-btn[data-result="wan"] .n-lan { display: none; }
+.netmode-btn[data-result="wan"] .n-wan { display: block; }
+/* 自动模式：图标跟随识别结果（小房子 / 地球），右下角挂 AUTO 小字 */
+.netmode-btn[data-mode="auto"] .n-auto-tag {
+  display: block; position: absolute; right: 2px; bottom: 2px;
+  font-size: 6.5px; line-height: 1; font-weight: 800; letter-spacing: -.2px;
+  color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.65); pointer-events: none;
+}
+/* 已右键固定：AUTO 换成锁线条，表示当前网络已被记住 */
+.netmode-btn[data-pinned="1"] .n-auto-tag { display: none; }
+.netmode-btn[data-pinned="1"] .n-lock {
+  display: block; position: absolute; right: 1px; bottom: 1px;
+  width: 12px; height: 12px; stroke-width: 2.4;
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); pointer-events: none;
+}
+.netmode-btn[data-result="lan"] { background: linear-gradient(135deg,#1D9E75,#0F6E56); border-color: rgba(255,255,255,.75); }
+.netmode-btn[data-result="wan"] { background: linear-gradient(135deg,#3B82F6,#6366F1); border-color: rgba(255,255,255,.75); }
+.netmode-btn[data-mode="auto"] { border-color: rgba(255,255,255,.8); }
 .netmode-btn.uncertain { animation: netPulse 1.8s ease-in-out infinite; }
 @keyframes netPulse { 0%,100% { box-shadow: 0 8px 22px rgba(0,0,0,.26); } 50% { box-shadow: 0 0 0 5px rgba(139,92,246,.35); } }
 
@@ -884,7 +894,8 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
 }
 
 /* ---------- v1.0.3 时钟小组件：默认全透明背景，独立样式可调背景色 / 不透明度 / 毛玻璃 ---------- */
-/* 字体族 / 粗细 / 颜色 / 阴影直接继承顶部时钟的 --font-time / --time-* 变量，外观与原顶部时钟一致 */
+/* v1.0.11：顶部时钟已删，时钟小组件只用 --font-time / --time-color 作默认值，
+   字重 / 颜色优先取组件实例样式 --w-fw / --w-color */
 .board-item.widget[data-type="clock"] > .panel {
   background: var(--w-bg, transparent);
   backdrop-filter: blur(var(--w-blur, 0px));
@@ -898,16 +909,16 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
 }
 .wclock .wc-time {
   font-family: var(--font-time, inherit);
-  font-size: min(20cqw, 36cqh); line-height: 1.1; font-weight: var(--time-weight, 600);
+  font-size: min(20cqw, 36cqh); line-height: 1.1; font-weight: var(--w-fw, var(--time-weight, 600));
   letter-spacing: .04em; font-variant-numeric: tabular-nums; white-space: nowrap;
-  color: var(--time-color, #ffffff);
+  color: var(--w-color, var(--time-color, #ffffff));
   /* v1.0.5：字号由 fitClockWidgets 按容器自动撑满（用户可用「字号缩放」调小）；阴影可用「无样式」关闭 */
   text-shadow: var(--w-tshadow, var(--time-shadow, 0 2px 18px rgba(0, 0, 0, 0.35)));
 }
 .wclock .wc-date {
   font-family: var(--font-time, inherit);
-  font-size: min(6.4cqw, 11cqh); line-height: 1.4; font-weight: var(--time-weight, 400);
-  color: var(--time-color, #ffffff); opacity: .85; white-space: nowrap;
+  font-size: min(6.4cqw, 11cqh); line-height: 1.4; font-weight: var(--w-fw, var(--time-weight, 400));
+  color: var(--w-color, var(--time-color, #ffffff)); opacity: .85; white-space: nowrap;
   text-shadow: var(--w-tshadow, var(--time-shadow, 0 1px 8px rgba(0, 0, 0, 0.3)));
 }
 /* ---------- v1.0.5 搜索框小组件：外层面板不再当框用（全透明），内部单独画一个搜索框 ----------
@@ -1472,3 +1483,21 @@ body.panel-light .wt-btn:hover { background: rgba(15,32,58,.14); }
 .wtimer[data-wstate="run"] .wt-disp { color: var(--w-accent, #60a5fa); }
 .wtimer[data-wstate="alarm"] .wt-disp { animation: wtAlarm .5s steps(2, jump-none) infinite; color: #f87171; }
 @keyframes wtAlarm { 0% { opacity: 1; } 100% { opacity: .25; } }
+
+/* ---------- v1.0.11：浮层拖动 + icons+ 匹配输入行 ---------- */
+.go-app.member-dragging { opacity: .25; transform: scale(.9); transition: opacity .18s ease, transform .18s ease; }
+.ip-row {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 6px 0 4px;
+}
+.ip-row .ip-domain {
+  flex: 1 1 180px; min-width: 0;
+  padding: 7px 9px; border-radius: 9px;
+  border: 1px dashed rgba(120,160,220,.55);
+  background: rgba(255,255,255,.08); color: inherit; font-size: 12px;
+}
+.ip-row .ip-domain::placeholder { color: rgba(255,255,255,.5); }
+body.panel-light .ip-row .ip-domain {
+  background: rgba(255,255,255,.75); border-color: rgba(24,42,74,.25); color: #1b2b45;
+}
+body.panel-light .ip-row .ip-domain::placeholder { color: #8394a9; }
+.ip-row .ip-match { flex: 0 0 auto; white-space: nowrap; cursor: pointer; }

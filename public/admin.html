@@ -389,11 +389,11 @@
           <span class="ngt">站点</span>
           <button type="button" data-page="site" class="active" data-admin-only>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/><path d="M4 6h2M10 6h10M4 12h10M18 12h2M4 18h4M12 18h8"/></svg>
-            <span>站点与样式</span>
+            <span>主题与样式</span>
           </button>
-          <button type="button" data-page="bg" data-admin-only>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-6 6"/></svg>
-            <span>背景与特效</span>
+          <button type="button" data-page="iconsplus" data-admin-only>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
+            <span>icons+ 适配</span>
           </button>
           <button type="button" data-page="search" data-admin-only>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
@@ -479,47 +479,7 @@
         </div>
       </div>
 
-      <!-- v1.0：访客行为 + 新手指引 -->
-      <div class="card" id="behaveCard">
-        <h2><span class="dot"></span>访客与新手指引</h2>
-        <div class="desc">未登录访客永远看「访客公开页」。这里决定他们能不能自己动手，以及第一次进来要不要看引导。</div>
-        <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;margin:0 0 6px;">
-          <input type="checkbox" id="siteGuestEdit" style="width:auto;" />
-          允许未登录访客调整访客公开页（拖动排序 / 调整组件大小 / 恢复默认布局）
-        </label>
-        <div class="hint" style="font-size:12px;color:#7b8ca3;margin:0 0 14px;line-height:1.7;">
-          访客的改动<b>只写进他自己的浏览器缓存</b>，不会保存到服务器 —— 换个设备或清缓存就回到你设定的样子。
-        </div>
-        <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;margin:0 0 6px;">
-          <input type="checkbox" id="siteMobileEdit" style="width:auto;" />
-          允许手机端单独编辑手机端页面（拖动排序 / 调整大小，坐标独立存放）
-        </label>
-        <div class="hint" style="font-size:12px;color:#7b8ca3;margin:0 0 14px;line-height:1.7;">
-          手机是 4 列网格、电脑是 16 列网格，两套坐标<b>分开保存互不影响</b>：手机上编辑不会打乱电脑端布局。
-          不勾选时手机端只读（仍可右键编辑单个图标 / 组件内容）。
-        </label>
-        <div class="row">
-          <div>
-            <label>首页「开站指引」</label>
-            <select id="guideHome">
-              <option value="first">首次访问显示一次</option>
-              <option value="always">每次都显示（示范站用）</option>
-              <option value="off">关闭</option>
-            </select>
-          </div>
-          <div>
-            <label>控制台「控制台指引」</label>
-            <select id="guideAdmin">
-              <option value="first">首次进入显示一次</option>
-              <option value="off">关闭</option>
-            </select>
-          </div>
-        </div>
-        <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
-          <a class="btn ghost sm" href="/?tour=1" target="_blank" rel="noopener">预览首页指引</a>
-          <button class="btn ghost sm" type="button" id="tourPreviewAdmin">预览控制台指引</button>
-        </div>
-      </div>
+      <!-- v1.0.11：访客与新手指引已移到本页最后 -->
 
       <!-- v0.11：日间 / 夜间主题 -->
       <div class="card" id="themeCard">
@@ -546,6 +506,13 @@
             <div class="prev" style="display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(160deg,#fdf1d8,#2a4a72)">◔</div>
             <b>自定义时段</b><small>按时间自动切换</small>
           </label>
+        </div>
+
+        <!-- v1.0.11：日间 / 夜间样式预设（一键套用，套用后仍可继续微调下方各项） -->
+        <div class="theme-preset-wrap">
+          <div class="tp-line"><span class="tcap sun">日间预设</span><div class="theme-presets" id="themeDayPresets"></div></div>
+          <div class="tp-line"><span class="tcap moon">夜间预设</span><div class="theme-presets" id="themeNightPresets"></div></div>
+          <div class="hint" style="font-size:12px;margin:6px 0 0;">「当前样式」保留你现在正在用的配色；其余是新增预设。点一下套用到对应一侧，保存后首页生效。</div>
         </div>
 
         <div class="row" id="themeTimeRow" style="margin-top:12px;">
@@ -682,34 +649,16 @@
           </label>
         </div>
 
+        <!-- v1.0.11：顶部时钟已删除，原「时钟 / 日期 字号与颜色」设置无效，已移除；
+             时钟小组件的字体 / 颜色在首页右键组件里单独设置 -->
         <div style="margin-top:10px; border-top:1px dashed #cdd9e8; padding-top:12px;">
-          <label style="font-weight:600; color:#243b5e;">时钟 / 日期 字号与颜色</label>
+          <label style="font-weight:600; color:#243b5e;">图标名称颜色</label>
           <div class="row" style="margin-top:6px;">
-            <div><label>桌面端 · 时钟字号 (px)</label><input type="number" id="styleTimeSize" min="32" max="160" step="2" /></div>
             <div>
-              <label>桌面端 · 时钟粗细</label>
-              <select id="styleTimeWeight">
-                <option value="100">极细 (100)</option><option value="200">特细 (200)</option>
-                <option value="300">细 (300)</option><option value="400">常规 (400)</option>
-                <option value="500">中等 (500)</option><option value="600">加粗 (600)</option><option value="700">特粗 (700)</option>
-              </select>
-            </div>
-          </div>
-          <div class="row">
-            <div>
-              <label>时钟/日期 颜色（六位十六进制）</label>
-              <div class="color-row"><input type="color" id="styleTimeColor" /><input type="text" id="styleTimeColorHex" placeholder="#ffffff" maxlength="7" /></div>
-            </div>
-            <div>
-              <label>图标名称 颜色（六位十六进制）</label>
               <div class="color-row"><input type="color" id="styleTabColor" /><input type="text" id="styleTabColorHex" placeholder="#ffffff" maxlength="7" /></div>
             </div>
           </div>
-          <div class="time-preview" id="timePreview">
-            <div class="tp-clock" id="tpClock">12:34:56</div>
-            <div class="tp-date" id="tpDate">2026年11月11日 星期三</div>
-          </div>
-          <div class="hint" style="font-size:12px;">↑ 实时预览，字号 / 粗细 / 字体 / 颜色同时作用于时钟与日期两行。</div>
+          <div class="hint" style="font-size:12px;">只影响图标名称与分组名称；时钟小组件的时间样式在首页右键组件里调。</div>
         </div>
       </div>
 
@@ -721,7 +670,6 @@
           <div><label>手机端 · 图标大小 (px)</label><input type="number" id="styleMobileIcon" min="24" max="96" step="2" /></div>
         </div>
         <div class="row">
-          <div><label>手机端 · 时钟字号 (px)</label><input type="number" id="styleMobileTime" min="30" max="80" step="2" /></div>
           <div><label>手机端 · 图标名称字号 (px)</label><input type="number" id="styleMobileFont" min="10" max="20" step="1" /></div>
         </div>
         <div class="row">
@@ -737,14 +685,12 @@
           placeholder="/* 例：整体更通透、图标更大 */&#10;:root{&#10;  --glass: rgba(255,255,255,0.10);&#10;  --icon-size: 54px;&#10;  --radius: 20px;&#10;}&#10;.board{ row-gap: 20px; }"></textarea>
         <div class="steps" style="margin-top:8px;">
           可用变量：<code>--content-w</code> 内容宽度 · <code>--glass</code> 面板底色 · <code>--glass-blur</code> 毛玻璃 · <code>--radius</code> 圆角 ·
-          <code>--icon-size</code> 图标大小 · <code>--tab-color</code> 名称颜色 · <code>--time-size</code> 时钟字号 · <code>--time-color</code> 时钟颜色 ·
+          <code>--icon-size</code> 图标大小 · <code>--tab-color</code> 名称颜色 · <code>--time-color</code> 时钟小组件时间颜色 ·
           <code>--spread</code> 分散程度（1~6）· <code>--cell-h</code> 图标格高度。
         </div>
       </div>
-    </section>
 
-    <!-- ============ 背景 ============ -->
-    <section class="page hidden" data-page="bg">
+      <!-- v1.0.11：原「背景与特效」页并入「主题与样式」，保留原有全部设置 -->
       <div class="card">
         <h2><span class="dot"></span>背景模式</h2>
         <div class="desc">选定一种模式后，其余模式的设置会变灰且不可编辑；保存后首页立即生效。</div>
@@ -830,6 +776,73 @@
             <input type="number" id="bgFxNum" min="0" max="20" step="1" />
           </div>
           <div class="hint" style="font-size:12px; margin-top:6px;">数值越大越明显；0 = 无效果。选择模式后保存，再到首页查看实际效果。</div>
+        </div>
+      </div>
+
+      <!-- v1.0.11：访客与新手指引放到本页最后 -->
+      <div class="card" id="behaveCard">
+        <h2><span class="dot"></span>访客与新手指引</h2>
+        <div class="desc">未登录访客永远看「访客公开页」。这里决定他们能不能自己动手，以及第一次进来要不要看引导。</div>
+        <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;margin:0 0 6px;">
+          <input type="checkbox" id="siteGuestEdit" style="width:auto;" />
+          允许未登录访客调整访客公开页（拖动排序 / 调整组件大小 / 恢复默认布局）
+        </label>
+        <div class="hint" style="font-size:12px;color:#7b8ca3;margin:0 0 14px;line-height:1.7;">
+          访客的改动<b>只写进他自己的浏览器缓存</b>，不会保存到服务器 —— 换个设备或清缓存就回到你设定的样子。
+        </div>
+        <label style="display:inline-flex;align-items:center;gap:8px;font-size:13px;margin:0 0 6px;">
+          <input type="checkbox" id="siteMobileEdit" style="width:auto;" />
+          允许手机端单独编辑手机端页面（拖动排序 / 调整大小，坐标独立存放）
+        </label>
+        <div class="hint" style="font-size:12px;color:#7b8ca3;margin:0 0 14px;line-height:1.7;">
+          手机是 4 列网格、电脑是 16 列网格，两套坐标<b>分开保存互不影响</b>：手机上编辑不会打乱电脑端布局。
+          不勾选时手机端只读（仍可右键编辑单个图标 / 组件内容）。
+        </div>
+        <div class="row">
+          <div>
+            <label>首页「开站指引」</label>
+            <select id="guideHome">
+              <option value="first">首次访问显示一次</option>
+              <option value="always">每次都显示（示范站用）</option>
+              <option value="off">关闭</option>
+            </select>
+          </div>
+          <div>
+            <label>控制台「控制台指引」</label>
+            <select id="guideAdmin">
+              <option value="first">首次进入显示一次</option>
+              <option value="off">关闭</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+          <a class="btn ghost sm" href="/?tour=1" target="_blank" rel="noopener">预览首页指引</a>
+          <button class="btn ghost sm" type="button" id="tourPreviewAdmin">预览控制台指引</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ v1.0.11：icons+ 适配 ============ -->
+    <section class="page hidden" data-page="iconsplus">
+      <div class="card">
+        <h2><span class="dot"></span>icons+ 图标 API 适配</h2>
+        <div class="desc">填好这三项后，首页 / 控制台所有「图标地址」输入框旁都会多一个一级域名匹配框：输入域名（或从网址自动识别）即可一键生成 icons+ 图标地址。</div>
+        <div class="row">
+          <div style="flex:1 1 100%;"><label>域名 base（不带尾斜杠）</label><input type="text" id="ipBase" placeholder="https://icons.325hub.top" /></div>
+        </div>
+        <div class="row">
+          <div style="flex:1 1 100%;"><label>前缀路径 apiPath</label><input type="text" id="ipApiPath" placeholder="/api/icon" /></div>
+        </div>
+        <div class="row">
+          <div style="flex:1 1 100%;"><label>调用 token（icons+ 后台生成的只读 Token）</label><input type="text" id="ipToken" placeholder="paste token here" autocomplete="off" /></div>
+        </div>
+        <div class="hint" style="font-size:12px;color:#7b8ca3;margin:10px 0;line-height:1.7;">
+          调用前请把本站的顶级域名加进 icons+ 后台「个人设置 → 外链白名单」，否则图标会返回 403 说明页。
+          token 会出现在浏览器图片 URL 里，但它是只读权限，且叠加白名单双锁。
+        </div>
+        <div class="row" style="align-items:center;gap:10px;">
+          <button class="btn ghost sm" type="button" id="ipTestBtn">测试匹配</button>
+          <span class="hint" id="ipStatus" style="font-size:12px;"></span>
         </div>
       </div>
     </section>
@@ -1142,6 +1155,10 @@
           <div class="acc-avatar-tools">
             <label style="margin-top:0;">头像</label>
             <input type="text" id="accAvatar" placeholder="图片 URL，或点右侧上传" />
+            <div class="ip-row" data-ip-target="#accAvatar" data-ip-domain="#accAvatarDomain" data-ip-sources="#accAvatar">
+              <input type="text" id="accAvatarDomain" class="ip-domain" placeholder="icons+ 匹配域名（如 github.com）" />
+              <button class="btn ghost sm ip-match" type="button">icons+ 匹配 →</button>
+            </div>
             <div class="acc-avatar-btns">
               <button class="btn ghost sm" type="button" id="accAvatarUp">⬆ 上传图片</button>
               <button class="btn ghost sm" type="button" id="accAvatarClear">⌫ 用用户名首字</button>
@@ -1223,6 +1240,10 @@
           <div><label>名称</label><input type="text" id="ipName" maxlength="30" placeholder="例如 我的 NAS" /></div>
           <div><label>图标地址（图片 URL 或站内路径）</label><input type="text" id="ipUrl" placeholder="https://... 或 /icons/xxx.png" /></div>
         </div>
+        <div class="ip-row" data-ip-target="#ipUrl" data-ip-domain="#ipDomain" data-ip-sources="#ipName">
+          <input type="text" id="ipDomain" class="ip-domain" placeholder="icons+ 匹配域名（如 doubao.com）" />
+          <button class="btn ghost sm ip-match" type="button">icons+ 匹配 →</button>
+        </div>
         <div class="ip-btns">
           <button class="btn ghost sm" type="button" id="ipUploadBtn">⬆ 上传图片</button>
           <button class="btn sm" type="button" id="ipSaveBtn">保存</button>
@@ -1245,6 +1266,11 @@
         <span class="hint" id="pageIconNow" style="font-size:12px;"></span>
       </div>
       <input type="file" id="pageIconFile" accept="image/*" class="hidden" />
+      <div class="ip-row" data-ip-target="#pageIconUrl" data-ip-domain="#pageIconDomain" data-ip-sources="#pageIconDomain">
+        <input type="text" id="pageIconUrl" class="ip-target" placeholder="图标地址（可留空，用域名匹配后自动填入）" />
+        <input type="text" id="pageIconDomain" class="ip-domain" placeholder="icons+ 匹配域名（如 github.com）" />
+        <button class="btn ghost sm ip-match" type="button">icons+ 匹配 →</button>
+      </div>
       <div class="grid" id="pageIconGrid"></div>
     </div>
   </div>
@@ -1283,9 +1309,33 @@
       background: rgba(255,255,255,0.18); color: #fff;
     }
     #scopeBannerClose:hover { background: rgba(255,255,255,0.3); }
+
+    /* v1.0.11：主题预设 + icons+ 匹配输入行 */
+    .theme-preset-wrap { margin: 12px 0 2px; padding: 10px 12px; border-radius: 12px; background: rgba(15,32,58,.035); }
+    .tp-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+    .theme-presets { display: flex; flex-wrap: wrap; gap: 7px; }
+    .theme-preset {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px 5px 6px; border-radius: 999px; cursor: pointer;
+      border: 1px solid #d6e0ed; background: #fff; color: #243b5e;
+      font-size: 12px; font-weight: 600; transition: border-color .15s, transform .12s, box-shadow .15s;
+    }
+    .theme-preset:hover { border-color: #3b82f6; box-shadow: 0 4px 12px rgba(59,130,246,.14); }
+    .theme-preset:active { transform: scale(.96); }
+    .theme-preset.current { border-color: #93b4ef; background: #f3f7ff; }
+    .tp-sw { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,.1); flex: 0 0 16px; }
+    .ip-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 7px 0; }
+    .ip-row .ip-domain {
+      flex: 1 1 210px; min-width: 0; padding: 8px 10px; border-radius: 9px;
+      border: 1px dashed #9fb6d4; background: #fff; color: #1b2b45; font-size: 12.5px;
+    }
+    .ip-row .ip-domain::placeholder { color: #94a6bd; }
+    .ip-row .ip-match { flex: 0 0 auto; white-space: nowrap; }
   </style>
 
   <script src="pageicons.js"></script>
+  <script src="iconsplus-adapter.js"></script>
+  <script src="iconsplus-ui.js"></script>
   <script src="tour.js"></script>
   <script src="admin.js"></script>
 </body>

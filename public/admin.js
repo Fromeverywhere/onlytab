@@ -158,8 +158,10 @@ var DEFAULTS = {
     ]
   },
   weather: { mode: 'auto', city: '', provider: 'chinaweather', qweatherPrivateKey: '', qweatherKid: '', qweatherProjectId: '' },
-  style: { columns: 16, iconSize: 46, fontWeight: 400, showSeconds: true, timeFontWeight: 900, timeFontSize: 80,
-    timeColor: '#ffffff', tabColor: '#ffffff', iconSpread: 3, mobileColumns: 4, mobileIconSize: 38, mobileTimeSize: 40,
+  // v1.0.11：icons+ 调用配置
+  iconsplus: { base: 'https://icons.325hub.top', apiPath: '/api/icon', token: '', format: '' },
+  style: { columns: 16, iconSize: 46, fontWeight: 400, showSeconds: true,
+    tabColor: '#ffffff', iconSpread: 3, mobileColumns: 4, mobileIconSize: 38,
     mobileTabFontSize: 12, mobileMaxTabs: 0,
     iconBg: '', iconBgOpacity: 22, fontFamily: '', timeFont: '',
     showWidgetName: true, showGroupName: true,
@@ -210,8 +212,8 @@ var DEFAULTS = {
 // ---------- 子页面导航 ----------
 // v0.10：面板式布局 —— 顶栏标题 / 副标题随菜单切换
 var PAGE_META = {
-  site: ['站点与样式', '站点标题、版权备案、字号字体、图标底板与布局'],
-  bg: ['背景与特效', '背景模式、预设壁纸、整图毛玻璃 / 雨天水珠'],
+  site: ['主题与样式', '主题预设、背景特效、站点标题、字号字体与布局'],
+  iconsplus: ['icons+ 适配', 'icons+ 图标 API 域名、路径与只读调用 token'],
   search: ['搜索引擎', '默认引擎与自定义搜索链接'],
   pages: ['分页面', '像浏览器标签页一样分屏，访客公开页与我的分页面互不影响'],
   widgets: ['小组件', '类型默认样式（全局）——添加 / 编辑组件在首页右键操作，时钟默认全透明无阴影无名称'],
@@ -800,8 +802,13 @@ function renderEngines() {
       '</div>' +
       '<label>搜索链接（用 {q} 表示关键词）</label>' +
       '<input type="text" value="' + escapeAttr(e.url) + '" data-i="' + i + '" class="e-url">' +
+      '<div class="ip-row" data-ip-target=".e-icon" data-ip-domain=".e-ip-domain" data-ip-sources=".e-url">' +
+        '<input type="text" class="e-ip-domain ip-domain" placeholder="icons+ 匹配域名（自动识别搜索网址）" />' +
+        '<button class="btn ghost sm ip-match" type="button">icons+ 匹配 →</button>' +
+      '</div>' +
       '<div class="actions"><button class="btn danger sm" type="button" data-del="' + i + '">删除</button></div>';
     box.appendChild(item);
+    if (window.IconPlusUI) window.IconPlusUI.bind(item, ipMatchNotice);
     item.querySelector('.e-name').oninput = function (ev) { CONFIG.search.engines[i].name = ev.target.value; document.getElementById('engprev-' + i).innerHTML = iconPreview(CONFIG.search.engines[i].icon, ev.target.value); };
     item.querySelector('.e-key').oninput = function (ev) { CONFIG.search.engines[i].key = ev.target.value; };
     item.querySelector('.e-url').oninput = function (ev) { CONFIG.search.engines[i].url = ev.target.value; };
@@ -946,17 +953,7 @@ function setBgFx(v) {
   r.value = v; n.value = v;
 }
 
-// ---------- 时钟实时预览 ----------
-function updateTimePreview() {
-  var size = parseInt(document.getElementById('styleTimeSize').value, 10) || 76;
-  var weight = parseInt(document.getElementById('styleTimeWeight').value, 10) || 400;
-  var color = normHex(document.getElementById('styleTimeColorHex').value) || '#ffffff';
-  var c = document.getElementById('tpClock'), d = document.getElementById('tpDate');
-  c.style.fontSize = Math.min(size, 72) + 'px';
-  c.style.fontWeight = weight; c.style.color = color;
-  d.style.fontSize = Math.max(12, Math.min(size * 0.26, 20)) + 'px';
-  d.style.fontWeight = weight; d.style.color = color;
-}
+// v1.0.11：顶部时钟已删，原时钟/日期字号颜色预览设置一并移除；时钟组件样式在首页右键单独设置。
 
 // ---------- 预设图标选择弹层（v0.9：可新增 / 修改 / 删除预设） ----------
 var _pickTabIndex = -1;
@@ -1107,8 +1104,9 @@ document.getElementById('iconPick').onclick = function (e) { if (e.target === th
 // ---------- 颜色输入同步 ----------
 function bindColorPair(colorId, hexId) {
   var c = document.getElementById(colorId), h = document.getElementById(hexId);
-  c.oninput = function () { h.value = c.value; updateTimePreview(); };
-  h.oninput = function () { var n = normHex(h.value); if (n) c.value = n; updateTimePreview(); };
+  // v1.0.11：顶部时钟预览已删，颜色对只需保持两栏同步
+  c.oninput = function () { h.value = c.value; };
+  h.oninput = function () { var n = normHex(h.value); if (n) c.value = n; };
 }
 
 // ---------- 和风 JWT 密钥对 ----------
@@ -1144,6 +1142,54 @@ var THEME_FALLBACK = {
   day: { bgMode: 'image', bgImage: '/bg/dawn.jpg', bgColor1: '#f0f7ff', bgColor2: '#c2d7f0', textColor: '#16203a', panel: 'light' },
   night: { bgMode: 'inherit', bgImage: '', bgColor1: '#0f1b2d', bgColor2: '#1b3a5c', textColor: '', panel: 'dark' }
 };
+// v1.0.11：日间 / 夜间样式预设。第 0 套就是现在正在用的样式，不做任何改动；
+// 其余几套只是**可选项**，点一下套用到对应一侧，下面的细项仍可继续改。
+var THEME_PRESETS = {
+  day: [
+    { name: '当前样式', bgMode: 'image', bgImage: '/bg/dawn.jpg', c1: '#f0f7ff', c2: '#c2d7f0', text: '#16203a', panel: 'light' },
+    { name: '晨雾蓝', bgMode: 'image', bgImage: '/bg/aurora.jpg', c1: '#dff1ff', c2: '#a9c8ef', text: '#152a46', panel: 'light' },
+    { name: '亚麻暖白', bgMode: 'image', bgImage: '/bg/linen.jpg', c1: '#fdf7ec', c2: '#ecd9b8', text: '#43321f', panel: 'light' },
+    { name: '樱粉柔光', bgMode: 'image', bgImage: '/bg/sakura.jpg', c1: '#fff0f6', c2: '#f3c6dd', text: '#51263d', panel: 'light' },
+    { name: '薄荷清晨', bgMode: 'grad', bgImage: '', c1: '#e8fff7', c2: '#a7f3d0', text: '#12463a', panel: 'light' },
+    { name: '水墨留白', bgMode: 'grad', bgImage: '', c1: '#f8f8f7', c2: '#d9dde3', text: '#1f2937', panel: 'light' }
+  ],
+  night: [
+    { name: '当前样式', bgMode: 'inherit', bgImage: '', c1: '#0f1b2d', c2: '#1b3a5c', text: '', panel: 'dark' },
+    { name: '星云深蓝', bgMode: 'image', bgImage: '/bg/nebula.jpg', c1: '#0b1630', c2: '#243b6b', text: '#eaf1ff', panel: 'dark' },
+    { name: '暮色紫夜', bgMode: 'image', bgImage: '/bg/dusk.jpg', c1: '#1a1230', c2: '#4b2a5e', text: '#f7e9ff', panel: 'dark' },
+    { name: '极光青', bgMode: 'image', bgImage: '/bg/aurora.jpg', c1: '#061a24', c2: '#115e59', text: '#e6fffb', panel: 'dark' },
+    { name: '墨色极简', bgMode: 'grad', bgImage: '', c1: '#0b1020', c2: '#253047', text: '#e5e7eb', panel: 'dark' },
+    { name: '水夜静蓝', bgMode: 'grad', bgImage: '', c1: '#071a2b', c2: '#12405e', text: '#dceeff', panel: 'dark' }
+  ]
+};
+function renderThemePresets() {
+  ['day', 'night'].forEach(function (k) {
+    var box = document.getElementById('theme' + (k === 'day' ? 'Day' : 'Night') + 'Presets');
+    if (!box) return;
+    box.innerHTML = THEME_PRESETS[k].map(function (p, i) {
+      return '<button type="button" class="theme-preset' + (i === 0 ? ' current' : '') + '" data-tp="' + k + '" data-i="' + i + '">' +
+        '<span class="tp-sw" style="background:linear-gradient(135deg,' + p.c1 + ',' + p.c2 + ')"></span>' + p.name + '</button>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('[data-tp]'), function (b) {
+      b.onclick = function () { applyThemePreset(b.getAttribute('data-tp'), parseInt(b.getAttribute('data-i'), 10)); };
+    });
+  });
+}
+function applyThemePreset(k, i) {
+  var p = THEME_PRESETS[k][i];
+  if (!p) return;
+  var cap = k === 'day' ? 'Day' : 'Night';
+  var set = function (id, v) { var el = document.getElementById(id); if (el) el.value = v; };
+  set('theme' + cap + 'BgMode', p.bgMode);
+  set('theme' + cap + 'Image', p.bgImage);
+  set('theme' + cap + 'C1', toColorInput(p.c1)); set('theme' + cap + 'C1Hex', p.c1);
+  set('theme' + cap + 'C2', toColorInput(p.c2)); set('theme' + cap + 'C2Hex', p.c2);
+  set('theme' + cap + 'Text', toColorInput(p.text || (k === 'day' ? '#16203a' : '#ffffff')));
+  set('theme' + cap + 'TextHex', p.text);
+  set('theme' + cap + 'Panel', p.panel);
+  syncThemeSecs(); highlightThemeImages(); markDirty();
+  setStatus('已套用「' + p.name + '」' + (k === 'day' ? '日间' : '夜间') + '样式，点底部保存生效', true);
+}
 function themeCfg() {
   var t = (CONFIG.style || {}).theme;
   return (t && typeof t === 'object') ? t : THEME_FALLBACK;
@@ -1215,6 +1261,7 @@ function renderTheme() {
     var ht = document.getElementById('theme' + cap + 'TextHex'); if (ht) ht.value = tc;
     var pn = document.getElementById('theme' + cap + 'Panel'); if (pn) pn.value = x.panel || (cap === 'Day' ? 'light' : 'dark');
   });
+  renderThemePresets();
   syncThemeSecs();
   highlightThemeImages();
 }
@@ -1242,6 +1289,53 @@ function readTheme() {
     };
   });
   return out;
+}
+
+// ---------- v1.0.11：icons+ 适配配置 ----------
+function ipMatchNotice(u, d, row, err) {
+  if (err) { setStatus(err, false); return; }
+  setStatus('已匹配 icons+ 图标：' + d + '（记得点底部保存）', true);
+  if (row) {
+    var hint = row.querySelector('.ip-hint');
+    if (hint) hint.textContent = '已匹配 ' + d;
+  }
+}
+function renderIconsPlus() {
+  var c = (CONFIG && CONFIG.iconsplus) || {};
+  var set = function (id, v) { var el = document.getElementById(id); if (el) el.value = v || ''; };
+  set('ipBase', c.base || 'https://icons.325hub.top');
+  set('ipApiPath', c.apiPath || '/api/icon');
+  set('ipToken', c.token || '');
+  var s = document.getElementById('ipStatus');
+  if (s) s.textContent = '';
+}
+function currentIconsPlus() {
+  var old = (CONFIG && CONFIG.iconsplus) || {};
+  var val = function (id, def) { var el = document.getElementById(id); return el ? el.value.trim() : def; };
+  return {
+    base: val('ipBase', old.base || '').replace(/\/+$/, ''),
+    apiPath: val('ipApiPath', old.apiPath || '/api/icon') || '/api/icon',
+    token: val('ipToken', old.token || ''),
+    format: old.format || ''
+  };
+}
+function readIconsPlus() {
+  CONFIG.iconsplus = currentIconsPlus();
+  if (window.IconPlusUI) window.IconPlusUI.configure(CONFIG.iconsplus);
+}
+function bindIconsPlus() {
+  var btn = document.getElementById('ipTestBtn');
+  if (!btn) return;
+  btn.onclick = function () {
+    readIconsPlus();
+    var s = document.getElementById('ipStatus');
+    if (!s) return;
+    if (!window.IconPlusUI || !window.IconPlusUI.url('example.com')) {
+      s.style.color = '#dc2626'; s.textContent = '请先填写域名 base 和调用 token，再点测试'; return;
+    }
+    s.style.color = '#16a34a';
+    s.textContent = '配置可用，示例：' + window.IconPlusUI.url('example.com').slice(0, 90) + '…（记得点底部保存）';
+  };
 }
 
 function renderSite() {
@@ -1310,15 +1404,10 @@ function renderSite() {
   var iboN = document.getElementById('styleIconBgOpNum'); if (iboN) iboN.value = String(ibo);
   document.getElementById('styleWeight').value = (st.fontWeight != null) ? st.fontWeight : 400;
   document.getElementById('styleSeconds').value = (st.showSeconds !== false) ? '1' : '0';
-  document.getElementById('styleTimeSize').value = (st.timeFontSize != null) ? st.timeFontSize : 80;
-  document.getElementById('styleTimeWeight').value = (st.timeFontWeight != null) ? st.timeFontWeight : 900;
-  document.getElementById('styleTimeColor').value = toColorInput(st.timeColor);
-  document.getElementById('styleTimeColorHex').value = st.timeColor || '#ffffff';
   document.getElementById('styleTabColor').value = toColorInput(st.tabColor);
   document.getElementById('styleTabColorHex').value = st.tabColor || '#ffffff';
   document.getElementById('styleMobileColumns').value = (st.mobileColumns != null) ? st.mobileColumns : 4;
   document.getElementById('styleMobileIcon').value = (st.mobileIconSize != null) ? st.mobileIconSize : 38;
-  document.getElementById('styleMobileTime').value = (st.mobileTimeSize != null) ? st.mobileTimeSize : 40;
   document.getElementById('styleMobileFont').value = (st.mobileTabFontSize != null) ? st.mobileTabFontSize : 12;
   document.getElementById('styleMobileMaxTabs').value = (st.mobileMaxTabs != null) ? st.mobileMaxTabs : 0;
   // v0.9：名称显示开关
@@ -1330,7 +1419,6 @@ function renderSite() {
   if (cc) cc.value = CONFIG.site.customCss || '';
   var ac = document.getElementById('layoutAutoCompact');
   if (ac) ac.checked = !(EP.layout && EP.layout.autoCompact === false);
-  updateTimePreview();
   renderGroupList();
 }
 
@@ -1341,6 +1429,8 @@ function readSite() {
   CONFIG.site.police = document.getElementById('sitePolice').value.trim();
   var polChk = document.getElementById('sitePoliceIcon');
   CONFIG.site.policeIcon = polChk ? polChk.checked : true;
+  // v1.0.11：icons+ 适配配置随全局设置一起保存
+  readIconsPlus();
   // v1.0：访客行为 + 新手指引
   var ge = document.getElementById('siteGuestEdit');
   CONFIG.site.guestEdit = ge ? ge.checked : false;
@@ -1400,13 +1490,9 @@ function readSite() {
     iconSize: parseInt(document.getElementById('styleIconSize').value, 10) || 46,
     fontWeight: parseInt(document.getElementById('styleWeight').value, 10) || 400,
     showSeconds: document.getElementById('styleSeconds').value === '1',
-    timeFontWeight: parseInt(document.getElementById('styleTimeWeight').value, 10) || 900,
-    timeFontSize: parseInt(document.getElementById('styleTimeSize').value, 10) || 80,
-    timeColor: normHex(document.getElementById('styleTimeColorHex').value) || normHex(document.getElementById('styleTimeColor').value) || '#ffffff',
     tabColor: normHex(document.getElementById('styleTabColorHex').value) || normHex(document.getElementById('styleTabColor').value) || '#ffffff',
     mobileColumns: parseInt(document.getElementById('styleMobileColumns').value, 10) || 4,
     mobileIconSize: parseInt(document.getElementById('styleMobileIcon').value, 10) || 38,
-    mobileTimeSize: parseInt(document.getElementById('styleMobileTime').value, 10) || 40,
     mobileTabFontSize: parseInt(document.getElementById('styleMobileFont').value, 10) || 12,
     mobileMaxTabs: Math.max(0, parseInt(document.getElementById('styleMobileMaxTabs').value, 10) || 0),
     // v0.9：小组件 / 分组名称是否显示
@@ -1894,12 +1980,6 @@ bindUpload('siteBgUp', 'siteBgFile', function (url) {
 document.getElementById('bgImage').addEventListener('input', updateBgPreview);
 document.getElementById('bgModeCards').addEventListener('change', onBgModeChange);
 document.getElementById('weatherProvider').addEventListener('change', updateProviderNote);
-['styleTimeSize', 'styleTimeWeight', 'styleTimeColorHex', 'styleTimeColor'].forEach(function (id) {
-  var el = document.getElementById(id);
-  el.addEventListener('input', updateTimePreview);
-  el.addEventListener('change', updateTimePreview);
-});
-bindColorPair('styleTimeColor', 'styleTimeColorHex');
 bindColorPair('styleTabColor', 'styleTabColorHex');
 bindColorPair('bgColor1', 'bgColor1Hex');
 bindColorPair('bgColor2', 'bgColor2Hex');
@@ -1956,11 +2036,6 @@ bindColorPair('styleIconBg', 'styleIconBgHex');
   buildThemeImages();
 })();
 
-['styleFontMain', 'styleFontTime'].forEach(function (id) {
-  var el = document.getElementById(id);
-  if (el) el.addEventListener('change', updateTimePreview);
-});
-
 // v0.4 导出/导入/设为默认按钮
 (function bindBackupBtns() {
   var map = {
@@ -1977,6 +2052,7 @@ bindColorPair('styleIconBg', 'styleIconBgHex');
 // ---------- 加载 ----------
 function renderAll() {
   renderSite();
+  renderIconsPlus();
   fillDefaultEngine();
   renderEngines();
   renderTypeDefaults(); // v1.0.4：小组件类型默认样式（全局）；v1.0.5：实例模块已删除
@@ -2611,6 +2687,16 @@ function closePageIcon() {
   _picIdx = -1;
 }
 (function bindPageIconPicker() {
+  // v1.0.11：icons+ 匹配直接写进当前分页面图标，而不是只填输入框
+  var ipRow = document.querySelector('#pageIconPick .ip-row');
+  if (ipRow && window.IconPlusUI) window.IconPlusUI.bind(ipRow, function (u, d, row, err) {
+    if (err) { setStatus(err, false); return; }
+    var p = CONFIG.pages[_picIdx];
+    if (!p) return;
+    p.icon = u;
+    markDirty(); renderPageList(); closePageIcon();
+    setStatus('分页面图标已匹配 icons+，点「保存」生效', true);
+  });
   var close = document.getElementById('pageIconClose');
   if (close) close.onclick = closePageIcon;
   var pick = document.getElementById('pageIconPick');
@@ -2865,6 +2951,8 @@ async function load() {
       } catch (e) {}
     }
     CONFIG = await (await api('/api/config')).json();
+    if (!CONFIG.iconsplus) CONFIG.iconsplus = JSON.parse(JSON.stringify(DEFAULTS.iconsplus));
+    if (window.IconPlusUI) window.IconPlusUI.configure(CONFIG.iconsplus);
     if (MY_ROLE === 'user') {
       MINE_PAGES = (Array.isArray(me.pages) && me.pages.length)
         ? JSON.parse(JSON.stringify(me.pages)) : JSON.parse(JSON.stringify(DEFAULTS.pages));
@@ -2895,6 +2983,8 @@ async function load() {
     renderAccAvatar();
     showLogin(false);
     renderAll();
+    bindIconsPlus();
+    if (window.IconPlusUI) window.IconPlusUI.bindAll(document, ipMatchNotice);
     initNetPage();
     syncScopeUI();
     if (MY_ROLE === 'admin') loadUsers();

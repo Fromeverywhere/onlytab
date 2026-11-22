@@ -94,6 +94,17 @@ function netSaveMark(fp, result) {
   list.unshift({ fp: fp, result: result, at: Date.now() });
   try { localStorage.setItem(netScopeKey(NET_KEY_MARKS), JSON.stringify(list.slice(0, 20))); } catch (e) {}
 }
+// v1.0.11：当前网络指纹 / 是否已右键固定（用于按钮上的锁标记）
+function netFingerprint() {
+  var fam = (NET_CHECK && NET_CHECK.visitorFamily) || 4;
+  var vip = (NET_CHECK && NET_CHECK.visitorIp) || '';
+  if (!vip) return '';
+  return fam === 6 ? v6PrefixOf(vip, NET_CHECK.ipv6Prefix) : vip;
+}
+function netIsPinned() {
+  var fp = netFingerprint();
+  return !!fp && netMarks().some(function (m) { return m && m.fp === fp; });
+}
 
 // IPv4 CIDR 匹配
 function ip4ToInt(s) {
@@ -301,9 +312,13 @@ function applyNetResult() {
   var btn = document.getElementById('netModeBtn');
   if (btn) {
     btn.dataset.mode = NET_MODE;
+    // v1.0.11：图标显示「实际识别结果」，AUTO / 锁分别由自动模式与右键固定决定
+    btn.dataset.result = NET_RESULT === 'lan' ? 'lan' : 'wan';
+    btn.dataset.pinned = netIsPinned() ? '1' : '0';
     var modeTxt = NET_MODE === 'lan' ? '局域网' : NET_MODE === 'wan' ? '公网' : '自动';
     var resTxt = NET_RESULT === 'lan' ? '当前：局域网' : '当前：公网';
-    btn.title = '内外网：' + modeTxt + ' · ' + resTxt + (NET_MODE === 'auto' ? '（' + NET_REASON + '）' : '') + ' · 点击切换';
+    var pinTxt = btn.dataset.pinned === '1' ? ' · 已固定此网络' : '';
+    btn.title = '内外网：' + modeTxt + ' · ' + resTxt + (NET_MODE === 'auto' ? '（' + NET_REASON + '）' : '') + pinTxt + ' · 点击切换，右键记住当前网络';
     btn.setAttribute('aria-label', btn.title);
     btn.classList.toggle('uncertain', NET_MODE === 'auto' && NET_RESULT === 'wan');
   }
@@ -376,10 +391,7 @@ async function initNetMode() {
     // 右键：记住当前网络（把判定结果写进本机记忆）
     btn.addEventListener('contextmenu', function (e) {
       e.preventDefault();
-      var fp = '';
-      var fam = NET_CHECK && NET_CHECK.visitorFamily || 4;
-      var vip = NET_CHECK && NET_CHECK.visitorIp || '';
-      fp = fam === 6 ? v6PrefixOf(vip, NET_CHECK.ipv6Prefix) : vip;
+      var fp = netFingerprint();
       if (!fp) { toast('还没取到网络标识，稍后再试'); return; }
       var want = NET_RESULT === 'lan' ? 'wan' : 'lan';
       netSaveMark(fp, want);
@@ -1108,15 +1120,13 @@ function applyStyle(cfg) {
   v['--cols'] = s.columns || 8;
   v['--icon-size'] = (s.iconSize || 46) + 'px';
   v['--tab-weight'] = s.fontWeight || 400;
-  v['--time-weight'] = s.timeFontWeight || 400;
-  v['--time-size'] = (s.timeFontSize || 76) + 'px';
-  // v0.11：主题自带文字颜色时覆盖全局设置（日间深色字 / 夜间浅色字）
+  // v1.0.11：顶部时钟已删，--time-size / --mtime-size / 全局字重设置一并移除；
+  // 时钟小组件的字重 / 颜色走实例样式（--w-fw / --w-color），主题文字色仍作为默认色。
   var th = themeTint(THEME_ON);
-  v['--time-color'] = th.textColor || s.timeColor || '#ffffff';
+  v['--time-color'] = th.textColor || '#ffffff';
   v['--tab-color'] = th.textColor || s.tabColor || '#ffffff';
   v['--mcols'] = s.mobileColumns || 4;
   v['--micon'] = (s.mobileIconSize || 38) + 'px';
-  v['--mtime-size'] = (s.mobileTimeSize || 40) + 'px';
   v['--mtab-font'] = (s.mobileTabFontSize || 12) + 'px';
   var blur = parseInt(site.bgBlur, 10);
   v['--glass-blur'] = (isNaN(blur) ? 14 : blur) + 'px';
@@ -2547,7 +2557,7 @@ function joinGroup(tabId, gid) {
 function findTab(tabId) {
   return (PAGE.tabs || []).filter(function (t) { return t.id === tabId; })[0] || null;
 }
-function moveMemberToTop(tabId, targetId, after) {
+function moveMemberToTop(tabId, targetId, after, cell) {
   var tab = findTab(tabId);
   if (!tab) return;
   tab.group = '';
@@ -2555,6 +2565,39 @@ function moveMemberToTop(tabId, targetId, after) {
   var pos = targetId ? order.indexOf(targetId) : -1;
   if (pos < 0) order.push('t:' + tabId);
   else order.splice(after ? pos + 1 : pos, 0, 't:' + tabId);
+  // v1.0.11：从分组拖到网格时按指针落点写坐标；占用者让位，避免刷新后被自动流甩到别处
+  if (cell) {
+    try {
+      var cols = currentCols();
+      var id = 't:' + tabId;
+      var p = getPos();
+      var x = Math.max(1, Math.min(cell.x, cols)), y = Math.max(1, cell.y);
+      var hit = null;
+      Object.keys(p).forEach(function (oid) {
+        if (oid === id) return;
+        var o = p[oid];
+        if (x < o.x + 1 && o.x < x + 1 && y < o.y + 1 && o.y < y + 1) hit = oid;
+      });
+      if (hit) {
+        var hf = footOf(hit);
+        var placed = false;
+        for (var ty = y + 1; ty <= y + 40 && !placed; ty++) {
+          for (var tx = 1; tx + hf.s - 1 <= cols; tx++) {
+            var free = true;
+            Object.keys(p).forEach(function (oid) {
+              if (oid === hit || oid === id) return;
+              var o = p[oid], of = footOf(oid);
+              if (tx < o.x + of.s && o.x < tx + hf.s && ty < o.y + of.h && o.y < ty + hf.h) free = false;
+            });
+            if (free) { p[hit] = { x: tx, y: ty }; placed = true; break; }
+          }
+        }
+        if (!placed) p[hit] = { x: 1, y: y + 1 };
+      }
+      p[id] = { x: x, y: y };
+      setPos(p, true);
+    } catch (e) {}
+  }
   saveGroups({ order: order }).then(function (j) {
     afterGroupsChanged(j);
     if (j && j.ok) flashMoved('t:' + tabId);
@@ -2644,13 +2687,41 @@ function initGroupOverlay() {
   });
 
   // v0.10：编辑模式下分组内的图标也能编辑（单击弹层里改名 / 换图标 / 删除）
-  document.getElementById('goGrid').addEventListener('click', function (e) {
+  var grid = document.getElementById('goGrid');
+  grid.addEventListener('click', function (e) {
+    // v1.0.11：浮层里刚拖完图标，吞掉这一次 click，防止误打开编辑弹层
+    if (_suppressClick) { e.preventDefault(); e.stopPropagation(); _suppressClick = false; return; }
     if (!EDIT_MODE) return;
     var app = e.target.closest('.go-app');
     if (!app) return;
     e.preventDefault(); e.stopPropagation();
     openIconEditor(app.dataset.gapp, _goGid);
   }, true);
+
+  // v1.0.11：浮层内拖动——拖出面板回到主页后，图标按落点继续摆放到网格
+  grid.addEventListener('pointerdown', function (e) {
+    if (!window.onlytabStartDrag) return;
+    if (!EDIT_MODE && !GUEST_EDIT) return;
+    if (isMobileNow() && !canMobileEdit()) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    var app = e.target.closest('.go-app');
+    if (!app || !app.dataset.gapp) return;
+    window.onlytabStartDrag(e, 'member', app, {
+      tabId: app.dataset.gapp, gid: app.dataset.ingroup || _goGid,
+      fromOverlay: true
+    });
+  });
+  grid.addEventListener('dragstart', function (e) { e.preventDefault(); });
+
+  // v1.0.11：浮层图标右键菜单与主页一致（打开 / 复制链接 / 编辑 / 删除）
+  grid.addEventListener('contextmenu', function (e) {
+    var app = e.target.closest('.go-app');
+    if (!app || !app.dataset.gapp) return;
+    e.preventDefault(); e.stopPropagation();
+    closeCtx();
+    var t = findTab(app.dataset.gapp);
+    if (t) openCtx(e.clientX, e.clientY, tabMenuItems(t));
+  });
 
   // v0.10：编辑模式下点大分组名直接改名
   if (title) {
@@ -2772,12 +2843,22 @@ function initBoardInteractions() {
       }, 220);
     }
   }
+  // v1.0.11：分组浮层里的图标也复用同一套拖动状态机
+  window.onlytabStartDrag = startDrag;
 
   // 拖动过程中计算落点并高亮
   function highlightDrop(x, y) {
     clearDropMarks();
     _drag.target = null; _drag.after = false; _drag.mode = ''; _drag.cell = null;
+    // v1.0.11：从浮层往外拖时，浮层本身会挡住 elementFromPoint，临时放行指针命中
+    var ovForDrag = document.getElementById('groupOverlay');
+    var oldPE = null;
+    if (_drag.fromOverlay && ovForDrag) {
+      oldPE = ovForDrag.style.pointerEvents;
+      ovForDrag.style.pointerEvents = 'none';
+    }
     var under = document.elementFromPoint(x, y);
+    if (ovForDrag && oldPE !== null) ovForDrag.style.pointerEvents = oldPE;
     if (!under) return;
     var gpanel = under.closest('[data-gpanel]');
     var overItem = itemFrom(under);
@@ -2793,10 +2874,21 @@ function initBoardInteractions() {
         _drag.target = 'g:' + gid; _drag.mode = 'into';
         return;
       }
+      // v1.0.11：从分组里拖到网格 —— 按指针所在格 + 中心点吸附，不再盲目追加到末尾
+      var mCell = cellFromPoint(x, y);
+      if (mCell) {
+        var mf = { s: 1, h: 1 };
+        mCell = { x: Math.max(1, Math.min(mCell.x, Math.max(1, currentCols() - mf.s + 1))), y: Math.max(1, mCell.y) };
+        _drag.cell = mCell;
+        var mpv = dropCellEl();
+        mpv.style.gridColumn = mCell.x + ' / span ' + mf.s;
+        mpv.style.gridRow = mCell.y + ' / span ' + mf.h;
+        mpv.style.display = '';
+      }
+      return;
     }
 
     // 2) v1.0.3 自由摆放：顶层元素拖动 → 计算目标格，显示虚线预览（可留空格，不自动排序）
-    if (_drag.kind === 'member') return; // 分组内图标拖到空白处：走旧逻辑（finishDrag 处理）
     var cell = cellFromPoint(x, y);
     if (!cell) return; // 拖出面板：不落位
     var f = footOf(_drag.id || '');
@@ -2896,6 +2988,8 @@ function initBoardInteractions() {
     var d = _drag;
     if (d.active) {
       _suppressClick = true;
+      // 浮层里松手后不一定有 click 落到面板上，兜底复位避免吞掉下一次点击
+      setTimeout(function () { _suppressClick = false; }, 80);
       clearDropMarks();
       d.el.classList.remove('dragging', 'drag-ready', 'member-dragging');
       document.body.classList.remove('dragging-active');
@@ -2905,8 +2999,12 @@ function initBoardInteractions() {
         if (d.kind !== 'member') { if (d.cell) freePlace(d.id, d.cell); }
         else if (d.target && d.target !== d.id) commitMove(d.id, d.target, d.after);
       } else if (d.kind === 'member') {
+        // v1.0.11：浮层里拖出分组 → 先关掉浮层回到主页，图标按落点落到主页网格
+        var leftOverlay = !!(d.fromOverlay && (!d.target || d.target.slice(2) !== d.gid));
+        if (leftOverlay) closeGroupView();
         if (d.mode === 'into' && d.target) moveMemberToGroup(d.tabId, d.target.slice(2));
-        else if (d.mode === 'slot' && d.target) moveMemberToTop(d.tabId, d.target, d.after);
+        else if (d.mode === 'slot' && d.target) moveMemberToTop(d.tabId, d.target, d.after, d.cell);
+        else if (d.cell) moveMemberToTop(d.tabId, null, true, d.cell);
         else if (!d.target && inBoard(d.lx, d.ly)) moveMemberToTop(d.tabId, null, true);
       } else if (d.kind === 'tab' && d.mode === 'into') {
         joinGroup(d.id.slice(2), d.target.slice(2));
@@ -3273,13 +3371,23 @@ function initPageWheel() {
 
 // v1.0.5：手机端左右滑动切换分页面（分页栏已隐藏）。横向位移明显大于纵向且速度够快才触发，
 // 不干扰图标点击 / 拖动 / 输入框；切页后冷却 1s 防连翻
-var _swipeLock = 0;
+var _swipeLock = 0, _railHideTimer = null;
+function showMobileRail() {
+  if (window.innerWidth > 760) return;
+  var rail = document.getElementById('pageRail');
+  if (!rail) return;
+  rail.classList.add('show');
+  clearTimeout(_railHideTimer);
+  // v1.0.11：手机端分页栏只在滑动翻页前后短暂出现，随后自动缩回
+  _railHideTimer = setTimeout(function () { rail.classList.remove('show'); }, 2800);
+}
 function initPageSwipe() {
   var wrap = document.getElementById('boardWrap');
   if (!wrap) return;
   var sx = 0, sy = 0, st = 0, target = null;
   wrap.addEventListener('touchstart', function (e) {
     if (window.innerWidth > 760) { st = 0; return; }
+    showMobileRail();
     if (_drag && _drag.active) { st = 0; return; }
     var t = e.touches[0];
     sx = t.clientX; sy = t.clientY; st = Date.now(); target = e.target;
@@ -3294,7 +3402,7 @@ function initPageSwipe() {
     if (EDIT_MODE && itemFrom(target)) return; // 编辑模式下图标拖动优先
     var now = Date.now();
     if (now < _swipeLock) return;
-    if (stepPage(dx < 0 ? 1 : -1)) _swipeLock = now + 900;
+    if (stepPage(dx < 0 ? 1 : -1)) { _swipeLock = now + 900; showMobileRail(); }
   }, { passive: true });
 }
 
@@ -3370,7 +3478,7 @@ function deletePage(pid) {
   pagesPost({ action: 'delete', pageId: pid }, '已删除分页面');
 }
 function movePage(pid, dir) {
-  pagesPost({ action: 'move', pageId: pid, dir: dir }, dir < 0 ? '已左移' : '已右移');
+  pagesPost({ action: 'move', pageId: pid, dir: dir }, dir < 0 ? '已移动到前一页' : '已移动到后一页');
 }
 function copyPage(pid, fromScope) {
   var p = (CONFIG.pages || []).filter(function (x) { return x.id === pid; })[0];
@@ -3385,7 +3493,13 @@ function copyPage(pid, fromScope) {
 function pageIconPrompt(pid) {
   var p = (CONFIG.pages || []).filter(function (x) { return x.id === pid; })[0];
   if (!p) return;
-  var v = window.prompt('页面图标地址（/icons/xxx.png、https://... 或 preset:home / preset:grid / preset:star 等）', p.icon || '');
+  // v1.0.11：先问 icons+ 一级域名（自动识别当前图标域名），留空再走原来的手填地址
+  var guess = window.IconPlusUI ? window.IconPlusUI.domainFrom(p.icon || '') : '';
+  var d = window.prompt('icons+ 匹配：填一级域名（如 github.com；已自动识别当前图标域名），留空则手动填图标地址', guess);
+  if (d === null) return;
+  var matched = d.trim() && window.IconPlusUI ? window.IconPlusUI.url(d.trim()) : '';
+  if (d.trim() && !matched) { toast('icons+ 还没配置好，去控制台「icons+ 适配」填 base 和 token'); return; }
+  var v = matched || window.prompt('页面图标地址（/icons/xxx.png、https://... 或 preset:home / preset:grid / preset:star 等）', p.icon || '');
   if (v === null) return;
   pagesPost({ action: 'rename', pageId: pid, icon: String(v).trim().slice(0, 500) }, '已更新页面图标');
 }
@@ -3399,8 +3513,9 @@ function pageMenuItems(pid) {
     { label: '编辑页面图标…', icon: CTX_ICONS.style || CTX_ICONS.edit, act: function () { pageIconPrompt(pid); } },
     { sep: true },
     { label: '复制此页面…', icon: CTX_ICONS.copy, act: function () { copyPage(pid, HOME_SCOPE); } },
-    { label: '左移', icon: CTX_ICONS.openall, act: function () { movePage(pid, -1); }, disabled: idx <= 0 },
-    { label: '右移', icon: CTX_ICONS.openall, act: function () { movePage(pid, 1); }, disabled: idx < 0 || idx >= ps.length - 1 }
+    // v1.0.11：电脑端上下翻页、手机端左右翻页，统一用「前/后一页」避免方向歧义
+    { label: '移动到前一页', icon: CTX_ICONS.openall, act: function () { movePage(pid, -1); }, disabled: idx <= 0 },
+    { label: '移动到后一页', icon: CTX_ICONS.openall, act: function () { movePage(pid, 1); }, disabled: idx < 0 || idx >= ps.length - 1 }
   ];
   // 管理员在「我的页」作用域里可把分页面复制到访客公开页
   if (CAN_EDIT && USER_PERMS.edit !== false && meIsAdmin()) {
@@ -4219,6 +4334,8 @@ async function boot() {
   } catch (e) { CONFIG = null; }
   if (!CONFIG) CONFIG = { site: {}, search: { engines: [] }, weather: {}, pages: [] };
   if (!CONFIG.style) CONFIG.style = {};
+  // v1.0.11：icons+ 适配配置（服务端下发，token 只在图片 URL 中出现）
+  if (window.IconPlusUI) window.IconPlusUI.configure(CONFIG.iconsplus);
   // v0.8：访客公开页与登录用户各用一份本地记忆，避免同名分页面互相串页
   SCOPE_TAG = me ? (me.role === 'admin' ? 'admin' : 'u:' + String(me.user || 'user')) : 'guest';
   PAGE_KEY = 'onlytab_page:' + (me ? String(me.user || 'user') : 'guest');
@@ -4271,6 +4388,10 @@ async function boot() {
   initGroupOverlay();
   initIconEditor();
   initWidgetEditor(); // v1.0.4：小组件右键弹窗编辑
+  // v1.0.11：图标 / 图片编辑弹层里的 icons+ 域名匹配行
+  if (window.IconPlusUI) window.IconPlusUI.bindAll(document, function (u, d, row, err) {
+    if (err) toast(err); else toast('已匹配 icons+ 图标：' + d);
+  });
   initGroupStyleEditor(); // v1.0.7：分组右键样式/名称弹窗
   swBind();          // v1.0.10：秒表/计时器按钮与拖动隔离
   initRailMenu();    // v1.0.10：分页面按钮右键菜单

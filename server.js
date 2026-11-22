@@ -27,7 +27,7 @@ const SESSION_TTL = 180 * 24 * 3600 * 1000; // 180 天
 const ADMIN_USER = process.env.ADMIN_USER || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 // 发版版本号：控制台左上角标签随此值自动更新（改版本只动这一处）
-const APP_VERSION = '1.0.10';
+const APP_VERSION = '1.0.11';
 
 const DEFAULT_CONFIG = {
   site: {
@@ -80,6 +80,13 @@ const DEFAULT_CONFIG = {
       { key: 'so', name: '360', url: 'https://www.so.com/s?q={q}', icon: '/icons/engine-360.svg' }
     ]
   },
+  // v1.0.11：icons+ 图标 API 适配（base / apiPath / token 由控制台填写，format 可选）
+  iconsplus: {
+    base: 'https://icons.325hub.top',
+    apiPath: '/api/icon',
+    token: '',
+    format: ''
+  },
   weather: {
     mode: 'auto',        // auto | custom
     city: '',            // mode=custom 时使用的城市名
@@ -97,9 +104,8 @@ const DEFAULT_CONFIG = {
     iconSize: 46,        // 图标大小 px
     fontWeight: 400,     // 标签字体粗细
     showSeconds: true,   // 是否显示秒
-    timeFontWeight: 900, // 时钟/日期 字体粗细（默认最粗，配白色字更有分量）
-    timeFontSize: 80,    // 时钟 字号(px)，日期按比例缩放
-    timeColor: '#ffffff',// 时钟/日期 字体颜色（六位十六进制）
+    // v1.0.11：顶部时钟已删，原 timeFontSize/timeFontWeight/timeColor 设置无效，已清理；
+    // 时钟小组件的字体 / 颜色由 widgetDefaults + 实例 style 控制
     tabColor: '#ffffff', // 标签下方名称 字体颜色（六位十六进制）
     // v0.10：图标分散程度 1~12，越大格子间距越大、整页占比越松（整数）
     iconSpread: 3,
@@ -113,14 +119,13 @@ const DEFAULT_CONFIG = {
     // ---- 手机端适配（屏宽 <= 760px 生效，与桌面端互不干扰）----
     mobileColumns: 4,       // 手机端每行标签个数
     mobileIconSize: 38,     // 手机端图标大小 px
-    mobileTimeSize: 40,     // 手机端时钟字号 px
     mobileTabFontSize: 12,  // 手机端标签名称字号 px
     mobileMaxTabs: 0,       // 手机端最多显示标签数量，0 = 全部显示
     // v0.9：小组件 / 分组名称显示（名字放在框外底部，与图标下沿齐平）
     showWidgetName: true,   // 是否显示小组件名称
     showGroupName: true,    // 是否显示分组名称
     // v0.11：日间 / 夜间主题。mode = day | night | auto(跟随系统) | time(自定义时段)
-    // 每个主题各自带一套背景与文字颜色；textColor 留空 = 沿用上面的 timeColor / tabColor
+    // 每个主题各自带一套背景与文字颜色；textColor 留空 = 沿用全局 tabColor（时钟组件用内置白色）
     // bgMode = inherit(沿用站点背景) | image(用 bgImage) | grad(用 bgColor1→bgColor2 渐变)
     theme: {
       mode: 'night',
@@ -378,7 +383,7 @@ let config = loadConfig();
 // ---------- v0.2 配置迁移 ----------
 // 1) 给历史标签补稳定 id（拖动排序依赖 id）
 // 2) 生成首页混排顺序（旧版本没有 layout 时：两个小组件在前，标签按原顺序在后）
-// 3) 旧版默认 timeFontWeight=200 太细且日期行未联动，首次升级时提升为 400
+// 3) v0.2 迁移标记保留（历史配置兼容），原时钟粗细升级逻辑已随顶部时钟一起移除
 // v0.5：单个小组件的独立样式归一化（空值 = 跟随全局）
 const WIDGET_EFFECTS = ['none', 'glow', 'shadow', 'neon'];
 function hex6(v) {
@@ -406,7 +411,7 @@ function sanitizeTheme(t) {
       bgImage: img,
       bgColor1: c1,
       bgColor2: c2,
-      textColor: hex6(x.textColor),           // 空 = 沿用全局 timeColor / tabColor
+      textColor: hex6(x.textColor),           // 空 = 沿用全局 tabColor（时钟组件用内置白色）
       panel: x.panel === 'light' ? 'light' : 'dark'
     };
   };
@@ -726,10 +731,7 @@ function migrateConfig(cfg) {
     }))
     .filter((p) => p.name && p.url);
 
-  // 一次性升级字体粗细（内部标记不暴露给公开接口）
-  if (!cfg._v02 && cfg.style && cfg.style.timeFontWeight === 200) {
-    cfg.style.timeFontWeight = 400;
-  }
+  // v1.0.11：原一次性时钟字重升级已无意义，只保留内部标记（删标记会让迁移重跑）
   cfg._v02 = true;
   // v0.3：老配置若仍停留在 openmeteo 且从未手动改过，切到国内公开源
   if (!cfg._v03) {
@@ -864,6 +866,16 @@ function sanitizeConfig(cfg) {
     delete w.qweatherPrivateKey;
     delete w.qweatherKey;
     out.weather = w;
+  }
+  // v1.0.11：icons+ 适配参数只保留四个字符串字段（token 只读且需在图片 URL 中下发）
+  if (out.iconsplus && typeof out.iconsplus === 'object') {
+    const ip = out.iconsplus;
+    out.iconsplus = {
+      base: String(ip.base || '').slice(0, 300),
+      apiPath: String(ip.apiPath || '/api/icon').slice(0, 200),
+      token: String(ip.token || '').slice(0, 300),
+      format: String(ip.format || '').slice(0, 40)
+    };
   }
   // v0.10：预设图标库。用户没自定义过时下发内置清单，首页的图标选择弹层 / 控制台的预设管理都能直接用
   out.presets = (Array.isArray(cfg.presets) && cfg.presets.length)
