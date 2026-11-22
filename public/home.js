@@ -63,14 +63,14 @@ function textToEmoji(t) {
 // ---------- v1.0.1：内外网自适应（模式存本机，判据来自服务端 /api/netcheck） ----------
 // 三态：lan(局域网) / wan(公网) / auto(自动判定)。按 SCOPE_TAG 隔离，访客与各用户互不串。
 var NET_MODE = 'auto';       // 用户选择：lan | wan | auto
-var NET_RESULT = 'wan';      // 当前实际生效：lan | wan
+var NET_RESULT = 'wan';      // 当前实际生效：lan | wan（首屏先用上次结果，避免链接闪跳）
 var NET_CHECK = null;        // /api/netcheck 返回
 var NET_REASON = '';         // 判定依据（展示用）
 var NET_WEBRTC = '';         // （兼容保留）WebRTC 拿到的本机内网 IP
 var NET_ICE = null;          // v1.0.3：WebRTC/STUN 收集的双栈信号 { lanIp, pubV4, pubV6 }
 var NET_GW = null;           // v1.0.5：路由器连通探测结果（true=可达）
 var NET_KEY_MODE = 'onlytab_net_mode';
-var NET_KEY_MARKS = 'onlytab_net_marks';
+var NET_KEY_RESULT = 'onlytab_net_result'; // v1.0.11：记住上次的结果，本次首屏直接沿用
 
 function netScopeKey(base) {
   // SCOPE_TAG 在 boot 里赋值（guest / admin / u:xxx）；此处做兜底
@@ -85,25 +85,16 @@ function netSetMode(m) {
   NET_MODE = m;
   try { localStorage.setItem(netScopeKey(NET_KEY_MODE), m); } catch (e) {}
 }
-function netMarks() {
-  try { var a = JSON.parse(localStorage.getItem(netScopeKey(NET_KEY_MARKS)) || '[]'); return Array.isArray(a) ? a : []; }
-  catch (e) { return []; }
+// v1.0.11：只记「上次结果」，不做网络指纹/右键固定。上次是什么，这次首屏就先用什么。
+function netGetLastResult() {
+  try {
+    var v = localStorage.getItem(netScopeKey(NET_KEY_RESULT));
+    if (v === 'lan' || v === 'wan') return v;
+  } catch (e) {}
+  return 'wan';
 }
-function netSaveMark(fp, result) {
-  var list = netMarks().filter(function (m) { return m && m.fp !== fp; });
-  list.unshift({ fp: fp, result: result, at: Date.now() });
-  try { localStorage.setItem(netScopeKey(NET_KEY_MARKS), JSON.stringify(list.slice(0, 20))); } catch (e) {}
-}
-// v1.0.11：当前网络指纹 / 是否已右键固定（用于按钮上的锁标记）
-function netFingerprint() {
-  var fam = (NET_CHECK && NET_CHECK.visitorFamily) || 4;
-  var vip = (NET_CHECK && NET_CHECK.visitorIp) || '';
-  if (!vip) return '';
-  return fam === 6 ? v6PrefixOf(vip, NET_CHECK.ipv6Prefix) : vip;
-}
-function netIsPinned() {
-  var fp = netFingerprint();
-  return !!fp && netMarks().some(function (m) { return m && m.fp === fp; });
+function netRememberResult(r) {
+  try { localStorage.setItem(netScopeKey(NET_KEY_RESULT), r === 'lan' ? 'lan' : 'wan'); } catch (e) {}
 }
 
 // IPv4 CIDR 匹配
@@ -235,17 +226,8 @@ function computeNetResult(check, ice, gwOk) {
   var pubV4 = String(ice.pubV4 || '');
   var pubV6 = String(ice.pubV6 || '');
 
-  // S0：本机记忆指纹（出口 IP / IPv6 前缀），命中优先（不受判定方式排序影响）
+  // v1.0.11：已移除右键固定 / 指纹记忆；判定只走服务端配置 + 实时信号
   var fp = (fam === 6 ? v6PrefixOf(vip, prefix) : vip);
-  var marks = netMarks();
-  for (var i = 0; i < marks.length; i++) {
-    if (marks[i] && marks[i].fp === fp) {
-      result = marks[i].result === 'lan' ? 'lan' : 'wan';
-      reason = '命中本机记忆（' + (result === 'lan' ? '已标记此网络为内网' : '已标记此网络为公网') + '）';
-      signals.memory = true;
-      return { result: result, reason: reason, signals: signals, fp: fp };
-    }
-  }
   // 疑似共享出口（CGNAT 撞 IP）：v4 命中但本机内网 IP 明确不在预设网段 → 以网段为准
   function v4Suspect() {
     return !!(lanIp && subs.length && !subs.some(function (s) { return ipInCidr(lanIp, s); }));
@@ -312,16 +294,16 @@ function applyNetResult() {
   var btn = document.getElementById('netModeBtn');
   if (btn) {
     btn.dataset.mode = NET_MODE;
-    // v1.0.11：图标显示「实际识别结果」，AUTO / 锁分别由自动模式与右键固定决定
+    // 图标 = 当前生效结果（小房子 / 地球）；AUTO 角标只在自动模式显示，不再有锁
     btn.dataset.result = NET_RESULT === 'lan' ? 'lan' : 'wan';
-    btn.dataset.pinned = netIsPinned() ? '1' : '0';
     var modeTxt = NET_MODE === 'lan' ? '局域网' : NET_MODE === 'wan' ? '公网' : '自动';
     var resTxt = NET_RESULT === 'lan' ? '当前：局域网' : '当前：公网';
-    var pinTxt = btn.dataset.pinned === '1' ? ' · 已固定此网络' : '';
-    btn.title = '内外网：' + modeTxt + ' · ' + resTxt + (NET_MODE === 'auto' ? '（' + NET_REASON + '）' : '') + pinTxt + ' · 点击切换，右键记住当前网络';
+    btn.title = '内外网：' + modeTxt + ' · ' + resTxt +
+      (NET_MODE === 'auto' ? '（' + NET_REASON + '）' : '') + ' · 点击切换模式';
     btn.setAttribute('aria-label', btn.title);
     btn.classList.toggle('uncertain', NET_MODE === 'auto' && NET_RESULT === 'wan');
   }
+  netRememberResult(NET_RESULT);
   document.body.classList.toggle('net-lan', NET_RESULT === 'lan');
   document.body.classList.toggle('net-wan', NET_RESULT === 'wan');
 }
@@ -342,6 +324,7 @@ function refreshNetUrls() {
 // 异步初始化：拉 netcheck → WebRTC → 判定 → 渲染
 async function initNetMode() {
   NET_MODE = netGetMode();
+  NET_RESULT = netGetLastResult(); // 上次是什么结果，本次首屏就先用什么
   var cfgNet = (CONFIG && CONFIG.netMode) || {};
   if (!cfgNet.enabled) {
     var btn0 = document.getElementById('netModeBtn');
@@ -379,6 +362,7 @@ async function initNetMode() {
 
   if (btn) {
     btn.onclick = function () {
+      // 三态循环：局域网 → 公网 → 自动。只记模式，不再有右键固定。
       var next = NET_MODE === 'lan' ? 'wan' : NET_MODE === 'wan' ? 'auto' : 'lan';
       netSetMode(next);
       if (next === 'auto') {
@@ -388,18 +372,7 @@ async function initNetMode() {
       applyNetResult(); refreshNetUrls();
       toast('内外网模式：' + (next === 'lan' ? '局域网' : next === 'wan' ? '公网' : '自动 · ' + (NET_RESULT === 'lan' ? '局域网' : '公网')));
     };
-    // 右键：记住当前网络（把判定结果写进本机记忆）
-    btn.addEventListener('contextmenu', function (e) {
-      e.preventDefault();
-      var fp = netFingerprint();
-      if (!fp) { toast('还没取到网络标识，稍后再试'); return; }
-      var want = NET_RESULT === 'lan' ? 'wan' : 'lan';
-      netSaveMark(fp, want);
-      var r = computeNetResult(NET_CHECK || {}, NET_ICE, NET_GW);
-      NET_RESULT = r.result; NET_REASON = r.reason;
-      applyNetResult(); refreshNetUrls();
-      toast('已记住当前网络为' + (want === 'lan' ? '内网' : '公网'));
-    });
+    btn.oncontextmenu = null; // 兼容：移除旧版右键固定行为
   }
 }
 
@@ -1120,13 +1093,15 @@ function applyStyle(cfg) {
   v['--cols'] = s.columns || 8;
   v['--icon-size'] = (s.iconSize || 46) + 'px';
   v['--tab-weight'] = s.fontWeight || 400;
-  // v1.0.11：顶部时钟已删，--time-size / --mtime-size / 全局字重设置一并移除；
-  // 时钟小组件的字重 / 颜色走实例样式（--w-fw / --w-color），主题文字色仍作为默认色。
+  // v1.0.11：顶部时钟已删，但时钟小组件仍继承这组默认值（实例样式 --w-fw/--w-color 优先覆盖）
+  v['--time-weight'] = s.timeFontWeight || 400;
+  v['--time-size'] = (s.timeFontSize || 80) + 'px';
   var th = themeTint(THEME_ON);
-  v['--time-color'] = th.textColor || '#ffffff';
+  v['--time-color'] = th.textColor || s.timeColor || '#ffffff';
   v['--tab-color'] = th.textColor || s.tabColor || '#ffffff';
   v['--mcols'] = s.mobileColumns || 4;
   v['--micon'] = (s.mobileIconSize || 38) + 'px';
+  v['--mtime-size'] = (s.mobileTimeSize || 40) + 'px';
   v['--mtab-font'] = (s.mobileTabFontSize || 12) + 'px';
   var blur = parseInt(site.bgBlur, 10);
   v['--glass-blur'] = (isNaN(blur) ? 14 : blur) + 'px';
@@ -1526,8 +1501,62 @@ function tabHTML(t, id) {
 }
 
 // ---------- v0.6：分组（mTab 风格：大图标铺满 + 右下角小图标堆） ----------
+// v1.0.11：分组内顺序。服务端 tabs 数组顺序即成员顺序；未同步前用本机临时顺序。
+function groupOrdersKey() {
+  return 'onlytab_gorder:' + SCOPE_TAG + ':' + ((PAGE && PAGE.id) || 'p1');
+}
+function groupOrders() {
+  try {
+    var o = JSON.parse(localStorage.getItem(groupOrdersKey()) || '{}');
+    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+  } catch (e) { return {}; }
+}
+function groupOrdersSave(map) {
+  try { localStorage.setItem(groupOrdersKey(), JSON.stringify(map)); } catch (e) {}
+}
+function clearGroupOrders() { groupOrdersSave({}); }
 function groupMembers(gid) {
-  return (PAGE.tabs || []).filter(function (t) { return t.group === gid; });
+  var list = (PAGE.tabs || []).filter(function (t) { return t.group === gid; });
+  var ids = groupOrders()[gid];
+  if (!Array.isArray(ids) || !ids.length) return list;
+  var by = {}, out = [];
+  list.forEach(function (t) { by[t.id] = t; });
+  ids.forEach(function (id) { if (by[id]) { out.push(by[id]); delete by[id]; } });
+  list.forEach(function (t) { if (by[t.id]) { out.push(t); delete by[t.id]; } });
+  return out;
+}
+// 浮层内拖动排序：只改同一分组内的顺序，写服务端（访客只写本机）
+function reorderGroupMember(gid, tabId, targetId, after) {
+  var tabs = (PAGE.tabs || []).slice();
+  var from = -1, to = -1, i;
+  for (i = 0; i < tabs.length; i++) {
+    if (tabs[i].id === tabId) from = i;
+    if (tabs[i].id === targetId) to = i;
+  }
+  if (from < 0 || to < 0 || from === to) return;
+  if (tabs[from].group !== gid || tabs[to].group !== gid) return;
+  var moved = tabs.splice(from, 1)[0];
+  to = -1;
+  for (i = 0; i < tabs.length; i++) if (tabs[i].id === targetId) { to = i; break; }
+  if (to < 0) return;
+  tabs.splice((after ? to + 1 : to), 0, moved);
+  PAGE.tabs = tabs;
+  var map = groupOrders();
+  map[gid] = tabs.filter(function (t) { return t.group === gid; }).map(function (t) { return t.id; });
+  groupOrdersSave(map);
+  refreshBoard();
+  var ov = document.getElementById('groupOverlay');
+  if (ov && ov.classList.contains('show') && _goGid === gid) openGroupView(gid);
+  if (!CAN_EDIT) return;
+  fetch('/api/tabs', {
+    method: 'POST', headers: adminHeaders(),
+    body: JSON.stringify(scopeField({ pageId: PAGE.id, action: 'reorder', ids: tabs.map(function (t) { return t.id; }) }))
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    if (j && j.ok) {
+      var m = groupOrders(); delete m[gid]; groupOrdersSave(m);
+      toast('分组内顺序已保存');
+    } else toast('分组内排序未保存（会话可能已失效）');
+  }).catch(function () { toast('分组内排序已存本机，稍后同步'); });
 }
 function clampNum(v, lo, hi) { v = parseInt(v, 10); if (isNaN(v)) v = lo; return Math.max(lo, Math.min(hi, v)); }
 
@@ -2101,9 +2130,9 @@ var _resize = null;
 function itemFrom(node) { return node && node.closest ? node.closest('.board-item') : null; }
 function clearDropMarks() {
   Array.prototype.forEach.call(
-    document.querySelectorAll('.board-item.drop-before,.board-item.drop-after,.board-item.drop-overlap,.board-item.drop-into,.board-item.drop-hot,.board-item.drop-swap,.g-app.member-hot'),
+    document.querySelectorAll('.board-item.drop-before,.board-item.drop-after,.board-item.drop-overlap,.board-item.drop-into,.board-item.drop-hot,.board-item.drop-swap,.g-app.member-hot,.go-app.g-sort-before,.go-app.g-sort-after'),
     function (el) {
-      el.classList.remove('drop-before', 'drop-after', 'drop-overlap', 'drop-into', 'drop-hot', 'drop-swap', 'member-hot');
+      el.classList.remove('drop-before', 'drop-after', 'drop-overlap', 'drop-into', 'drop-hot', 'drop-swap', 'member-hot', 'g-sort-before', 'g-sort-after');
     });
   var dc = document.querySelector('.board .drop-cell');
   if (dc) dc.parentNode.removeChild(dc);
@@ -2508,6 +2537,7 @@ function afterGroupsChanged(j) {
   if (!j || !j.ok) { toast('分组未保存（请重新登录）'); return; }
   PAGE.groups = j.groups;
   PAGE.layout.order = j.order;
+  clearGroupOrders(); // 成员归属变了，本机临时顺序作废
   refreshBoard();
   toast('分组已保存');
 }
@@ -2638,6 +2668,8 @@ function openAllInGroup(gid) {
 }
 
 var _goGid = '';
+var _goExitTimer = 0;   // v1.0.11：从分组大框拖出后的 1 秒回主页计时
+var _goDidExit = false; // 本次拖动是否已切回主页
 function openGroupView(gid) {
   var g = (PAGE.groups || []).filter(function (x) { return x.id === gid; })[0];
   if (!g) return;
@@ -2666,6 +2698,7 @@ function openGroupView(gid) {
 function closeGroupView() {
   var ov = document.getElementById('groupOverlay');
   if (!ov) return;
+  clearTimeout(_goExitTimer); _goExitTimer = 0;
   ov.classList.remove('show');
   ov.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('go-open');
@@ -2830,6 +2863,7 @@ function initBoardInteractions() {
 
   // v0.9：进入拖动状态（pointerdown 只记录起点，移动超过 7px 才真正开始）
   function startDrag(e, kind, el, extra) {
+    clearTimeout(_goExitTimer); _goExitTimer = 0; _goDidExit = false;
     _drag = {
       kind: kind, el: el, src: el, ghost: null,
       x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY,
@@ -2850,10 +2884,32 @@ function initBoardInteractions() {
   function highlightDrop(x, y) {
     clearDropMarks();
     _drag.target = null; _drag.after = false; _drag.mode = ''; _drag.cell = null;
-    // v1.0.11：从浮层往外拖时，浮层本身会挡住 elementFromPoint，临时放行指针命中
+    _drag.stayInGroup = false;
+    // v1.0.11：浮层内 / 浮层外分开处理。浮层外要临时放行指针命中，才能看到主页网格。
     var ovForDrag = document.getElementById('groupOverlay');
+    var gridForDrag = document.getElementById('goGrid');
+    var panelForDrag = gridForDrag ? gridForDrag.closest('.go-panel') : null;
+    var insideGo = false;
+    if (_drag.fromOverlay && panelForDrag) {
+      var pr = panelForDrag.getBoundingClientRect();
+      insideGo = x >= pr.left - 10 && x <= pr.right + 10 && y >= pr.top - 10 && y <= pr.bottom + 10;
+    }
+    // 拖出大框满 1 秒 → 自动切回主页；期间回到框内则取消
+    if (_drag.fromOverlay && !_goDidExit) {
+      if (insideGo) {
+        clearTimeout(_goExitTimer); _goExitTimer = 0;
+      } else if (!_goExitTimer) {
+        _goExitTimer = setTimeout(function () {
+          _goExitTimer = 0;
+          if (!_drag || !_drag.fromOverlay || _goDidExit) return;
+          _goDidExit = true;
+          closeGroupView();
+          toast('已回到主页，松手即可放下');
+        }, 1000);
+      }
+    }
     var oldPE = null;
-    if (_drag.fromOverlay && ovForDrag) {
+    if (_drag.fromOverlay && ovForDrag && (!insideGo || _goDidExit)) {
       oldPE = ovForDrag.style.pointerEvents;
       ovForDrag.style.pointerEvents = 'none';
     }
@@ -2864,11 +2920,24 @@ function initBoardInteractions() {
     var overItem = itemFrom(under);
     var overId = overItem ? (overItem.dataset.id || '') : '';
 
-    // 1) 拖动「分组内图标」：优先判断是否落进某个分组
+    // 1) 拖动「分组内图标」
     if (_drag.kind === 'member') {
+      // 浮层大框内部：拖动即排序（松手写回分组内的图标顺序）
+      if (_drag.fromOverlay && insideGo && !_goDidExit) {
+        _drag.stayInGroup = true;
+        var appEl = under.closest ? under.closest('.go-app') : null;
+        if (appEl && appEl.dataset.gapp && appEl.dataset.gapp !== _drag.tabId) {
+          var ar = appEl.getBoundingClientRect();
+          _drag.mode = 'gsort';
+          _drag.groupTarget = appEl.dataset.gapp;
+          _drag.after = (x - ar.left) / Math.max(1, ar.width) > 0.5;
+          appEl.classList.add(_drag.after ? 'g-sort-after' : 'g-sort-before');
+        }
+        return;
+      }
       var gid = gpanel ? gpanel.dataset.gpanel : (overId.indexOf('g:') === 0 ? overId.slice(2) : '');
       if (gid) {
-        if (gid === _drag.gid) return; // 还停在原分组里：不做任何提示
+        if (gid === _drag.gid && !_goDidExit) return; // 还停在原分组里：不做任何提示
         var gel = document.querySelector('.board-item.group[data-id="g:' + gid + '"]');
         if (gel) gel.classList.add('drop-into');
         _drag.target = 'g:' + gid; _drag.mode = 'into';
@@ -2984,6 +3053,7 @@ function initBoardInteractions() {
 
   function finishDrag() {
     clearTimeout(_lpTimer);
+    clearTimeout(_goExitTimer); _goExitTimer = 0;
     if (!_drag) return;
     var d = _drag;
     if (d.active) {
@@ -2999,13 +3069,20 @@ function initBoardInteractions() {
         if (d.kind !== 'member') { if (d.cell) freePlace(d.id, d.cell); }
         else if (d.target && d.target !== d.id) commitMove(d.id, d.target, d.after);
       } else if (d.kind === 'member') {
-        // v1.0.11：浮层里拖出分组 → 先关掉浮层回到主页，图标按落点落到主页网格
-        var leftOverlay = !!(d.fromOverlay && (!d.target || d.target.slice(2) !== d.gid));
-        if (leftOverlay) closeGroupView();
-        if (d.mode === 'into' && d.target) moveMemberToGroup(d.tabId, d.target.slice(2));
-        else if (d.mode === 'slot' && d.target) moveMemberToTop(d.tabId, d.target, d.after, d.cell);
-        else if (d.cell) moveMemberToTop(d.tabId, null, true, d.cell);
-        else if (!d.target && inBoard(d.lx, d.ly)) moveMemberToTop(d.tabId, null, true);
+        if (d.fromOverlay && d.stayInGroup && !d.mode) {
+          // 在浮层大框内原样放下：什么都不做（不关浮层、不改归属）
+        } else if (d.mode === 'gsort' && d.groupTarget) {
+          // 浮层大框内部：只在分组内换位，不跳回主页
+          reorderGroupMember(d.gid, d.tabId, d.groupTarget, d.after);
+        } else {
+          // 拖出大框满 1 秒时已自动回主页；未到 1 秒松手则在这里补关
+          var leftOverlay = !!(d.fromOverlay && !_goDidExit && (!d.target || d.target.slice(2) !== d.gid));
+          if (leftOverlay) closeGroupView();
+          if (d.mode === 'into' && d.target) moveMemberToGroup(d.tabId, d.target.slice(2));
+          else if (d.mode === 'slot' && d.target) moveMemberToTop(d.tabId, d.target, d.after, d.cell);
+          else if (d.cell) moveMemberToTop(d.tabId, null, true, d.cell);
+          else if (!d.target && inBoard(d.lx, d.ly)) moveMemberToTop(d.tabId, null, true);
+        }
       } else if (d.kind === 'tab' && d.mode === 'into') {
         joinGroup(d.id.slice(2), d.target.slice(2));
       } else if (d.kind === 'tab' && d.mode === 'merge') {
@@ -3021,6 +3098,7 @@ function initBoardInteractions() {
   window.addEventListener('pointerup', finishDrag);
   window.addEventListener('pointercancel', function () {
     clearTimeout(_lpTimer);
+    clearTimeout(_goExitTimer); _goExitTimer = 0;
     if (!_drag) return;
     if (_drag.ghost) dropGhost(_drag.ghost);
     _drag.el.classList.remove('dragging', 'drag-ready', 'member-dragging');
@@ -4338,6 +4416,7 @@ async function boot() {
   if (window.IconPlusUI) window.IconPlusUI.configure(CONFIG.iconsplus);
   // v0.8：访客公开页与登录用户各用一份本地记忆，避免同名分页面互相串页
   SCOPE_TAG = me ? (me.role === 'admin' ? 'admin' : 'u:' + String(me.user || 'user')) : 'guest';
+  NET_RESULT = netGetLastResult(); // 首屏就按上次结果渲染链接，异步判定有变化再刷新
   PAGE_KEY = 'onlytab_page:' + (me ? String(me.user || 'user') : 'guest');
   if (me && Array.isArray(me.pages) && me.pages.length) {
     CONFIG.pages = me.pages;

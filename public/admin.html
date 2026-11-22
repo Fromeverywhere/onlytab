@@ -195,6 +195,9 @@
       background: linear-gradient(135deg,#1e3c72 0%,#2a5298 50%,#6dd5ed 100%); text-shadow: 0 2px 12px rgba(0,0,0,.3); }
     .time-preview .tp-clock { font-variant-numeric: tabular-nums; line-height: 1.1; }
     .time-preview .tp-date { margin-top: 4px; opacity: .88; }
+    /* v1.0.11：跟随类选项后括号说明当前实际值 */
+    .syshint { font-size: 11px; font-weight: 500; opacity: .82; white-space: normal; }
+    .mode-card small .syshint { display: block; line-height: 1.5; margin-top: 2px; }
     /* 操作步骤 / 说明 */
     .steps { background: #f4f9ff; border: 1px solid #dbe7f5; border-radius: 10px; padding: 12px 14px;
       font-size: 12.5px; line-height: 1.9; color: #334e68; margin-top: 8px; }
@@ -499,7 +502,7 @@
           <label class="mode-card" data-tmode="auto">
             <input type="radio" name="themeMode" value="auto" />
             <div class="prev" style="display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(110deg,#eaf3ff 0 50%,#16233a 50% 100%)">◐</div>
-            <b>跟随系统</b><small>随手机 / 电脑深浅色</small>
+            <b>跟随系统</b><small>随手机 / 电脑深浅色<span data-syshint="theme" class="syshint"></span></small>
           </label>
           <label class="mode-card" data-tmode="time">
             <input type="radio" name="themeMode" value="time" />
@@ -526,7 +529,7 @@
             <div class="tcap sun">日间样式</div>
             <label>背景</label>
             <select id="themeDayBgMode" data-t="day" class="theme-bgmode">
-              <option value="inherit">沿用「背景」页的站点背景</option>
+              <option value="inherit" data-syshint="sitebg">沿用「背景」页的站点背景</option>
               <option value="image">图片（预设壁纸 / URL）</option>
               <option value="grad">渐变色</option>
             </select>
@@ -549,7 +552,7 @@
             <div class="tcap moon">夜间样式</div>
             <label>背景</label>
             <select id="themeNightBgMode" data-t="night" class="theme-bgmode">
-              <option value="inherit">沿用「背景」页的站点背景</option>
+              <option value="inherit" data-syshint="sitebg">沿用「背景」页的站点背景</option>
               <option value="image">图片（预设壁纸 / URL）</option>
               <option value="grad">渐变色</option>
             </select>
@@ -649,16 +652,36 @@
           </label>
         </div>
 
-        <!-- v1.0.11：顶部时钟已删除，原「时钟 / 日期 字号与颜色」设置无效，已移除；
-             时钟小组件的字体 / 颜色在首页右键组件里单独设置 -->
+        <!-- v1.0.11：恢复时钟 / 日期 样式（作为时钟小组件默认值；组件实例可覆盖） -->
         <div style="margin-top:10px; border-top:1px dashed #cdd9e8; padding-top:12px;">
-          <label style="font-weight:600; color:#243b5e;">图标名称颜色</label>
+          <label style="font-weight:600; color:#243b5e;">时钟 / 日期 样式（时钟小组件的默认值）</label>
           <div class="row" style="margin-top:6px;">
+            <div><label>桌面端 · 时钟字号 (px)</label><input type="number" id="styleTimeSize" min="32" max="160" step="2" /></div>
             <div>
+              <label>桌面端 · 时钟粗细</label>
+              <select id="styleTimeWeight">
+                <option value="100">极细 (100)</option><option value="200">特细 (200)</option>
+                <option value="300">细 (300)</option><option value="400">常规 (400)</option>
+                <option value="500">中等 (500)</option><option value="600">加粗 (600)</option><option value="700">特粗 (700)</option>
+                <option value="800">很粗 (800)</option><option value="900">最粗 (900)</option>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label>时钟 / 日期 颜色（六位十六进制）</label>
+              <div class="color-row"><input type="color" id="styleTimeColor" /><input type="text" id="styleTimeColorHex" placeholder="#ffffff" maxlength="7" /></div>
+            </div>
+            <div>
+              <label>图标名称 颜色（六位十六进制）</label>
               <div class="color-row"><input type="color" id="styleTabColor" /><input type="text" id="styleTabColorHex" placeholder="#ffffff" maxlength="7" /></div>
             </div>
           </div>
-          <div class="hint" style="font-size:12px;">只影响图标名称与分组名称；时钟小组件的时间样式在首页右键组件里调。</div>
+          <div class="time-preview" id="timePreview">
+            <div class="tp-clock" id="tpClock">12:34:56</div>
+            <div class="tp-date" id="tpDate">2026年11月11日 星期三</div>
+          </div>
+          <div class="hint" style="font-size:12px;">↑ 实时预览。这里的字体取自上方「时钟 / 日期 字体」，字号 / 粗细 / 颜色同时作用于时钟与日期两行；首页单个时钟组件可在右键里覆盖。</div>
         </div>
       </div>
 
@@ -670,6 +693,7 @@
           <div><label>手机端 · 图标大小 (px)</label><input type="number" id="styleMobileIcon" min="24" max="96" step="2" /></div>
         </div>
         <div class="row">
+          <div><label>手机端 · 时钟字号 (px)</label><input type="number" id="styleMobileTime" min="30" max="80" step="2" /></div>
           <div><label>手机端 · 图标名称字号 (px)</label><input type="number" id="styleMobileFont" min="10" max="20" step="1" /></div>
         </div>
         <div class="row">
@@ -685,7 +709,7 @@
           placeholder="/* 例：整体更通透、图标更大 */&#10;:root{&#10;  --glass: rgba(255,255,255,0.10);&#10;  --icon-size: 54px;&#10;  --radius: 20px;&#10;}&#10;.board{ row-gap: 20px; }"></textarea>
         <div class="steps" style="margin-top:8px;">
           可用变量：<code>--content-w</code> 内容宽度 · <code>--glass</code> 面板底色 · <code>--glass-blur</code> 毛玻璃 · <code>--radius</code> 圆角 ·
-          <code>--icon-size</code> 图标大小 · <code>--tab-color</code> 名称颜色 · <code>--time-color</code> 时钟小组件时间颜色 ·
+          <code>--icon-size</code> 图标大小 · <code>--tab-color</code> 名称颜色 · <code>--time-weight</code> 时钟字重 · <code>--time-size</code> 时钟字号 · <code>--time-color</code> 时钟小组件时间颜色 ·
           <code>--spread</code> 分散程度（1~6）· <code>--cell-h</code> 图标格高度。
         </div>
       </div>
@@ -1031,12 +1055,12 @@
           <ul style="margin:6px 0 10px 22px;">
             <li><b>有独立公网 IPv4</b>（如 115.x.x.x）：填 DDNS 域名即可，出口 IP 比对最准。</li>
             <li><b>移动 / 联通大内网（CGNAT）、但有 IPv6</b>：填 DDNS 域名的 AAAA 记录或手动填 IPv6 前缀，按前缀判定，不受共享出口影响。判定是 v4 / v6 双通道的，浏览器端还会用 STUN 反射拿本机两个栈的公网出口，<b>任一命中 DDNS 即判内网</b>。</li>
-            <li><b>纯 CGNAT 且无 IPv6</b>：DDNS 失效，改填「内网段白名单」，靠浏览器 WebRTC 本机 IP 判定；再不济在首页按钮上<b>右键记住当前网络</b>，手动兜底。</li>
+            <li><b>纯 CGNAT 且无 IPv6</b>：DDNS 失效，改填「内网段白名单」，靠浏览器 WebRTC 本机 IP 判定；再不济点首页按钮<b>手动切到局域网 / 公网</b>兜底。</li>
           </ul>
           <p style="margin:8px 0;"><b>③ DDNS 域名怎么来。</b>用你自己的域名加一条子域（如 <code>home.你的域名</code>），在路由器 / NAS 的 DDNS 客户端里定期更新它的 IP；或直接用已有的、A 记录指向家宽公网 IP 的域名（不必为 OnlyTab 单开一个）。<b>本工具只解析域名拿 IP，不会访问该域名的网页，也不要求它在线。</b></p>
-          <p style="margin:8px 0;"><b>④ 首页按钮怎么用。</b>左上角三态按钮点一下换一态：局域网（强制用内网地址）→ 公网（强制用公网地址）→ 自动（按判据判定）。按钮标题会显示当前判定结果和依据；<b>右键按钮</b>可把当前网络记住，下次到此网络直接沿用。</p>
-          <p style="margin:8px 0;"><b>⑤ 访客与普通用户。</b>判据（DDNS / 网段 / 开关）由管理员在这里统一配置；每个人用哪态、记住了哪些网络，只存在各自浏览器里，不给别人看到。未登录访客也能用自动判定。</p>
-          <p style="margin:8px 0; color:#a33;"><b>排错提示：</b>「测试解析」用的是<b>表单当前值</b>（先测试、后保存，无需先点保存）。IPv4 / IPv6 不匹配时自动判定会默认走公网，不影响正常使用；只是内网地址不会自动生效。自动判错时，点按钮强制切到正确一态，或右键记住正确结果。</p>
+          <p style="margin:8px 0;"><b>④ 首页按钮怎么用。</b>左上角三态按钮点一下换一态：局域网（强制用内网地址，小房子图标）→ 公网（强制用公网地址，地球图标）→ 自动（按判据判定，图标右上角挂 <b>AUTO</b>）。按钮标题会显示当前判定结果和依据；按钮只记你选的模式与上次结果，下次打开首屏先沿用上次结果，再按判据刷新。</p>
+          <p style="margin:8px 0;"><b>⑤ 访客与普通用户。</b>判据（DDNS / 网段 / 开关）由管理员在这里统一配置；每个人用哪一态、上次的结果，只存在各自浏览器里，不给别人看到。未登录访客也能用自动判定。</p>
+          <p style="margin:8px 0; color:#a33;"><b>排错提示：</b>「测试解析」用的是<b>表单当前值</b>（先测试、后保存，无需先点保存）。IPv4 / IPv6 不匹配时自动判定会默认走公网，不影响正常使用；只是内网地址不会自动生效。自动判错时，点按钮强制切到正确一态即可。</p>
         </div>
       </div>
 
@@ -1051,7 +1075,7 @@
             <input type="checkbox" id="netEnabled" /> <b>启用内外网自适应</b>
           </label>
         </div>
-        <div class="hint" style="margin-top:6px;">本页设置<b>单独保存</b>（点下方「保存网络设置」）；进入本页时底部全局保存栏会自动隐藏，避免混淆。模式选择与网络记忆由每位用户/访客存在自己浏览器里，互不影响。</div>
+        <div class="hint" style="margin-top:6px;">本页设置<b>单独保存</b>（点下方「保存网络设置」）；进入本页时底部全局保存栏会自动隐藏，避免混淆。按钮模式与上次结果由每位用户/访客存在自己浏览器里，互不影响。</div>
       </div>
 
       <div class="card">

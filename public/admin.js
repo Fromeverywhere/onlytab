@@ -126,20 +126,90 @@ var FONT_TIME = [
   ['Consolas（等宽数字）', 'Consolas, "SF Mono", "Courier New", monospace'],
   ['Impact（超粗）', 'Impact, "Arial Black", sans-serif']
 ];
+// v1.0.11：「跟随系统 / 跟随全局 / 沿用站点」都把当前实际值写在括号里，避免看不懂跟随的是什么
+function sysPrefersDark() {
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); }
+  catch (e) { return false; }
+}
+function sysFontLabel() {
+  var ua = String(navigator.userAgent || ''), pf = String(navigator.platform || '');
+  if (/iPhone|iPad|iPod/i.test(ua)) return '苹方 PingFang SC';
+  if (/Android/i.test(ua)) return '系统无衬线（Noto Sans）';
+  if (/Mac/i.test(pf) || /Mac OS X/i.test(ua)) return '苹方 PingFang SC';
+  if (/Windows/i.test(pf) || /Windows/i.test(ua)) return '微软雅黑 / Segoe UI';
+  if (/Linux/i.test(pf)) return '系统无衬线（Noto Sans）';
+  return '浏览器默认 sans-serif';
+}
+function mainFontLabel() {
+  var v = ((CONFIG && CONFIG.style) || {}).fontFamily || '';
+  for (var i = 0; i < FONT_MAIN.length; i++) if (FONT_MAIN[i][1] === v) return FONT_MAIN[i][0];
+  return sysFontLabel();
+}
+function currentThemeTextLabel() {
+  var t = themeCfg();
+  var mode = t.mode || 'night';
+  var side = mode === 'day' ? 'day' : mode === 'night' ? 'night'
+    : (mode === 'auto' ? (sysPrefersDark() ? 'night' : 'day')
+      : (typeof isDayTimeNow === 'function' ? (isDayTimeNow() ? 'day' : 'night') : 'night'));
+  var s = (t[side] || {});
+  return (side === 'day' ? '日间' : '夜间') + '文字色 ' + (s.textColor || '跟随全局');
+}
+function siteBgLabel() {
+  var s = (CONFIG && CONFIG.site) || {};
+  var m = s.bgMode || 'default';
+  if (m === 'image') return '图片 ' + (s.bgImage || '未设置');
+  if (m === 'grad') return '渐变 ' + (s.bgColor1 || '') + ' → ' + (s.bgColor2 || '');
+  if (m === 'preset') return '预设壁纸 ' + (s.bgValue || '');
+  return '默认渐变';
+}
+function sysHint(kind) {
+  if (kind === 'theme') return '（当前系统：' + (sysPrefersDark() ? '深色' : '浅色') + '）';
+  if (kind === 'sitebg') return '（当前：' + siteBgLabel() + '）';
+  if (kind === 'sysfont') return '（当前系统：' + sysFontLabel() + '）';
+  if (kind === 'mainfont') return '（当前：' + mainFontLabel() + '）';
+  if (kind === 'themetext') return '（当前：' + currentThemeTextLabel() + '）';
+  return '';
+}
+function refreshSysHints() {
+  Array.prototype.forEach.call(document.querySelectorAll('[data-syshint]'), function (el) {
+    var hint = sysHint(el.getAttribute('data-syshint'));
+    if (el.tagName === 'OPTION') {
+      var base = el.getAttribute('data-sysbase');
+      if (base === null) { base = el.textContent; el.setAttribute('data-sysbase', base); }
+      el.textContent = base + ' ' + hint;
+    } else {
+      el.textContent = ' ' + hint;
+    }
+  });
+  // 字体下拉的首项也随当前字体 / 系统变化
+  var a = document.getElementById('styleFontMain'), b = document.getElementById('styleFontTime');
+  if (a && a.options.length) a.options[0].textContent = '系统默认' + sysHint('sysfont');
+  if (b && b.options.length) b.options[0].textContent = '跟随整页字体' + sysHint('mainfont');
+}
 function fillFontSelects() {
   var a = document.getElementById('styleFontMain');
   if (a && !a.options.length) {
-    a.innerHTML = FONT_MAIN.map(function (f) {
-      return '<option value="' + escapeAttr(f[1]) + '">' + escapeHtml(f[0]) + '</option>';
+    a.innerHTML = FONT_MAIN.map(function (f, i) {
+      var label = !f[1] ? ('系统默认' + sysHint('sysfont')) : f[0];
+      return '<option value="' + escapeAttr(f[1]) + '">' + escapeHtml(label) + '</option>';
     }).join('');
   }
   var b = document.getElementById('styleFontTime');
   if (b && !b.options.length) {
-    b.innerHTML = FONT_TIME.map(function (f) {
-      return '<option value="' + escapeAttr(f[1]) + '">' + escapeHtml(f[0]) + '</option>';
+    b.innerHTML = FONT_TIME.map(function (f, i) {
+      var label = !f[1] ? ('跟随整页字体' + sysHint('mainfont')) : f[0];
+      return '<option value="' + escapeAttr(f[1]) + '">' + escapeHtml(label) + '</option>';
     }).join('');
   }
 }
+// 系统深浅色改变时即时刷新所有括号说明
+try {
+  var _schemeMq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if (_schemeMq) {
+    if (_schemeMq.addEventListener) _schemeMq.addEventListener('change', refreshSysHints);
+    else if (_schemeMq.addListener) _schemeMq.addListener(refreshSysHints);
+  }
+} catch (e) {}
 
 // 与服务端默认一致的兜底默认（用于「恢复默认」）
 var DEFAULTS = {
@@ -161,8 +231,9 @@ var DEFAULTS = {
   // v1.0.11：icons+ 调用配置
   iconsplus: { base: 'https://icons.325hub.top', apiPath: '/api/icon', token: '', format: '' },
   style: { columns: 16, iconSize: 46, fontWeight: 400, showSeconds: true,
-    tabColor: '#ffffff', iconSpread: 3, mobileColumns: 4, mobileIconSize: 38,
-    mobileTabFontSize: 12, mobileMaxTabs: 0,
+    timeFontWeight: 400, timeFontSize: 80, timeColor: '#ffffff', tabColor: '#ffffff',
+    iconSpread: 3, mobileColumns: 4, mobileIconSize: 38,
+    mobileTimeSize: 40, mobileTabFontSize: 12, mobileMaxTabs: 0,
     iconBg: '', iconBgOpacity: 22, fontFamily: '', timeFont: '',
     showWidgetName: true, showGroupName: true,
     theme: {
@@ -421,6 +492,10 @@ function normHex(v) {
   return '';
 }
 function toColorInput(v) { return normHex(v) || '#ffffff'; }
+function clampNum(v, lo, hi, def) {
+  var n = parseInt(v, 10);
+  return isNaN(n) ? def : Math.max(lo, Math.min(hi, n));
+}
 function iconPreview(icon, name) {
   var letter = escapeHtml((name || '?').trim().charAt(0));
   if (icon && /^(http|\/|data:)/.test(icon)) {
@@ -661,11 +736,13 @@ function typeStyleBlockHtml(t) {
   var st = typeDefaultStyleObj(t);
   function sel(list, cur) {
     return list.map(function (o) {
-      return '<option value="' + escapeAttr(o.v) + '"' + (String(o.v) === String(cur || '') ? ' selected' : '') + '>' + o.n + '</option>';
+      var n = o.n;
+      if (o.v === '') n += sysHint('mainfont'); // 跟随全局 → 写明当前全局字体
+      return '<option value="' + escapeAttr(o.v) + '"' + (String(o.v) === String(cur || '') ? ' selected' : '') + '>' + escapeHtml(n) + '</option>';
     }).join('');
   }
   var fw = parseInt(st.fontWeight, 10) || 0;
-  var weightOpts = [{ v: 0, n: '跟随主题' }, { v: 300, n: '细 300' }, { v: 400, n: '常规 400' },
+  var weightOpts = [{ v: 0, n: '跟随主题（当前：' + (((CONFIG && CONFIG.style) || {}).timeFontWeight || 400) + '）' }, { v: 300, n: '细 300' }, { v: 400, n: '常规 400' },
     { v: 500, n: '中等 500' }, { v: 600, n: '加粗 600' }, { v: 700, n: '特粗 700' }]
     .map(function (o) { return '<option value="' + o.v + '"' + (fw === o.v ? ' selected' : '') + '>' + o.n + '</option>'; }).join('');
   var color = st.color || '';
@@ -675,11 +752,12 @@ function typeStyleBlockHtml(t) {
   var bop = (st.borderOpacity == null || st.borderOpacity < 0) ? 100 : st.borderOpacity;
   var blur = st.blur == null ? -1 : st.blur;
   var radius = st.radius == null ? -1 : st.radius;
+  var followThemeHint = '留空=跟随主题 ' + sysHint('themetext');
   return '<div class="grid2" style="margin-top:8px;">' +
       '<div><label class="wlabel">字体</label><select class="td-font" data-t="' + t + '">' + sel(FONT_CHOICES, st.fontFamily || '') + '</select></div>' +
       '<div><label class="wlabel">字体颜色</label><div class="color-row">' +
         '<input type="color" class="td-color" data-t="' + t + '" value="' + (color || '#ffffff') + '">' +
-        '<input type="text" class="td-color-hex" data-t="' + t + '" maxlength="7" value="' + escapeAttr(color) + '" placeholder="留空=跟随主题"></div></div>' +
+        '<input type="text" class="td-color-hex" data-t="' + t + '" maxlength="7" value="' + escapeAttr(color) + '" placeholder="' + followThemeHint + '"></div></div>' +
     '</div>' +
     '<div class="grid3">' +
       '<div><label class="wlabel">字号 (px)</label><input type="number" class="td-size" data-t="' + t + '" min="10" max="40" step="1" value="' + (parseInt(st.fontSize, 10) || '') + '" placeholder="14"></div>' +
@@ -689,7 +767,7 @@ function typeStyleBlockHtml(t) {
     '<div class="grid2">' +
       '<div><label class="wlabel">背景色</label><div class="color-row">' +
         '<input type="color" class="td-bg" data-t="' + t + '" value="' + (bg || '#1e3c72') + '">' +
-        '<input type="text" class="td-bg-hex" data-t="' + t + '" maxlength="7" value="' + escapeAttr(bg) + '" placeholder="留空=跟随主题"></div></div>' +
+        '<input type="text" class="td-bg-hex" data-t="' + t + '" maxlength="7" value="' + escapeAttr(bg) + '" placeholder="' + followThemeHint + '"></div></div>' +
       '<div><label class="wlabel">背景不透明度 %</label><div class="mini-row">' +
         '<input type="range" class="td-bgop" data-t="' + t + '" min="0" max="100" step="1" value="' + bgop + '">' +
         '<input type="number" class="td-bgop-num" data-t="' + t + '" min="0" max="100" step="1" value="' + bgop + '"></div></div>' +
@@ -697,7 +775,7 @@ function typeStyleBlockHtml(t) {
     '<div class="grid2">' +
       '<div><label class="wlabel">外框颜色</label><div class="color-row">' +
         '<input type="color" class="td-border" data-t="' + t + '" value="' + (border || '#ffffff') + '">' +
-        '<input type="text" class="td-border-hex" data-t="' + t + '" maxlength="7" value="' + escapeAttr(border) + '" placeholder="留空=跟随主题"></div></div>' +
+        '<input type="text" class="td-border-hex" data-t="' + t + '" maxlength="7" value="' + escapeAttr(border) + '" placeholder="' + followThemeHint + '"></div></div>' +
       '<div><label class="wlabel">外框不透明度 %</label><div class="mini-row">' +
         '<input type="range" class="td-bop" data-t="' + t + '" min="0" max="100" step="1" value="' + bop + '">' +
         '<input type="number" class="td-bop-num" data-t="' + t + '" min="0" max="100" step="1" value="' + bop + '"></div></div>' +
@@ -1102,12 +1180,20 @@ document.getElementById('iconPickClose').onclick = closeIconPick;
 document.getElementById('iconPick').onclick = function (e) { if (e.target === this) closeIconPick(); };
 
 // ---------- 颜色输入同步 ----------
-function bindColorPair(colorId, hexId) {
+function bindColorPair(colorId, hexId, onChange) {
   var c = document.getElementById(colorId), h = document.getElementById(hexId);
-  // v1.0.11：顶部时钟预览已删，颜色对只需保持两栏同步
-  c.oninput = function () { h.value = c.value; };
-  h.oninput = function () { var n = normHex(h.value); if (n) c.value = n; };
+  if (!c || !h) return;
+  c.oninput = function () { h.value = c.value; if (onChange) onChange(); };
+  h.oninput = function () { var n = normHex(h.value); if (n) c.value = n; if (onChange) onChange(); };
 }
+// 时钟预览跟随输入实时更新（v1.0.11 恢复）
+['styleTimeSize', 'styleTimeWeight', 'styleFontTime'].forEach(function (id) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('input', updateTimePreview);
+  el.addEventListener('change', updateTimePreview);
+});
+bindColorPair('styleTimeColor', 'styleTimeColorHex', updateTimePreview);
 
 // ---------- 和风 JWT 密钥对 ----------
 document.getElementById('genKeyBtn').onclick = async function () {
@@ -1404,10 +1490,16 @@ function renderSite() {
   var iboN = document.getElementById('styleIconBgOpNum'); if (iboN) iboN.value = String(ibo);
   document.getElementById('styleWeight').value = (st.fontWeight != null) ? st.fontWeight : 400;
   document.getElementById('styleSeconds').value = (st.showSeconds !== false) ? '1' : '0';
+  // v1.0.11：恢复时钟 / 日期样式
+  var tsEl = document.getElementById('styleTimeSize'); if (tsEl) tsEl.value = (st.timeFontSize != null) ? st.timeFontSize : 80;
+  var twEl = document.getElementById('styleTimeWeight'); if (twEl) twEl.value = (st.timeFontWeight != null) ? st.timeFontWeight : 400;
+  var tcEl = document.getElementById('styleTimeColor'); if (tcEl) tcEl.value = toColorInput(st.timeColor);
+  var tchEl = document.getElementById('styleTimeColorHex'); if (tchEl) tchEl.value = st.timeColor || '#ffffff';
   document.getElementById('styleTabColor').value = toColorInput(st.tabColor);
   document.getElementById('styleTabColorHex').value = st.tabColor || '#ffffff';
   document.getElementById('styleMobileColumns').value = (st.mobileColumns != null) ? st.mobileColumns : 4;
   document.getElementById('styleMobileIcon').value = (st.mobileIconSize != null) ? st.mobileIconSize : 38;
+  var mtEl = document.getElementById('styleMobileTime'); if (mtEl) mtEl.value = (st.mobileTimeSize != null) ? st.mobileTimeSize : 40;
   document.getElementById('styleMobileFont').value = (st.mobileTabFontSize != null) ? st.mobileTabFontSize : 12;
   document.getElementById('styleMobileMaxTabs').value = (st.mobileMaxTabs != null) ? st.mobileMaxTabs : 0;
   // v0.9：名称显示开关
@@ -1419,7 +1511,28 @@ function renderSite() {
   if (cc) cc.value = CONFIG.site.customCss || '';
   var ac = document.getElementById('layoutAutoCompact');
   if (ac) ac.checked = !(EP.layout && EP.layout.autoCompact === false);
+  updateTimePreview();
+  refreshSysHints();
   renderGroupList();
+}
+
+// ---------- 时钟实时预览（v1.0.11 恢复：字体 / 字号 / 粗细 / 颜色） ----------
+function updateTimePreview() {
+  var c = document.getElementById('tpClock'), d = document.getElementById('tpDate');
+  if (!c || !d) return;
+  var s = parseInt((document.getElementById('styleTimeSize') || {}).value, 10) || 80;
+  var fw = parseInt((document.getElementById('styleTimeWeight') || {}).value, 10) || 400;
+  var ch = document.getElementById('styleTimeColorHex'), cc = document.getElementById('styleTimeColor');
+  var color = normHex(ch && ch.value) || normHex(cc && cc.value) || '#ffffff';
+  var ft = document.getElementById('styleFontTime');
+  var font = (ft && ft.value) || 'inherit';
+  c.style.fontFamily = font; d.style.fontFamily = font;
+  c.style.fontSize = Math.min(s, 72) + 'px';
+  c.style.fontWeight = String(fw);
+  c.style.color = color;
+  d.style.fontSize = Math.max(12, Math.min(s * 0.26, 20)) + 'px';
+  d.style.fontWeight = String(fw);
+  d.style.color = color;
 }
 
 function readSite() {
@@ -1490,9 +1603,13 @@ function readSite() {
     iconSize: parseInt(document.getElementById('styleIconSize').value, 10) || 46,
     fontWeight: parseInt(document.getElementById('styleWeight').value, 10) || 400,
     showSeconds: document.getElementById('styleSeconds').value === '1',
+    timeFontWeight: clampNum((document.getElementById('styleTimeWeight') || {}).value, 100, 900, 400),
+    timeFontSize: clampNum((document.getElementById('styleTimeSize') || {}).value, 32, 160, 80),
+    timeColor: normHex((document.getElementById('styleTimeColorHex') || {}).value) || normHex((document.getElementById('styleTimeColor') || {}).value) || '#ffffff',
     tabColor: normHex(document.getElementById('styleTabColorHex').value) || normHex(document.getElementById('styleTabColor').value) || '#ffffff',
     mobileColumns: parseInt(document.getElementById('styleMobileColumns').value, 10) || 4,
     mobileIconSize: parseInt(document.getElementById('styleMobileIcon').value, 10) || 38,
+    mobileTimeSize: clampNum((document.getElementById('styleMobileTime') || {}).value, 30, 80, 40),
     mobileTabFontSize: parseInt(document.getElementById('styleMobileFont').value, 10) || 12,
     mobileMaxTabs: Math.max(0, parseInt(document.getElementById('styleMobileMaxTabs').value, 10) || 0),
     // v0.9：小组件 / 分组名称是否显示

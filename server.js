@@ -104,8 +104,10 @@ const DEFAULT_CONFIG = {
     iconSize: 46,        // 图标大小 px
     fontWeight: 400,     // 标签字体粗细
     showSeconds: true,   // 是否显示秒
-    // v1.0.11：顶部时钟已删，原 timeFontSize/timeFontWeight/timeColor 设置无效，已清理；
-    // 时钟小组件的字体 / 颜色由 widgetDefaults + 实例 style 控制
+    // v1.0.11：顶部时钟已删，但时钟小组件仍以这组值为默认（组件实例样式可覆盖）
+    timeFontWeight: 400, // 时钟 / 日期 字体粗细（默认 400，原来好看的细体）
+    timeFontSize: 80,    // 时钟字号基准 px（日期按比例缩放）
+    timeColor: '#ffffff',// 时钟 / 日期 字体颜色（六位十六进制）
     tabColor: '#ffffff', // 标签下方名称 字体颜色（六位十六进制）
     // v0.10：图标分散程度 1~12，越大格子间距越大、整页占比越松（整数）
     iconSpread: 3,
@@ -119,6 +121,7 @@ const DEFAULT_CONFIG = {
     // ---- 手机端适配（屏宽 <= 760px 生效，与桌面端互不干扰）----
     mobileColumns: 4,       // 手机端每行标签个数
     mobileIconSize: 38,     // 手机端图标大小 px
+    mobileTimeSize: 40,     // 手机端时钟字号 px
     mobileTabFontSize: 12,  // 手机端标签名称字号 px
     mobileMaxTabs: 0,       // 手机端最多显示标签数量，0 = 全部显示
     // v0.9：小组件 / 分组名称显示（名字放在框外底部，与图标下沿齐平）
@@ -716,6 +719,14 @@ function migrateConfig(cfg) {
     };
     cfg.style.fontFamily = famSafe(cfg.style.fontFamily);
     cfg.style.timeFont = famSafe(cfg.style.timeFont);
+    // v1.0.11：时钟小组件的默认字重 / 字号 / 颜色（空值 = 保留默认）
+    const clamped = (v, lo, hi, def) => { const n = parseInt(v, 10); return isNaN(n) ? def : Math.max(lo, Math.min(hi, n)); };
+    cfg.style.timeFontWeight = clamped(cfg.style.timeFontWeight, 100, 900, 400);
+    cfg.style.timeFontSize = clamped(cfg.style.timeFontSize, 32, 160, 80);
+    cfg.style.mobileTimeSize = clamped(cfg.style.mobileTimeSize, 30, 80, 40);
+    cfg.style.mobileTabFontSize = clamped(cfg.style.mobileTabFontSize, 10, 20, 12);
+    cfg.style.timeColor = hex6(cfg.style.timeColor) || '#ffffff';
+    cfg.style.tabColor = hex6(cfg.style.tabColor) || '#ffffff';
     let sp = parseInt(cfg.style.iconSpread, 10);
     if (!sp || sp < 1) sp = 3; if (sp > 12) sp = 12;
     cfg.style.iconSpread = sp;
@@ -2164,6 +2175,20 @@ const server = http.createServer(async (req, res) => {
         const valid = topLevelValid(page);
         page.layout.order = (page.layout.order || []).filter((x) => valid.indexOf(x) > -1);
         valid.forEach((x) => { if (page.layout.order.indexOf(x) < 0) page.layout.order.push(x); });
+      } else if (action === 'reorder') {
+        // v1.0.11：分组浮层内拖动排序 —— 只重排 tabs 数组顺序，不改动归属与顶层顺序
+        const ids = Array.isArray(posted.ids) ? posted.ids.map((x) => String(x || '')) : [];
+        const byId = new Map((page.tabs || []).map((t) => [String(t.id), t]));
+        const seen = new Set();
+        const next = [];
+        ids.forEach((id) => {
+          const t = byId.get(id);
+          if (t && !seen.has(id)) { next.push(t); seen.add(id); }
+        });
+        (page.tabs || []).forEach((t) => {
+          if (!seen.has(String(t.id))) { next.push(t); seen.add(String(t.id)); }
+        });
+        page.tabs = next;
       } else {
         sendJSON(res, 400, { error: 'unknown action' }); return;
       }
