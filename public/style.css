@@ -897,8 +897,11 @@ body.dragging-active .board-item.dragging { transform: scale(.9); }
 /* ---------- v1.0.3 时钟小组件：默认全透明背景，独立样式可调背景色 / 不透明度 / 毛玻璃 ---------- */
 /* v1.0.11：顶部时钟已删，时钟小组件继承 --font-time / --time-weight / --time-color / --time-size，
    组件实例样式 --w-fw / --w-color / --w-fs-scale 优先覆盖 */
+/* v1.0.12：时钟默认外框全透明、无阴影（实例样式里显式设置的外框 / 阴影仍然生效） */
 .board-item.widget[data-type="clock"] > .panel {
   background: var(--w-bg, transparent);
+  border-color: var(--w-border, transparent);
+  box-shadow: var(--w-shadow, none);
   backdrop-filter: blur(var(--w-blur, 0px));
   -webkit-backdrop-filter: blur(var(--w-blur, 0px));
   justify-content: center;
@@ -1465,18 +1468,20 @@ body.panel-light .wa-hand { stroke: rgba(15,32,58,.9); }
 .wa-hand.sh { stroke: var(--w-accent, #60a5fa); stroke-width: 1.6; }
 .wa-pin { fill: var(--w-accent, #60a5fa); }
 
-/* 电子表钟 */
+/* 电子表钟 —— v1.0.12：老式计算器七段数码管（1=上下两棍、2=五棍），灭段淡显 */
 .wdigit {
   height: 100%; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 2%;
-  font-family: var(--font-time, ui-monospace, 'SF Mono', Consolas, monospace);
-  font-variant-numeric: tabular-nums;
 }
-.wd-time {
-  font-size: calc(clamp(26px, 40cqh, 86px) * var(--w-fs-scale, 1));
-  font-weight: 600; line-height: 1; letter-spacing: .02em;
-  text-shadow: 0 0 18px rgba(96,165,250,.35);
+.wd-time7 {
+  width: 100%; height: calc(clamp(26px, 40cqh, 86px) * var(--w-fs-scale, 1));
+  display: flex; align-items: center; justify-content: center;
+  color: var(--w-color, #d8f1ff);
+  filter: drop-shadow(0 0 9px rgba(96,165,250,.38));
 }
+.wd7svg { width: auto; height: 100%; max-width: 100%; }
+.wd7svg .sg-on { fill: currentColor; }
+.wd7svg .sg-off { fill: currentColor; opacity: .09; }
 .wd-date { font-size: calc(clamp(10px, 8cqh, 14px) * var(--w-fs-scale, 1)); color: var(--text-dim); }
 
 /* 秒表 / 计时器 */
@@ -1511,6 +1516,58 @@ body.panel-light .wt-btn:hover { background: rgba(15,32,58,.14); }
 .wtimer[data-wstate="run"] .wt-disp { color: var(--w-accent, #60a5fa); }
 .wtimer[data-wstate="alarm"] .wt-disp { animation: wtAlarm .5s steps(2, jump-none) infinite; color: #f87171; }
 @keyframes wtAlarm { 0% { opacity: 1; } 100% { opacity: .25; } }
+
+/* ---------- v1.0.12 新增小组件：待办清单 / 纪念日志数 / 公告栏 / 每日一言 ---------- */
+.wtodo { height: 100%; display: flex; flex-direction: column; gap: 2cqh; min-height: 0; }
+.wtd-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  font-size: calc(clamp(13px, 10cqh, 16px) * var(--w-fs-scale, 1)); font-weight: 700; }
+.wtd-count { font-size: .72em; font-weight: 500; color: var(--text-dim);
+  background: rgba(255,255,255,.12); padding: 2px 8px; border-radius: 999px; }
+body.panel-light .wtd-count { background: rgba(15,32,58,.08); }
+.wtd-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none;
+  display: flex; flex-direction: column; gap: 1.4cqh; }
+.wtd-list::-webkit-scrollbar { display: none; }
+.wtd-row { display: flex; align-items: center; gap: 8px; font-size: calc(clamp(12px, 8.6cqh, 14px) * var(--w-fs-scale, 1)); }
+.wtd-chk { flex: 0 0 auto; width: 1.2em; height: 1.2em; border-radius: 6px; cursor: pointer;
+  border: 1.5px solid rgba(255,255,255,.5); display: flex; align-items: center; justify-content: center;
+  font-size: .8em; transition: background .15s, border-color .15s; }
+body.panel-light .wtd-chk { border-color: rgba(15,32,58,.4); }
+.wtd-row.done .wtd-chk { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+.wtd-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wtd-row.done .wtd-txt { opacity: .5; text-decoration: line-through; }
+.wtd-empty, .wnt-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; font-size: calc(clamp(12px, 9cqh, 15px) * var(--w-fs-scale, 1)); color: var(--text-dim); }
+.wanniv { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6cqh; text-align: center; }
+.wanniv-title { font-size: calc(clamp(13px, 10cqh, 16px) * var(--w-fs-scale, 1)); font-weight: 700; opacity: .92; }
+.wanniv-num { font-size: calc(clamp(30px, 34cqh, 72px) * var(--w-fs-scale, 1)); font-weight: 800; line-height: 1;
+  font-variant-numeric: tabular-nums; color: var(--w-color, inherit); }
+.wanniv-pre, .wanniv-unit { font-size: .3em; font-weight: 600; opacity: .75; margin: 0 .3em; }
+.wanniv-date { font-size: calc(clamp(11px, 8cqh, 13px) * var(--w-fs-scale, 1)); color: var(--text-dim); }
+.wnotice { height: 100%; display: flex; flex-direction: column; gap: 1.8cqh; min-height: 0; }
+.wnt-head { flex: 0 0 auto; font-size: calc(clamp(13px, 10cqh, 16px) * var(--w-fs-scale, 1)); font-weight: 700; }
+.wnt-line { display: flex; align-items: flex-start; gap: 8px;
+  font-size: calc(clamp(12px, 8.4cqh, 14px) * var(--w-fs-scale, 1)); line-height: 1.5; }
+.wnt-dot { flex: 0 0 auto; width: .45em; height: .45em; border-radius: 50%; background: var(--w-accent, #60a5fa); margin-top: .5em; }
+.wquote { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 1.6cqh; padding: 2cqw; }
+.wqt-mark { font-size: calc(clamp(22px, 20cqh, 40px) * var(--w-fs-scale, 1)); font-weight: 800; line-height: .8;
+  color: var(--w-accent, #60a5fa); opacity: .85; }
+.wqt-text { font-size: calc(clamp(13px, 10.5cqh, 17px) * var(--w-fs-scale, 1)); line-height: 1.7;
+  font-family: var(--w-font, 'Georgia, serif'); }
+.wqt-author { text-align: right; font-size: calc(clamp(11px, 8cqh, 13px) * var(--w-fs-scale, 1)); color: var(--text-dim); }
+
+/* ---------- v1.0.12：添加小组件菜单的悬停缩略预览 ---------- */
+.ctx-preview {
+  position: fixed; z-index: 300; width: 300px; pointer-events: none;
+  opacity: 0; transform: translateX(-6px); transition: opacity .14s ease, transform .14s ease;
+}
+.ctx-preview.show { opacity: 1; transform: none; }
+.ctx-preview .cp-tag { font-size: 11px; color: rgba(255,255,255,.85); margin-bottom: 6px;
+  text-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.ctx-preview .cp-stage { position: relative; height: 150px; border-radius: 12px; overflow: hidden;
+  background: rgba(10,20,40,.55); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+.ctx-preview .cp-stage .board-item { position: absolute !important; inset: 0; margin: 0; }
+.ctx-preview .cp-stage .board-item > .panel { height: 100%; }
+@media (hover: none) { .ctx-preview { display: none; } }
 
 /* ---------- v1.0.11：浮层拖动 + icons+ 匹配输入行 ---------- */
 .go-app.member-dragging { opacity: .25; transform: scale(.9); transition: opacity .18s ease, transform .18s ease; }

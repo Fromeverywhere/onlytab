@@ -207,6 +207,7 @@
           </div>
           <div style="border-top:1px dashed rgba(255,255,255,.25);margin-top:8px;padding-top:10px">
             <div class="ie-hint" style="margin-bottom:6px">独立样式 —— 留空的项跟随控制台里该类型的默认样式</div>
+            <div class="ie-hint" id="weFollowHint" style="margin-bottom:6px;color:#8fb7e8;"></div>
             <div class="ie-row" style="gap:8px">
               <label style="flex:2">字体<select id="weFont"></select></label>
               <label style="flex:1">字号(px)<input id="weFontSize" type="number" min="10" max="40" placeholder="跟随" /></label>
@@ -243,6 +244,27 @@
                 <label style="flex:1">目标日期<input id="weCdDate" type="date" /></label>
               </div>
               <div class="ie-hint">倒计时按「天」计算：当天显示「今天」，已过显示「已过 N 天」。</div>
+            </div>
+            <!-- v1.0.12：纪念日志数 / 待办清单 / 公告栏 / 每日一言 -->
+            <div id="weAnWrap" style="display:none;border-top:1px dashed rgba(255,255,255,.25);margin-top:8px;padding-top:10px">
+              <div class="ie-row" style="gap:8px">
+                <label style="flex:2">纪念名称<input id="weAnTitle" type="text" maxlength="30" placeholder="例如：在一起 / 上线日" /></label>
+                <label style="flex:1">日期<input id="weAnDate" type="date" /></label>
+              </div>
+              <div class="ie-hint">未来日期显示「还有 N 天」，过去日期显示「已 N 天」。</div>
+            </div>
+            <div id="weTodoWrap" style="display:none;border-top:1px dashed rgba(255,255,255,.25);margin-top:8px;padding-top:10px">
+              <div class="ie-hint" style="margin-bottom:6px">待办清单（勾选 = 已完成）</div>
+              <div id="weTodos"></div>
+              <button class="ie-btn" id="weTodoAdd" type="button" style="padding:5px 12px;margin-top:6px">＋ 添加待办</button>
+            </div>
+            <div id="weNoticeWrap" style="display:none;border-top:1px dashed rgba(255,255,255,.25);margin-top:8px;padding-top:10px">
+              <label>公告栏标题<input id="weNoticeTitle" type="text" maxlength="20" placeholder="例如：公告栏" /></label>
+              <label>公告内容（每行一条，最多显示 8 条）<textarea id="weNoticeText" rows="4" placeholder="第一行…&#10;第二行…"></textarea></label>
+            </div>
+            <div id="weQuoteWrap" style="display:none;border-top:1px dashed rgba(255,255,255,.25);margin-top:8px;padding-top:10px">
+              <label>今日句子<textarea id="weQuoteText" rows="3" maxlength="200" placeholder="把喜欢的句子放在桌面上"></textarea></label>
+              <label>署名<input id="weQuoteAuthor" type="text" maxlength="30" placeholder="例如：苏轼（可留空）" /></label>
             </div>
           </div>
         </div>

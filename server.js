@@ -27,7 +27,7 @@ const SESSION_TTL = 180 * 24 * 3600 * 1000; // 180 天
 const ADMIN_USER = process.env.ADMIN_USER || '';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 // 发版版本号：控制台左上角标签随此值自动更新（改版本只动这一处）
-const APP_VERSION = '1.0.11';
+const APP_VERSION = '1.0.12';
 
 const DEFAULT_CONFIG = {
   site: {
@@ -453,7 +453,9 @@ function normWidgetStyle(s) {
   };
 }
 // v1.0.4：小组件「类型默认样式」——控制台里按类型配置，首页实例留空的字段跟随它
-const WIDGET_TYPES = ['weather', 'calendar', 'image', 'clock', 'search', 'countdown', 'clockAnalog', 'clockDigital', 'stopwatch', 'timer'];
+// v1.0.12：新增 todo（待办清单）/ anniv（纪念日志数）/ notice（公告栏）/ quote（每日一言）
+const WIDGET_TYPES = ['weather', 'calendar', 'image', 'clock', 'search', 'countdown', 'clockAnalog', 'clockDigital', 'stopwatch', 'timer',
+  'todo', 'anniv', 'notice', 'quote'];
 function normTypeStyles(v) {
   const out = {};
   WIDGET_TYPES.forEach((t) => {
@@ -545,6 +547,12 @@ function normalizePage(page) {
       // v1.0.10：倒数日的标题与目标日期（YYYY-MM-DD）
       title: String((w && w.title) || '').slice(0, 60),
       target: String((w && w.target) || '').slice(0, 32),
+      // v1.0.12：待办清单 / 公告栏 / 每日一言
+      text: String((w && w.text) || '').slice(0, 2000),
+      author: String((w && w.author) || '').slice(0, 60),
+      todos: (Array.isArray(w && w.todos) ? w.todos : []).slice(0, 50).map(function (td) {
+        return { text: String((td && td.text) || '').slice(0, 120), done: !!(td && td.done) };
+      }).filter(function (td) { return td.text; }),
       style: normWidgetStyle(w.style) };
   });
 
@@ -1006,7 +1014,8 @@ function verifyAccount(acc, user, pass) {
 // ---------- 工具 ----------
 function sendJSON(res, code, obj) {
   const body = JSON.stringify(obj);
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+  // v1.0.12：API 一律 no-store —— 保存后立刻回读不能拿到缓存的旧配置（也是 EdgeOne 缓存的安全前提）
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(body);
 }
 
@@ -1806,7 +1815,8 @@ const server = http.createServer(async (req, res) => {
         let id = String((w && w.id) || '').replace(/[^a-zA-Z0-9_-]/g, '') || ('w' + (i + 1));
         if (wids.has(id)) id = id + '_' + (i + 1);
         wids.add(id);
-        const type = (w && ['weather', 'calendar', 'image', 'clock', 'search', 'countdown', 'clockAnalog', 'clockDigital', 'stopwatch', 'timer'].indexOf(w.type) > -1) ? w.type : 'calendar';
+        // v1.0.12：类型白名单与 WIDGET_TYPES 对齐（新增 todo/anniv/notice/quote）
+        const type = WIDGET_TYPES.indexOf(w && w.type) > -1 ? w.type : 'calendar';
         let span = parseInt(w && w.span, 10); if (!span || span < 1) span = 4; if (span > 16) span = 16;
         let rowSpan = parseInt(w && w.rowSpan, 10); if (!rowSpan) rowSpan = 2; if (rowSpan < 1) rowSpan = 1; if (rowSpan > 8) rowSpan = 8;
         let images = [];
@@ -1819,12 +1829,22 @@ const server = http.createServer(async (req, res) => {
         let scrollInterval = parseInt(w && w.scrollInterval, 10);
         if (!scrollInterval || scrollInterval < 1) scrollInterval = 4;
         if (scrollInterval > 60) scrollInterval = 60;
+        // v1.0.12：待办清单 / 公告栏 / 每日一言字段
+        let todos = [];
+        if (w && Array.isArray(w.todos)) {
+          todos = w.todos.slice(0, 50).map(function (td) {
+            return { text: String((td && td.text) || '').slice(0, 120), done: !!(td && td.done) };
+          }).filter(function (td) { return td.text; });
+        }
         return { id, type, span, rowSpan,
           name: String((w && w.name) || '').slice(0, 40),
           image: String((w && w.image) || ''), link: String((w && w.link) || ''),
           images, scroll, scrollInterval,
           title: String((w && w.title) || '').slice(0, 60),
           target: String((w && w.target) || '').slice(0, 32),
+          text: String((w && w.text) || '').slice(0, 2000),
+          author: String((w && w.author) || '').slice(0, 60),
+          todos,
           style: normWidgetStyle(w && w.style) };
       });
       page.widgets = widgets;

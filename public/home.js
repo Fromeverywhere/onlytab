@@ -548,6 +548,44 @@ function fmtCountdown(target) {
   if (diff < 0) return { num: String(-diff), unit: '天已过', dateTxt: dateTxt };
   return { num: String(diff), unit: '天', dateTxt: dateTxt };
 }
+// v1.0.12：七段数码管（老式计算器字体）—— 1=上下两棍、2=五棍；灭掉的段淡显
+var SEG_POLY = {
+  a: '1.5,0 10.5,0 8.6,2 3.4,2',
+  b: '12,1.5 12,9.5 10.6,8 10.6,3',
+  c: '12,10.5 12,18.5 10.6,17 10.6,12',
+  d: '1.5,20 10.5,20 8.6,18 3.4,18',
+  e: '0,10.5 1.4,12 1.4,17 0,18.5',
+  f: '0,1.5 1.4,3 1.4,8 0,9.5',
+  g: '1.2,10 3.4,8.8 8.6,8.8 10.8,10 8.6,11.2 3.4,11.2'
+};
+var SEG_MAP = {
+  '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc',
+  '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg'
+};
+function segClockHTML(t) {
+  var s = String(t || '');
+  var DW = 12, GAP = 3, CW = 5; // 数字宽 / 间距 / 冒号宽
+  var w = 0;
+  var parts = [];
+  for (var i = 0; i < s.length; i++) {
+    var ch = s.charAt(i);
+    if (ch === ':') {
+      parts.push('<circle class="sg-on" cx="' + (w + CW / 2) + '" cy="6" r="1.5"/>' +
+        '<circle class="sg-on" cx="' + (w + CW / 2) + '" cy="14" r="1.5"/>');
+      w += CW + GAP;
+      continue;
+    }
+    var on = SEG_MAP[ch];
+    if (!on) { w += DW + GAP; continue; }
+    for (var k = 0; k < 7; k++) {
+      var seg = 'abcdefg'.charAt(k);
+      parts.push('<polygon points="' + SEG_POLY[seg] + '" class="' + (on.indexOf(seg) > -1 ? 'sg-on' : 'sg-off') + '"/>');
+    }
+    w += DW + GAP;
+  }
+  if (w > GAP) w -= GAP;
+  return '<svg class="wd7svg" viewBox="0 0 ' + Math.max(1, w) + ' 20" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' + parts.join('') + '</svg>';
+}
 function tickClock() {
   var c = fmtClockParts(), t = c.t, dTxt = c.d;
   // v1.0.4：时钟/日期小组件同步刷新（顶部固定时间已删除）
@@ -555,9 +593,9 @@ function tickClock() {
   Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clock"] .wc-date'), function (el) { el.textContent = dTxt; });
   // v1.0.5：文本长度变化（分钟跳动 / 秒显隐切换）时重新自动撑满字号
   if (t.length !== _clockFittedLen) { _clockFittedLen = t.length; fitClockWidgets(); }
-  // v1.0.10：电子表钟（带秒）与倒数日同步刷新
+  // v1.0.10：电子表钟（带秒）与倒数日同步刷新；v1.0.12：七段数码管渲染
   var ds = fmtClockParts(true);
-  Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clockDigital"] .wd-time'), function (el) { el.textContent = ds.t; });
+  Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clockDigital"] [data-wd7]'), function (el) { el.innerHTML = segClockHTML(ds.t); });
   Array.prototype.forEach.call(document.querySelectorAll('.widget[data-type="clockDigital"] .wd-date'), function (el) { el.textContent = ds.d; });
   Array.prototype.forEach.call(document.querySelectorAll('.board-item.widget[data-type="countdown"]'), function (item) {
     var w = findWidget((item.dataset.id || '').replace(/^w:/, ''));
@@ -821,6 +859,36 @@ function setupSearchUI(form) {
 function bindWidgetSearches() {
   SEARCH_INSTANCES = SEARCH_INSTANCES.filter(function (i) { return i.form && i.form.isConnected; });
   Array.prototype.forEach.call(document.querySelectorAll('form[data-wsearch]'), function (f) { setupSearchUI(f); });
+}
+// v1.0.12：待办小组件的勾选交互（登录用户直接落库；未登录只改本机视图）
+function bindTodoWidgets() {
+  Array.prototype.forEach.call(document.querySelectorAll('.board-item.widget[data-type="todo"]'), function (item) {
+    var wid = (item.dataset.id || '').replace(/^w:/, '');
+    Array.prototype.forEach.call(item.querySelectorAll('.wtd-row'), function (row) {
+      var chk = row.querySelector('.wtd-chk');
+      if (!chk || chk.dataset.bound) return;
+      chk.dataset.bound = '1';
+      chk.onclick = function (e) {
+        e.stopPropagation(); e.preventDefault();
+        var w = findWidget(wid);
+        if (!w) return;
+        if (!CAN_EDIT || !USER_PERMS.edit) { toast('登录后才能勾选待办'); return; }
+        var i = parseInt(row.dataset.i, 10);
+        var tds = (w.todos || []).map(function (td) { return { text: td.text, done: td.done }; });
+        if (!tds[i]) return;
+        tds[i].done = !tds[i].done;
+        w.todos = tds;
+        var list = (PAGE.widgets || []).map(function (o) {
+          var n = {}; Object.keys(o).forEach(function (k) { n[k] = o[k]; });
+          if (n.id === wid) n.todos = tds;
+          return n;
+        });
+        saveWidgets(list).then(function (j) {
+          if (j && j.ok) { PAGE.widgets = j.widgets || list; refreshBoard(); }
+        }).catch(function () {});
+      };
+    });
+  });
 }
 function initSearch(cfg) {
   SEARCH_ENGINES = (cfg.search && cfg.search.engines) || [];
@@ -1370,7 +1438,8 @@ function resizeControls(w) {
 }
 
 var WIDGET_NAMES = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟', search: '搜索',
-  countdown: '倒数日', clockAnalog: '表盘钟', clockDigital: '电子表钟', stopwatch: '秒表', timer: '计时器' };
+  countdown: '倒数日', clockAnalog: '表盘钟', clockDigital: '电子表钟', stopwatch: '秒表', timer: '计时器',
+  todo: '待办清单', anniv: '纪念日志数', notice: '公告栏', quote: '每日一言' };
 
 function widgetHTML(w) {
   var id = 'w:' + w.id;
@@ -1471,10 +1540,10 @@ function widgetHTML(w) {
       '<circle class="wa-pin" cx="50" cy="50" r="3" />' +
       '</svg></div></div>' + label + ctrl + '</div>';
   }
-  // v1.0.10：电子表钟（HH:MM:SS + 日期）
+  // v1.0.10：电子表钟（HH:MM:SS + 日期）；v1.0.12：改用七段数码管（老式计算器字体）
   if (w.type === 'clockDigital') {
     var dck = fmtClockParts(true);
-    return open + '<div class="wdigit"><div class="wd-time">' + esc(dck.t) + '</div><div class="wd-date">' + esc(dck.d) + '</div></div></div>' + label + ctrl + '</div>';
+    return open + '<div class="wdigit"><div class="wd-time7" data-wd7="1">' + segClockHTML(dck.t) + '</div><div class="wd-date">' + esc(dck.d) + '</div></div></div>' + label + ctrl + '</div>';
   }
   // v1.0.10：秒表 / 计时器（本地运行，不落库）
   if (w.type === 'stopwatch') {
@@ -1492,6 +1561,48 @@ function widgetHTML(w) {
         '<button type="button" class="wt-btn wt-start" data-nodrag="1">开始</button>' +
         '<button type="button" class="wt-btn wt-reset" data-nodrag="1">重置</button>' +
       '</div></div></div>' + label + ctrl + '</div>';
+  }
+  // ---------- v1.0.12 新增：待办清单 / 纪念日志数 / 公告栏 / 每日一言 ----------
+  if (w.type === 'todo') {
+    var tds = (Array.isArray(w.todos) ? w.todos : []).filter(function (td) { return td && String(td.text || '').trim(); });
+    var body = tds.length
+      ? tds.map(function (td, i) {
+          return '<div class="wtd-row' + (td.done ? ' done' : '') + '" data-i="' + i + '">' +
+            '<span class="wtd-chk" data-nodrag="1" role="checkbox" aria-checked="' + (!!td.done) + '">' + (td.done ? '✓' : '') + '</span>' +
+            '<span class="wtd-txt">' + esc(String(td.text)) + '</span></div>';
+        }).join('')
+      : '<div class="wtd-empty">暂无待办<br><small>右键组件 → 编辑此组件 添加</small></div>';
+    return open + '<div class="wtodo"><div class="wtd-head">' + esc(String(w.title || '').trim() || '待办') +
+      '<span class="wtd-count">' + tds.filter(function (td) { return !td.done; }).length + ' 待办</span></div>' +
+      '<div class="wtd-list">' + body + '</div></div></div>' + label + ctrl + '</div>';
+  }
+  if (w.type === 'anniv') {
+    var anm = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(w.target || ''));
+    var anNum = '--', anUnit = '天', anPre = '';
+    if (anm) {
+      var day0 = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+      var tgt0 = new Date(parseInt(anm[1], 10), parseInt(anm[2], 10) - 1, parseInt(anm[3], 10));
+      var adiff = Math.round((tgt0 - day0) / 86400000);
+      if (adiff === 0) { anNum = '今天'; anUnit = ''; }
+      else if (adiff > 0) { anNum = String(adiff); anPre = '还有'; }
+      else { anNum = String(-adiff); anPre = '已'; }
+    }
+    return open + '<div class="wanniv"><div class="wanniv-title">' + esc(String(w.title || '').trim() || '纪念日') + '</div>' +
+      '<div class="wanniv-num"><span class="wanniv-pre">' + anPre + '</span>' + esc(anNum) + '<span class="wanniv-unit">' + anUnit + '</span></div>' +
+      '<div class="wanniv-date">' + (anm ? esc(anm[1] + '年' + parseInt(anm[2], 10) + '月' + parseInt(anm[3], 10) + '日') : '请在编辑里设置日期') + '</div></div></div>' + label + ctrl + '</div>';
+  }
+  if (w.type === 'notice') {
+    var lines = String(w.text || '').split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var nbody = lines.length
+      ? lines.slice(0, 8).map(function (s) { return '<div class="wnt-line"><span class="wnt-dot"></span>' + esc(s) + '</div>'; }).join('')
+      : '<div class="wnt-empty">暂无公告<br><small>右键组件 → 编辑此组件 填写</small></div>';
+    return open + '<div class="wnotice"><div class="wnt-head">📢 ' + esc(String(w.title || '').trim() || '公告栏') + '</div>' + nbody + '</div></div>' + label + ctrl + '</div>';
+  }
+  if (w.type === 'quote') {
+    var qt = String(w.text || '').trim();
+    return open + '<div class="wquote"><div class="wqt-mark">“</div><div class="wqt-text">' +
+      (qt ? esc(qt) : '在这里写下今天的句子<br><small>右键组件 → 编辑此组件</small>') +
+      '</div><div class="wqt-author">' + (w.author ? '—— ' + esc(String(w.author)) : '') + '</div></div></div>' + label + ctrl + '</div>';
   }
   // calendar（默认）
   return open + '<div class="calendar-head">' +
@@ -2089,6 +2200,7 @@ function refreshBoard() {
   renderCalendar();
   initCarousels();
   bindWidgetSearches(); // v1.0.3：搜索小组件实例绑定（重绘后重新挂事件）
+  bindTodoWidgets(); // v1.0.12：待办勾选交互
   swInitAll();       // v1.0.10：秒表/计时器显示初始化
   syncTopClock();
   tickClock();       // v1.0.7：重绘后立即校准时钟文本（渲染时已带当前时间，这里兜底）
@@ -2245,6 +2357,7 @@ function ctxNode() {
 function closeCtx() {
   if (_ctxEl) _ctxEl.classList.remove('show');
   _ctxItems = [];
+  closeCtxPreview(); // v1.0.12：添加组件菜单的悬停预览一并收掉
 }
 function openCtx(x, y, items) {
   if (!items || !items.length) return;
@@ -2383,6 +2496,27 @@ function widgetMenuItems(w) {
   return items;
 }
 // v1.0.5：首页内联添加小组件（控制台「小组件实例」模块已删除）
+// v1.0.12：新组件落在右键点击的位置（按指针算网格格心），不再自动排到队尾乱跳
+function ctxCellFor(span, rowSpan) {
+  if (!_ctxPos) return null;
+  var cell = cellFromPoint(_ctxPos.x, _ctxPos.y);
+  if (!cell) return null;
+  var cols = currentCols();
+  var x = cell.x - Math.floor(((span || 1) - 1) / 2);
+  var y = cell.y - Math.floor(((rowSpan || 1) - 1) / 2);
+  x = Math.max(1, Math.min(x, Math.max(1, cols - (span || 1) + 1)));
+  y = Math.max(1, y);
+  return { x: x, y: y };
+}
+function placeNewAtCtx(id, span, rowSpan) {
+  var pc = ctxCellFor(span, rowSpan);
+  if (!pc) return;
+  try {
+    var pos = getPos();
+    pos[id] = pc;
+    setPos(pos, true); // 只写本机 + layout，随下一次保存一起落库
+  } catch (e) {}
+}
 function addWidgetInline(type) {
   if (!CAN_EDIT || !USER_PERMS.edit) { toast('当前账号没有编辑权限'); return; }
   var seq = 1, ids = (PAGE.widgets || []).map(function (w) { return w.id; });
@@ -2390,26 +2524,79 @@ function addWidgetInline(type) {
   var d = { clock: { span: 6, rowSpan: 2 }, search: { span: 10, rowSpan: 1 }, weather: { span: 4, rowSpan: 3 },
     calendar: { span: 4, rowSpan: 4 }, image: { span: 4, rowSpan: 2 },
     countdown: { span: 3, rowSpan: 2 }, clockAnalog: { span: 2, rowSpan: 2 }, clockDigital: { span: 6, rowSpan: 2 },
-    stopwatch: { span: 3, rowSpan: 2 }, timer: { span: 3, rowSpan: 2 } }[type] || { span: 4, rowSpan: 2 };
+    stopwatch: { span: 3, rowSpan: 2 }, timer: { span: 3, rowSpan: 2 },
+    todo: { span: 4, rowSpan: 3 }, anniv: { span: 3, rowSpan: 2 }, notice: { span: 5, rowSpan: 3 }, quote: { span: 5, rowSpan: 2 } }[type] || { span: 4, rowSpan: 2 };
   var nw = { id: 'w' + seq, type: type, span: d.span, rowSpan: d.rowSpan, name: '',
     image: '', link: '', images: [], scroll: false, scrollInterval: 4,
-    title: '', target: '', style: {} };
+    title: '', target: '', text: '', author: '', todos: [], style: {} };
   var list = (PAGE.widgets || []).concat([nw]);
   saveWidgets(list).then(function (j) {
     if (j && j.ok) {
       PAGE.widgets = j.widgets || list;
+      placeNewAtCtx('w:' + nw.id, nw.span, nw.rowSpan);
       refreshBoard();
       toast('已添加' + (WIDGET_NAMES[type] || '') + '组件，右键它可编辑');
     } else toast('添加失败（请重新登录）');
   }).catch(function () { toast('添加失败（网络错误）'); });
 }
+// v1.0.12：各类型添加后的默认尺寸（预览缩略图也用它）
+var ADD_WIDGET_SIZES = { clock: { span: 6, rowSpan: 2 }, search: { span: 10, rowSpan: 1 }, weather: { span: 4, rowSpan: 3 },
+  calendar: { span: 4, rowSpan: 4 }, image: { span: 4, rowSpan: 2 },
+  countdown: { span: 3, rowSpan: 2 }, clockAnalog: { span: 2, rowSpan: 2 }, clockDigital: { span: 6, rowSpan: 2 },
+  stopwatch: { span: 3, rowSpan: 2 }, timer: { span: 3, rowSpan: 2 },
+  todo: { span: 4, rowSpan: 3 }, anniv: { span: 3, rowSpan: 2 }, notice: { span: 5, rowSpan: 3 }, quote: { span: 5, rowSpan: 2 } };
+// v1.0.12：悬停「添加小组件」菜单项时，右侧浮出该组件的实时缩略预览
+var _ctxPrev = null;
+function closeCtxPreview() {
+  if (_ctxPrev) { _ctxPrev.parentNode.removeChild(_ctxPrev); _ctxPrev = null; }
+}
+function openCtxPreview(type, itemBtn) {
+  closeCtxPreview();
+  var d = ADD_WIDGET_SIZES[type] || { span: 4, rowSpan: 2 };
+  var mock = { id: 'preview', type: type, span: d.span, rowSpan: d.rowSpan, name: '',
+    image: '', link: '', images: [], scroll: false, scrollInterval: 4,
+    title: '示例标题', target: '', text: '第一条示例内容\n第二条示例内容', author: '佚名',
+    todos: [{ text: '示例待办一', done: false }, { text: '示例待办二', done: true }], style: {} };
+  var pv = document.createElement('div');
+  pv.className = 'ctx-preview';
+  pv.innerHTML = '<div class="cp-tag">' + esc(WIDGET_NAMES[type] || type) + ' · ' + d.span + '×' + d.rowSpan + ' 格</div>' +
+    '<div class="cp-stage">' + widgetHTML(mock) + '</div>';
+  document.body.appendChild(pv);
+  var r = itemBtn.getBoundingClientRect();
+  var pw = pv.offsetWidth, ph = pv.offsetHeight;
+  var left = r.right + 10;
+  if (left + pw > window.innerWidth - 8) left = Math.max(8, r.left - pw - 10);
+  var top = Math.max(8, Math.min(r.top - 8, window.innerHeight - ph - 8));
+  pv.style.left = left + 'px';
+  pv.style.top = top + 'px';
+  requestAnimationFrame(function () { pv.classList.add('show'); });
+  _ctxPrev = pv;
+  Array.prototype.forEach.call(pv.querySelectorAll('.board-item'), function (el) { el.style.position = 'absolute'; });
+}
 function openAddWidgetMenu() {
   var p = _ctxPos || { x: window.innerWidth / 2 - 80, y: window.innerHeight / 2 - 60 };
   var items = ['clock', 'clockAnalog', 'clockDigital', 'search', 'weather', 'calendar', 'image',
-    'countdown', 'stopwatch', 'timer'].map(function (t) {
+    'countdown', 'todo', 'anniv', 'notice', 'quote', 'stopwatch', 'timer'].map(function (t) {
     return { label: WIDGET_NAMES[t] || t, icon: CTX_ICONS.widget, act: function () { addWidgetInline(t); } };
   });
   openCtx(p.x, p.y, items);
+  // v1.0.12：hover 预览（仅精确指针设备；触摸端直接点添加）
+  closeCtxPreview();
+  var m = ctxNode();
+  Array.prototype.forEach.call(m.querySelectorAll('.ctx-item[data-i]'), function (b) {
+    var it = items[parseInt(b.getAttribute('data-i'), 10)];
+    if (!it || !it.label || !WIDGET_NAMES) return;
+    var type = null;
+    Object.keys(WIDGET_NAMES).forEach(function (k) { if (WIDGET_NAMES[k] === it.label) type = k; });
+    if (!type) return;
+    b.addEventListener('mouseenter', function () { openCtxPreview(type, b); });
+    b.addEventListener('mouseleave', function () { closeCtxPreview(); });
+  });
+  // 菜单关闭时收掉预览（closeCtx 不感知预览，这里挂一次性监听兜底）
+  var obs = new MutationObserver(function () {
+    if (!m.classList.contains('show')) { closeCtxPreview(); obs.disconnect(); }
+  });
+  obs.observe(m, { attributes: true, attributeFilter: ['class'] });
 }
 function groupMenuItems(g) {
   var items = [
@@ -3940,11 +4127,17 @@ function saveIconEditor() {
   };
   var btn = ieEl('ieSave');
   btn.disabled = true;
+  var oldTabIds = _ie.isNew ? (PAGE.tabs || []).map(function (t) { return t.id; }) : null;
   fetch('/api/tabs', { method: 'POST', headers: adminHeaders(), body: JSON.stringify(scopeField(body)) })
     .then(function (r) { return r.json(); })
     .then(function (j) {
       btn.disabled = false;
       if (!j || !j.ok) { ieEl('ieHint').textContent = (j && j.error) || '保存失败'; return; }
+      // v1.0.12：新增图标落在右键点击的位置（先写坐标再重绘，避免默认排到队尾乱跳）
+      if (_ie.isNew && oldTabIds) {
+        var nt = (j.tabs || []).filter(function (t) { return oldTabIds.indexOf(t.id) === -1; })[0];
+        if (nt) placeNewAtCtx('t:' + nt.id, 1, 1);
+      }
       applyTabResult(j);
       closeIconEditor();
       toast(_ie.isNew ? '已添加图标' : '已保存');
@@ -4025,6 +4218,55 @@ function weEffectVal() {
   var v = weEl('weEffect').value;
   return v === 'none2' ? 'none' : v;
 }
+// v1.0.12：把「跟随」选项 / 输入框的占位符动态标注成当前实际生效的参数
+function weSetFollowOpt(sel, suffix) {
+  var o = sel && sel.querySelector('option[value=""]');
+  if (!o) return;
+  o.textContent = o.textContent.split('（当前')[0] + (suffix ? '（当前：' + suffix + '）' : '');
+}
+function weFollowNotes(w, eff) {
+  var fxName = { glow: '柔光', shadow: '投影', neon: '霓虹' };
+  weSetFollowOpt(weEl('weFont'), eff.fontFamily || '全局字体');
+  weSetFollowOpt(weEl('weWeight'), '字重 ' + (eff.fontWeight || 400));
+  weSetFollowOpt(weEl('weEffect'), eff.effect && eff.effect !== 'none' ? (fxName[eff.effect] || eff.effect) : '无特效');
+  var shO = weEl('weShadow') && weEl('weShadow').querySelector('option[value=""]');
+  if (shO) shO.textContent = '跟随（当前：' + (typeof eff.shadow === 'number' ? ['无阴影', '浅阴影', '中阴影', '深阴影'][eff.shadow] : '全局阴影') + '）';
+  weEl('weFontSize').placeholder = eff.fontSize ? '当前 ' + eff.fontSize + 'px' : '跟随';
+  weEl('weBlur').placeholder = (parseInt(eff.blur, 10) >= 0) ? '当前 ' + eff.blur + 'px' : '全局毛玻璃';
+  weEl('weRadius').placeholder = (parseInt(eff.radius, 10) >= 0) ? '当前 ' + eff.radius + 'px' : '全局圆角';
+  var parts = [];
+  if (eff.color) parts.push('颜色 ' + eff.color);
+  if (eff.bg) parts.push('背景 ' + eff.bg + ' @ ' + (eff.bgOpacity == null ? 14 : eff.bgOpacity) + '%');
+  if (eff.border) parts.push('外框 ' + eff.border + ' @ ' + (eff.borderOpacity == null ? 100 : eff.borderOpacity) + '%');
+  parts.push('圆角 ' + (parseInt(eff.radius, 10) >= 0 ? eff.radius + 'px' : '全局'));
+  var fh = weEl('weFollowHint');
+  if (fh) fh.textContent = '当前生效：' + parts.join(' · ');
+}
+// v1.0.12：待办清单编辑行（勾选 + 文本 + 删除）
+function weTodoRow(text, done) {
+  var row = document.createElement('div');
+  row.className = 'we-todo-row';
+  row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:5px';
+  var chk = document.createElement('input');
+  chk.type = 'checkbox'; chk.className = 'wt-done'; chk.checked = !!done;
+  chk.style.cssText = 'width:16px;height:16px;flex:0 0 auto';
+  var t = document.createElement('input');
+  t.type = 'text'; t.className = 'wt-txt'; t.placeholder = '待办内容（留空删除）'; t.maxLength = 60;
+  t.style.cssText = 'flex:1;min-width:0;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:13px';
+  t.value = String(text || '');
+  var del = document.createElement('button');
+  del.type = 'button'; del.className = 'ie-btn ghost sm wt-del'; del.textContent = '删';
+  del.style.cssText = 'flex:0 0 auto;padding:4px 9px';
+  del.onclick = function () { row.parentNode.removeChild(row); };
+  row.appendChild(chk); row.appendChild(t); row.appendChild(del);
+  return row;
+}
+function renderWeTodos(list) {
+  var box = weEl('weTodos');
+  if (!box) return;
+  box.innerHTML = '';
+  (list || []).forEach(function (td) { box.appendChild(weTodoRow(td && td.text, td && td.done)); });
+}
 function openWidgetEditor(wid) {
   if (!CAN_EDIT || !USER_PERMS.edit) { toast('当前账号没有编辑权限'); return; }
   var w = findWidget(wid); if (!w) return;
@@ -4052,6 +4294,28 @@ function openWidgetEditor(wid) {
   if (isCd) {
     weEl('weCdTitle').value = w.title || '';
     weEl('weCdDate').value = String(w.target || '').slice(0, 10);
+  }
+  // v1.0.12：纪念日志数 / 待办清单 / 公告栏 / 每日一言
+  var isAn = w.type === 'anniv';
+  weEl('weAnWrap').style.display = isAn ? '' : 'none';
+  if (isAn) {
+    weEl('weAnTitle').value = w.title || '';
+    weEl('weAnDate').value = String(w.target || '').slice(0, 10);
+  }
+  var isTodo = w.type === 'todo';
+  weEl('weTodoWrap').style.display = isTodo ? '' : 'none';
+  if (isTodo) renderWeTodos(Array.isArray(w.todos) ? w.todos : []);
+  var isNotice = w.type === 'notice';
+  weEl('weNoticeWrap').style.display = isNotice ? '' : 'none';
+  if (isNotice) {
+    weEl('weNoticeTitle').value = w.title || '';
+    weEl('weNoticeText').value = String(w.text || '');
+  }
+  var isQuote = w.type === 'quote';
+  weEl('weQuoteWrap').style.display = isQuote ? '' : 'none';
+  if (isQuote) {
+    weEl('weQuoteText').value = String(w.text || '');
+    weEl('weQuoteAuthor').value = String(w.author || '');
   }
   weFillSel(weEl('weFont'), WE_FONTS, st.fontFamily || '');
   weFillSel(weEl('weWeight'), WE_WEIGHTS, parseInt(st.fontWeight, 10) >= 100 ? st.fontWeight : '');
@@ -4082,6 +4346,7 @@ function openWidgetEditor(wid) {
     renderWeImgs(Array.isArray(w.images) ? w.images : []);
   }
   weEl('weHint').textContent = '';
+  weFollowNotes(w, eff); // v1.0.12：「跟随」选项标注当前实际生效的参数
   var m = weEl('weModal');
   m.classList.add('show');
   m.setAttribute('aria-hidden', 'false');
@@ -4153,6 +4418,27 @@ function saveWidgetEditor() {
         n.title = weEl('weCdTitle').value.trim().slice(0, 60);
         n.target = String(weEl('weCdDate').value || '').trim();
       }
+      // v1.0.12：纪念日志数 / 待办清单 / 公告栏 / 每日一言
+      if (w.type === 'anniv') {
+        n.title = weEl('weAnTitle').value.trim().slice(0, 60);
+        n.target = String(weEl('weAnDate').value || '').trim();
+      }
+      if (w.type === 'todo') {
+        var tds = [];
+        Array.prototype.forEach.call(weEl('weTodos').children, function (row) {
+          var txt = String(row.querySelector('.wt-txt').value || '').trim();
+          if (txt) tds.push({ text: txt, done: !!row.querySelector('.wt-done').checked });
+        });
+        n.todos = tds;
+      }
+      if (w.type === 'notice') {
+        n.title = weEl('weNoticeTitle').value.trim().slice(0, 20);
+        n.text = String(weEl('weNoticeText').value || '').slice(0, 2000);
+      }
+      if (w.type === 'quote') {
+        n.text = String(weEl('weQuoteText').value || '').trim().slice(0, 200);
+        n.author = weEl('weQuoteAuthor').value.trim().slice(0, 30);
+      }
       n.style = st;
     }
     return n;
@@ -4182,6 +4468,9 @@ function initWidgetEditor() {
   weEl('weBorder').addEventListener('input', function () { weEl('weBorderHex').value = weEl('weBorder').value; });
   // v1.0.5：多图轮播「+ 添加图片」
   weEl('weImgAdd').onclick = function () { weEl('weImgs').appendChild(weImgRow('', '')); };
+  // v1.0.12：待办「+ 添加待办」
+  var todoAdd = weEl('weTodoAdd');
+  if (todoAdd) todoAdd.onclick = function () { weEl('weTodos').appendChild(weTodoRow('', false)); };
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && m.classList.contains('show')) closeWidgetEditor();
   });
@@ -4494,6 +4783,20 @@ async function boot() {
   initCarousels();
   renderFooter(CONFIG);
   initHomeTour(me);
+
+  // v1.0.12：控制台「分页面 → 编辑这一页」跳转 —— 切到对应页并自动开启编辑模式
+  try {
+    var eg = JSON.parse(localStorage.getItem('onlytab_edit_goto') || 'null');
+    if (eg && eg.pageId && Date.now() - (eg.ts || 0) < 60000) {
+      localStorage.removeItem('onlytab_edit_goto');
+      if (CAN_EDIT && USER_PERMS.edit) {
+        if (eg.scope === 'guest' && HOME_SCOPE !== 'guest') setHomeScope('guest');
+        if (!PAGE || eg.pageId !== PAGE.id) switchPage(eg.pageId);
+        if (!EDIT_MODE) toggleEdit();
+        toast('正在编辑「' + ((PAGE && PAGE.name) || eg.pageId) + '」，改完记得在控制台点保存');
+      }
+    }
+  } catch (e) {}
 
   var t = null;
   window.addEventListener('resize', function () {

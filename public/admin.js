@@ -603,7 +603,8 @@ function renderGroupList() {
       '<div class="ghd"><span class="gtag">' + escapeHtml(g.id) + '</span>' +
         '<input type="text" class="g-name" data-i="' + i + '" value="' + escapeAttr(g.name) + '" style="flex:1;padding:5px 8px;font-size:13px;">' +
         '<button class="btn danger sm" type="button" data-gdel="' + i + '">解散</button></div>' +
-      '<div class="gsize"><span style="font-size:11.5px;color:#5b6b82;">卡片大小</span>' +
+      '<div class="gsize"><span style="font-size:11.5px;color:#5b6b82;">所在分页面：<b style="color:#243b5e;">' + escapeHtml(EP.name || EP.id) + '</b></span>' +
+        '<span style="font-size:11.5px;color:#5b6b82;">卡片</span>' +
         '<span style="font-size:11.5px;color:#5b6b82;">宽</span>' +
         '<select class="g-span" data-i="' + i + '">' + wSel + '</select>' +
         '<span style="font-size:11.5px;color:#5b6b82;">高</span>' +
@@ -648,68 +649,161 @@ function renderGroupList() {
   });
 }
 
-// ---------- 渲染：标签（紧凑多列） ----------
+// ---------- 渲染：标签清单（v1.0.12：跨分页面 + 一行标注页面/分组 + 搜索/排序/筛选） ----------
+var _tagFilter = { q: '', page: '', group: '', sort: 'default' };
+function rebuildOrderFor(page) {
+  var valid = (page.groups || []).map(function (g) { return 'g:' + g.id; })
+    .concat((page.widgets || []).map(function (w) { return 'w:' + w.id; }))
+    .concat((page.tabs || []).filter(function (t) { return !t.group; }).map(function (t) { return 't:' + t.id; }));
+  var order = ((page.layout && page.layout.order) || []).filter(function (x) { return valid.indexOf(x) > -1; });
+  order = order.filter(function (x, i) { return order.indexOf(x) === i; });
+  valid.forEach(function (x) { if (order.indexOf(x) < 0) order.push(x); });
+  page.layout = page.layout || {};
+  page.layout.order = order;
+}
 function renderTabs() {
   var box = document.getElementById('tabs');
-  box.innerHTML = '';
+  if (!box) return;
   var netOn = !!(CONFIG && CONFIG.netMode && CONFIG.netMode.enabled);
-  EP.tabs.forEach(function (t, i) {
-    var item = document.createElement('div');
-    item.className = 'tedit';
+  // ---- 工具栏（搜索 / 排序 / 筛选） ----
+  var pages = CONFIG.pages || [];
+  var selPage = document.getElementById('tabFilterPage');
+  if (selPage) {
+    var curP = _tagFilter.page;
+    selPage.innerHTML = '<option value="">全部分页面</option>' + pages.map(function (p) {
+      return '<option value="' + escapeAttr(p.id) + '"' + (curP === p.id ? ' selected' : '') + '>' + escapeHtml(p.name || p.id) + '</option>';
+    }).join('');
+    selPage.onchange = function () { _tagFilter.page = selPage.value; renderTabs(); };
+  }
+  var allGroups = [];
+  pages.forEach(function (p) { (p.groups || []).forEach(function (g) { allGroups.push({ key: p.id + '|' + g.id, label: (p.name || p.id) + ' · ' + (g.name || g.id) }); }); });
+  var selGroup = document.getElementById('tabFilterGroup');
+  if (selGroup) {
+    var curG = _tagFilter.group;
+    var has = allGroups.some(function (g) { return g.key === curG; });
+    if (curG && curG !== '__none__' && !has) curG = _tagFilter.group = '';
+    selGroup.innerHTML = '<option value="">全部分组</option><option value="__none__"' + (curG === '__none__' ? ' selected' : '') + '>（未分组）</option>' +
+      allGroups.map(function (g) {
+        return '<option value="' + escapeAttr(g.key) + '"' + (curG === g.key ? ' selected' : '') + '>' + escapeHtml(g.label) + '</option>';
+      }).join('');
+    selGroup.onchange = function () { _tagFilter.group = selGroup.value; renderTabs(); };
+  }
+  var selSort = document.getElementById('tabSort');
+  if (selSort) selSort.onchange = function () { _tagFilter.sort = selSort.value; renderTabs(); };
+  var inpQ = document.getElementById('tabSearch');
+  if (inpQ) inpQ.oninput = function () { _tagFilter.q = inpQ.value.trim().toLowerCase(); renderTabs(); };
+  // ---- 汇总所有分页面里的标签 ----
+  var rows = [];
+  pages.forEach(function (p) {
+    var gname = {};
+    (p.groups || []).forEach(function (g) { gname[g.id] = g.name || g.id; });
+    (p.tabs || []).forEach(function (t, ti) { rows.push({ p: p, t: t, ti: ti, gname: gname[t.group] || '' }); });
+  });
+  // 筛选 + 搜索
+  var q = _tagFilter.q;
+  rows = rows.filter(function (r) {
+    if (_tagFilter.page && r.p.id !== _tagFilter.page) return false;
+    if (_tagFilter.group === '__none__' && r.t.group) return false;
+    if (_tagFilter.group && _tagFilter.group !== '__none__' && (r.p.id + '|' + r.t.group) !== _tagFilter.group) return false;
+    if (q && ((r.t.name || '').toLowerCase().indexOf(q) < 0 && String(r.t.url || '').toLowerCase().indexOf(q) < 0)) return false;
+    return true;
+  });
+  // 排序
+  if (_tagFilter.sort === 'name') rows.sort(function (a, b) { return String(a.t.name || '').localeCompare(String(b.t.name || ''), 'zh'); });
+  else if (_tagFilter.sort === 'page') rows.sort(function (a, b) { return String(a.p.name || '').localeCompare(String(b.p.name || ''), 'zh') || String(a.t.name || '').localeCompare(String(b.t.name || ''), 'zh'); });
+  else if (_tagFilter.sort === 'group') rows.sort(function (a, b) { return String(a.gname).localeCompare(String(b.gname), 'zh') || String(a.t.name || '').localeCompare(String(b.t.name || ''), 'zh'); });
+  var cntEl = document.getElementById('tabCount');
+  if (cntEl) {
+    var total = 0; pages.forEach(function (p) { total += (p.tabs || []).length; });
+    cntEl.textContent = rows.length === total ? ('共 ' + total + ' 个标签') : ('筛出 ' + rows.length + ' / ' + total + ' 个');
+  }
+  // ---- 渲染卡片 ----
+  box.innerHTML = rows.map(function (r) {
+    var i = r.ti;
     var urlInputs = netOn
-      ? '<input type="text" placeholder="内网地址（在家用，如 192.168.9.1:5000）" value="' + escapeAttr(t.urlLan || t.url || '') + '" data-i="' + i + '" class="t-url-lan" style="width:100%;margin-bottom:6px">' +
-        '<input type="text" placeholder="公网地址（在外用，如 https://nas.example.com）" value="' + escapeAttr(t.urlWan || t.url || '') + '" data-i="' + i + '" class="t-url-wan" style="width:100%;margin-bottom:6px">'
-      : '<input type="text" placeholder="跳转 URL（https://...）" value="' + escapeAttr(t.url) + '" data-i="' + i + '" class="t-url" style="width:100%;margin-bottom:6px">';
-    item.innerHTML =
+      ? '<input type="text" placeholder="内网地址（在家用）" value="' + escapeAttr(r.t.urlLan || r.t.url || '') + '" data-r="' + r.p.id + '|' + i + '" class="t-url-lan" style="width:100%;margin-bottom:6px">' +
+        '<input type="text" placeholder="公网地址（在外用）" value="' + escapeAttr(r.t.urlWan || r.t.url || '') + '" data-r="' + r.p.id + '|' + i + '" class="t-url-wan" style="width:100%;margin-bottom:6px">'
+      : '<input type="text" placeholder="跳转 URL（https://...）" value="' + escapeAttr(r.t.url) + '" data-r="' + r.p.id + '|' + i + '" class="t-url" style="width:100%;margin-bottom:6px">';
+    var gOpts = '<option value="">（不分组）</option>' + (r.p.groups || []).map(function (g) {
+      return '<option value="' + escapeAttr(g.id) + '"' + (r.t.group === g.id ? ' selected' : '') + '>' + escapeHtml(g.name || g.id) + '</option>';
+    }).join('');
+    return '<div class="tedit">' +
       '<div class="trow">' +
-        '<div class="ic" title="图标在首页编辑模式下单击修改">' + iconPreview(t.icon, t.name) + '</div>' +
-        '<input type="text" placeholder="名称" value="' + escapeAttr(t.name) + '" data-i="' + i + '" class="t-name" style="flex:1">' +
+        '<div class="ic">' + iconPreview(r.t.icon, r.t.name) + '</div>' +
+        '<input type="text" placeholder="名称" value="' + escapeAttr(r.t.name) + '" data-r="' + r.p.id + '|' + i + '" class="t-name" style="flex:1">' +
+      '</div>' +
+      '<div class="tmeta" style="font-size:11.5px;color:#5b6b82;margin:2px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
+        '分页面：<b>' + escapeHtml(r.p.name || r.p.id) + '</b> · 分组：<b>' + (r.gname ? escapeHtml(r.gname) : '（未分组）') + '</b>' +
       '</div>' +
       urlInputs +
-      '<select class="t-group" data-i="' + i + '" style="width:100%;margin-bottom:6px">' + groupOptions(t.group) + '</select>' +
+      '<select class="t-group" data-r="' + r.p.id + '|' + i + '" style="width:100%;margin-bottom:6px">' + gOpts + '</select>' +
       '<div class="mini">' +
-        '<button class="btn ghost sm" type="button" data-up="' + i + '">↑</button>' +
-        '<button class="btn ghost sm" type="button" data-down="' + i + '">↓</button>' +
-        '<button class="btn danger sm" type="button" data-del="' + i + '">删</button>' +
-        '<span class="hint" style="font-size:11px;">图标：首页「编辑」后单击图标即可改</span>' +
-      '</div>';
-    box.appendChild(item);
-    item.querySelector('.t-name').oninput = function (e) {
-      EP.tabs[i].name = e.target.value;
-      item.querySelector('.ic').innerHTML = iconPreview(EP.tabs[i].icon, EP.tabs[i].name);
+        '<button class="btn ghost sm" type="button" data-up="' + r.p.id + '|' + i + '">↑</button>' +
+        '<button class="btn ghost sm" type="button" data-down="' + r.p.id + '|' + i + '">↓</button>' +
+        '<button class="btn danger sm" type="button" data-del="' + r.p.id + '|' + i + '">删</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+  // ---- 事件绑定（统一按 pageId|tabIndex 寻址） ----
+  function findRow(key) {
+    var sep = key.indexOf('|');
+    var pid = key.slice(0, sep), idx = parseInt(key.slice(sep + 1), 10);
+    var p = (CONFIG.pages || []).filter(function (x) { return x.id === pid; })[0];
+    if (!p || !p.tabs || !p.tabs[idx]) return null;
+    return { p: p, t: p.tabs[idx], i: idx };
+  }
+  box.querySelectorAll('.t-name').forEach(function (el) {
+    el.oninput = function (e) {
+      var r = findRow(el.dataset.r);
+      if (!r) return;
+      r.t.name = e.target.value;
+      var card = el.closest('.tedit'), ic = card && card.querySelector('.ic');
+      if (ic) ic.innerHTML = iconPreview(r.t.icon, r.t.name);
       markDirty();
-    };
-    var u1 = item.querySelector('.t-url');
-    if (u1) u1.oninput = function (e) { EP.tabs[i].url = e.target.value; markDirty(); };
-    var ul = item.querySelector('.t-url-lan'), uw = item.querySelector('.t-url-wan');
-    if (ul) ul.oninput = function (e) {
-      EP.tabs[i].urlLan = e.target.value;
-      EP.tabs[i].url = EP.tabs[i].urlWan || EP.tabs[i].urlLan || EP.tabs[i].url;
-      markDirty();
-    };
-    if (uw) uw.oninput = function (e) {
-      EP.tabs[i].urlWan = e.target.value;
-      EP.tabs[i].url = EP.tabs[i].urlWan || EP.tabs[i].urlLan || EP.tabs[i].url;
-      markDirty();
-    };
-    var gsel = item.querySelector('.t-group');
-    if (gsel) gsel.onchange = function () {
-      EP.tabs[i].group = gsel.value;
-      // 入组后该标签不再占顶层位置，出组后要补回，否则顺序校验会失败
-      rebuildOrder();
-      renderTabs(); renderGroupList();
-      markDirty();
-      setStatus(gsel.value ? '已加入分组，点「保存」生效' : '已移出分组，点「保存」生效', true);
     };
   });
-  box.querySelectorAll('[data-up]').forEach(function (b) { b.onclick = function () { move(EP.tabs, +b.dataset.up, -1); renderTabs(); markDirty(); }; });
-  box.querySelectorAll('[data-down]').forEach(function (b) { b.onclick = function () { move(EP.tabs, +b.dataset.down, 1); renderTabs(); markDirty(); }; });
-  box.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { EP.tabs.splice(+b.dataset.del, 1); renderTabs(); markDirty(); }; });
+  var u1 = box.querySelectorAll('.t-url');
+  u1.forEach(function (el) { el.oninput = function (e) { var r = findRow(el.dataset.r); if (r) { r.t.url = e.target.value; markDirty(); } }; });
+  box.querySelectorAll('.t-url-lan').forEach(function (el) {
+    el.oninput = function (e) { var r = findRow(el.dataset.r); if (!r) return; r.t.urlLan = e.target.value; r.t.url = r.t.urlWan || r.t.urlLan || r.t.url; markDirty(); };
+  });
+  box.querySelectorAll('.t-url-wan').forEach(function (el) {
+    el.oninput = function (e) { var r = findRow(el.dataset.r); if (!r) return; r.t.urlWan = e.target.value; r.t.url = r.t.urlWan || r.t.urlLan || r.t.url; markDirty(); };
+  });
+  box.querySelectorAll('.t-group').forEach(function (el) {
+    el.onchange = function () {
+      var r = findRow(el.dataset.r); if (!r) return;
+      r.t.group = el.value;
+      rebuildOrderFor(r.p);
+      renderTabs(); renderGroupList();
+      markDirty();
+      setStatus(el.value ? '已加入分组，点「保存」生效' : '已移出分组，点「保存」生效', true);
+    };
+  });
+  function moveTab(key, dir) {
+    var r = findRow(key); if (!r) return;
+    var j = r.i + dir;
+    if (j < 0 || j >= r.p.tabs.length) return;
+    var tmp = r.p.tabs[r.i]; r.p.tabs[r.i] = r.p.tabs[j]; r.p.tabs[j] = tmp;
+    rebuildOrderFor(r.p);
+    renderTabs(); markDirty();
+  }
+  box.querySelectorAll('[data-up]').forEach(function (b) { b.onclick = function () { moveTab(b.dataset.up, -1); }; });
+  box.querySelectorAll('[data-down]').forEach(function (b) { b.onclick = function () { moveTab(b.dataset.down, 1); }; });
+  box.querySelectorAll('[data-del]').forEach(function (b) {
+    b.onclick = function () {
+      var r = findRow(b.dataset.del); if (!r) return;
+      r.p.tabs.splice(r.i, 1);
+      rebuildOrderFor(r.p);
+      renderTabs(); renderGroupList(); markDirty();
+    };
+  });
 }
 
 // ---------- 小组件标签 / 字体等公共定义（实例编辑已移到首页右键弹窗） ----------
 var WIDGET_LABELS = { weather: '天气', calendar: '日历', image: '图片', clock: '时钟', search: '搜索框',
-  countdown: '倒数日', clockAnalog: '表盘钟', clockDigital: '电子表钟', stopwatch: '秒表', timer: '计时器' };
+  countdown: '倒数日', clockAnalog: '表盘钟', clockDigital: '电子表钟', stopwatch: '秒表', timer: '计时器',
+  todo: '待办清单', anniv: '纪念日志数', notice: '公告栏', quote: '每日一言' };
 var FONT_CHOICES = [
   { v: '', n: '跟随全局' },
   { v: 'PingFang SC', n: '苹方' },
@@ -847,8 +941,9 @@ function renderTypeDefaults() {
     return;
   }
   if (card) card.style.display = '';
-  var TYPES = ['clock', 'clockDigital', 'clockAnalog', 'search', 'weather', 'calendar', 'image', 'countdown', 'stopwatch', 'timer'];
+  var TYPES = ['clock', 'clockDigital', 'clockAnalog', 'search', 'weather', 'calendar', 'image', 'countdown', 'todo', 'anniv', 'notice', 'quote', 'stopwatch', 'timer'];
   // v1.0.11：全部类型平铺成卡片，默认收起；点标题展开样式。展开状态记在 box.dataset.open
+  // v1.0.12：标题右侧加实时缩略预览（按该类型默认样式渲染，改样式后重绘即更新）
   var openT = box.dataset.open || '';
   var counts = widgetTypeCounts();
   box.innerHTML = TYPES.map(function (t) {
@@ -859,6 +954,7 @@ function renderTypeDefaults() {
       '<div class="whd td-card-hd" data-toggle="' + t + '" role="button" tabindex="0">' +
         '<div class="wtype">' + (WIDGET_LABELS[t] || t) +
           ' <span class="badge">已添加 ' + n + ' 个</span></div>' +
+        '<div class="td-prev">' + tdPreviewHtml(t) + '</div>' +
         '<span class="td-arrow">' + (open ? '▾' : '▸') + '</span></div>' +
       '<div class="td-card-bd"' + (open ? '' : ' style="display:none"') + '>' +
         '<label style="margin:4px 0 2px;font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">' +
@@ -868,6 +964,17 @@ function renderTypeDefaults() {
           '<button class="btn ghost sm" type="button" data-reset-type="' + t + '">恢复默认样式</button></div>' +
       '</div></div>';
   }).join('');
+  // v1.0.12：天气组件设置（定位 / 城市 / 数据源 / 和风凭据）收进「天气」这张卡里；
+  // 管理员视角下独立卡隐藏；非管理员（类型卡不可见）保留原来的独立天气卡
+  var wcfg = document.getElementById('weatherCfg');
+  var wcard = document.getElementById('weatherCard');
+  var wbox = box.querySelector('[data-card="weather"] .td-card-bd');
+  if (wcfg && wbox) {
+    wbox.appendChild(wcfg);
+    if (wcard) wcard.style.display = 'none';
+  } else if (wcard) {
+    wcard.style.display = '';
+  }
   TYPES.forEach(function (t) {
     var card = box.querySelector('[data-card="' + t + '"]');
     if (!card) return;
@@ -895,6 +1002,36 @@ function renderTypeDefaults() {
       renderTypeDefaults();
     };
   });
+}
+// v1.0.12：类型卡右侧的实时缩略预览 —— 按该类型当前默认样式渲染
+function tdPreviewHtml(t) {
+  var st = typeDefaultStyleObj(t);
+  var css = [];
+  if (st.bg) css.push('background:' + st.bg);
+  if (st.border) css.push('border:1px solid ' + st.border);
+  if (parseInt(st.radius, 10) >= 0) css.push('border-radius:' + st.radius + 'px');
+  if (st.color) css.push('color:' + st.color);
+  if (parseInt(st.fontWeight, 10) >= 100) css.push('font-weight:' + st.fontWeight);
+  var num = function (s) { return String(s).replace(/[^0-9:.\-度天个已还有今]/g, ''); };
+  var inner = '';
+  switch (t) {
+    case 'clock': inner = '<b style="font-size:26px;letter-spacing:.04em">14:08</b><small>11月23日 星期一</small>'; break;
+    case 'clockDigital': inner = '<b style="font-family:ui-monospace,Consolas,monospace;font-size:22px;letter-spacing:.06em">21:47:05</b><small>2026-11-23 MON</small>'; break;
+    case 'clockAnalog': inner = '<svg viewBox="0 0 40 40" style="width:44px;height:44px"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="2.5"/><line x1="20" y1="20" x2="20" y2="11" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><line x1="20" y1="20" x2="27" y2="24" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="20" y1="20" x2="16" y2="30" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity=".8"/></svg>'; break;
+    case 'search': inner = '<div style="display:flex;align-items:center;gap:6px;border:1px solid rgba(127,158,199,.5);border-radius:999px;padding:5px 10px;font-size:11px;opacity:.9"><span>🔍</span><span>输入关键词搜索…</span></div>'; break;
+    case 'weather': inner = '<b style="font-size:24px">12°</b><small>多云 · 杭州<br>21/16° 东南风2级</small>'; break;
+    case 'calendar': inner = '<b style="font-size:24px">23</b><small>2026年11月 · 三十</small>'; break;
+    case 'image': inner = '<div style="width:100%;height:70%;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#22d3ee);display:flex;align-items:center;justify-content:center;font-size:11px;opacity:.92">图片轮播</div>'; break;
+    case 'countdown': inner = '<small>距离春节</small><b style="font-size:24px">86 天</b><small>2027-02-17</small>'; break;
+    case 'todo': inner = '<div style="width:100%;display:flex;flex-direction:column;gap:4px;font-size:11px;text-align:left"><span>☑ 部署 v1.0.12</span><span>☐ 写周报</span><span>☐ 整理书签</span></div>'; break;
+    case 'anniv': inner = '<small>上线日</small><b style="font-size:22px">已 365 天</b><small>2025-11-23</small>'; break;
+    case 'notice': inner = '<div style="width:100%;text-align:left;font-size:11px;line-height:1.6"><b>📢 公告栏</b><br>· 周五 20:00 停机维护<br>· 新版已发布</div>'; break;
+    case 'quote': inner = '<div style="width:100%;text-align:left;font-size:11px;line-height:1.6"><b style="font-size:16px">“</b>把喜欢的句子放在桌面上<br><span style="opacity:.7">—— 佚名</span></div>'; break;
+    case 'stopwatch': inner = '<b style="font-family:ui-monospace,Consolas,monospace;font-size:22px">00:00.00</b><small>开始 · 清零</small>'; break;
+    case 'timer': inner = '<b style="font-family:ui-monospace,Consolas,monospace;font-size:22px">05:00</b><small>开始 · 重置</small>'; break;
+    default: inner = '<small>预览</small>';
+  }
+  return '<div class="td-prev-stage" style="' + css.join(';') + '">' + inner + '</div>';
 }
 // ---------- v1.0.11：各样式卡独立「恢复默认样式」 ----------
 // 关键：恢复前先把所有表单当前值收进 CONFIG（readSite/readTheme 会读整页表单），
@@ -2642,13 +2779,14 @@ function switchScope(s) {
 }
 
 // v1.0.5：把某一页整份复制到另一个作用域（标签 / 组件 / 分组 / 顺序全带过去，两份互相独立）
+// v1.0.12：复制不再立即落库 —— 与删除/新增一致，点右下角「保存」才生效
 function copyPageTo(i, targetScope) {
   var src = (CONFIG.pages || [])[i];
   if (!src) return;
   var target = targetScope === 'guest' ? GUEST_PAGES : MINE_PAGES;
   if (!Array.isArray(target)) target = [];
   if (target.length >= 12) { setStatus('对方作用域已有 12 页，无法再复制', false); return; }
-  if (!confirm('把「' + (src.name || src.id) + '」整页复制到' + (targetScope === 'guest' ? '访客公开页' : '我的分页面') + '？复制后两份互相独立、互不影响。')) return;
+  if (!confirm('把「' + (src.name || src.id) + '」整页复制到' + (targetScope === 'guest' ? '访客公开页' : '我的分页面') + '？复制后两份互相独立、互不影响（点「保存」生效）。')) return;
   var ids = target.map(function (p) { return p.id; });
   var n = 1;
   while (ids.indexOf('p' + n) > -1) n++;
@@ -2656,12 +2794,9 @@ function copyPageTo(i, targetScope) {
   cp.id = 'p' + n;
   cp.name = ((src.name || src.id) + '·' + (targetScope === 'guest' ? '访客' : '副本')).slice(0, 24);
   target.push(cp);
-  submitConfig(function (ok) {
-    if (ok) {
-      setStatus('已复制到「' + (targetScope === 'guest' ? '访客公开页' : '我的分页面') + '」✓', true);
-      if (SCOPE === targetScope) renderPageList();
-    } else setStatus('复制保存失败，请重试', false);
-  });
+  markDirty();
+  setStatus('已复制到「' + (targetScope === 'guest' ? '访客公开页' : '我的分页面') + '」，点「保存」生效', true);
+  if (SCOPE === targetScope) renderPageList();
 }
 // ---------- v0.6：分页面管理 ----------
 function nextPageId() {
@@ -2734,7 +2869,16 @@ function renderPageList() {
     b.onclick = function () { openPageIcon(+b.dataset.ppick); };
   });
   box.querySelectorAll('[data-psel]').forEach(function (b) {
-    b.onclick = function () { selectEditPage(CONFIG.pages[+b.dataset.psel].id); };
+    b.onclick = function () {
+      // v1.0.12：改为弹窗确认 → 跳转到首页对应分页面并自动开启编辑模式
+      var p = CONFIG.pages[+b.dataset.psel];
+      if (!p) return;
+      if (DIRTY &&
+          !confirm('当前控制台还有未保存的修改。跳转后控制台的未保存修改会被丢弃（首页编辑不受影响）。\n\n建议先点「保存」再跳转。确定要现在跳转到「' + (p.name || p.id) + '」？')) return;
+      if (!confirm('跳转到首页「' + (p.name || p.id) + '」并开启编辑模式？')) return;
+      try { localStorage.setItem('onlytab_edit_goto', JSON.stringify({ pageId: p.id, scope: SCOPE, ts: Date.now() })); } catch (e) {}
+      location.href = '/';
+    };
   });
   // v1.0.5：跨作用域复制分页面（个人页 ↔ 访客页）
   box.querySelectorAll('[data-pcopy]').forEach(function (b) {

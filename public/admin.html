@@ -225,9 +225,21 @@
     /* v1.0.11：小组件类型默认样式 —— 平铺卡片，点标题展开 */
     #typeDefaultsBox { display:flex; flex-direction:column; gap:8px; }
     .td-card { padding:0; }
-    .td-card-hd { margin:0; padding:11px 13px; cursor:pointer; user-select:none; border-radius:10px; }
+    .td-card-hd { margin:0; padding:11px 13px; cursor:pointer; user-select:none; border-radius:10px; display:flex; align-items:center; gap:10px; }
     .td-card-hd:hover { background:#eaf2ff; }
+    .td-card-hd .wtype { flex:1 1 auto; min-width:0; }
     .td-card.open .td-card-hd { border-bottom:1px solid #dbe7f5; border-radius:10px 10px 0 0; }
+    /* v1.0.12：类型卡右侧实时缩略预览 */
+    .td-prev { flex:0 0 auto; }
+    .td-prev-stage {
+      width:118px; height:64px; border-radius:10px; padding:6px 8px;
+      background:linear-gradient(145deg,#f4f8ff,#e6effc); border:1px solid #d6e4f7;
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+      text-align:center; color:#1b3150; overflow:hidden;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.8);
+    }
+    .td-prev-stage small { font-size:10px; color:#5b6b82; line-height:1.4; }
+    .td-prev-stage b { line-height:1.1; }
     .td-arrow { font-size:15px; color:#6c86a8; }
     .td-card-bd { padding:10px 13px 13px; }
     /* 预设图标选择弹层 */
@@ -874,15 +886,16 @@
     <section class="page hidden" data-page="widgets">
       <div class="card" id="typeDefaultsCard">
         <h2><span class="dot"></span>小组件类型默认样式（全局）</h2>
-        <div class="desc">每种小组件一张卡片，标题后显示<b>已添加的数量</b>，点标题展开该类型的默认样式；应用到所有该类型组件，首页单个组件可右键覆盖。时钟默认沿用 1.0.0 的<b>特粗白字 + 文字阴影</b>。改完点右下角「保存」才生效。</div>
+        <div class="desc">每种小组件一张卡片，右侧是<b>实时缩略预览</b>（按当前默认样式渲染，改动重绘即更新），标题显示<b>已添加的数量</b>，点标题展开该类型的默认样式；应用到所有该类型组件，首页单个组件可右键覆盖。<b>天气的定位 / 城市 / 数据源设置</b>也收在「天气」这张卡里。改完点右下角「保存」才生效。</div>
         <div id="typeDefaultsBox"></div>
       </div>
 
       <!-- v1.0.5：小组件毛玻璃全局卡已删除 —— 每个小组件在首页右键弹窗里可单独设置毛玻璃 -->
 
-      <div class="card">
-        <h2><span class="dot"></span>天气组件设置</h2>
-        <div class="desc">天气与日历是首页的两个小组件，可在首页直接拖动，与标签混排。</div>
+      <div class="card" id="weatherCard">
+        <h2><span class="dot"></span>天气组件设置（管理员视角下并入「天气」卡片）</h2>
+        <div class="desc">下面这块设置由脚本移动到「小组件类型默认样式 → 天气」卡片内展示。</div>
+        <div id="weatherCfg">
         <div class="row">
           <div>
             <label>定位方式</label>
@@ -941,6 +954,7 @@
             <div><label>项目 ID（sub，控制台项目管理处查看）</label><input type="text" id="weatherProjectId" placeholder="如 QWP12345" /></div>
           </div>
         </div>
+        </div>
       </div>
 
       <!-- v1.0.5：「布局与排序」卡已删除 —— 自由摆放是唯一模式，恢复默认顺序请恢复备份 -->
@@ -971,17 +985,36 @@
       </div>
     </section>
 
-    <!-- ============ 标签 ============ -->
+    <!-- ============ 标签清单（v1.0.12：分组在前 + 全页面清单 + 搜索/排序/筛选） ============ -->
     <section class="page hidden" data-page="tabs">
       <div class="card">
-        <h2><span class="dot"></span>导航标签</h2>
-        <div class="desc">紧凑多列编辑。点击图标框或「预设图标」可从 63 个本地内置高清图标里选择（已保存到 public/icons，不再依赖图床）。</div>
+        <h2><span class="dot"></span>分组</h2>
+        <div class="desc">首页编辑模式下把两个图标拖到重叠会自动新建分组（默认名「新建分组」），双击分组名可直接改名；分组右上角小按钮可一键打开组内全部页面。这里可以改名、调整卡片大小或解散分组（<b>当前编辑的分页面</b>，蓝色高亮那张）。</div>
+        <div id="groupList" class="glist"></div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">分组内的标签不再单独排在首页，而是收在分组卡片里。</div>
+      </div>
+
+      <div class="card">
+        <h2><span class="dot"></span>标签清单（全部分页面）</h2>
+        <div class="desc">这里列出<b>所有分页面</b>里正在使用的标签，每张卡片一行标注「分页面 · 分组」；改名 / 改网址 / 换分组都直接改，点右下角「保存」统一落库。</div>
+        <div id="tabToolbar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+          <input type="text" id="tabSearch" placeholder="搜索名称 / 网址…" style="flex:1 1 170px;min-width:150px;" />
+          <select id="tabSort" style="width:auto;">
+            <option value="default">默认排序</option>
+            <option value="name">按名称 A→Z</option>
+            <option value="group">按分组</option>
+            <option value="page">按分页面</option>
+          </select>
+          <select id="tabFilterPage" style="width:auto;"></select>
+          <select id="tabFilterGroup" style="width:auto;"></select>
+          <span class="status" id="tabCount" style="font-size:12px;"></span>
+        </div>
         <div id="tabs" class="tabs-grid"></div>
         <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn ghost sm" id="addTab">+ 添加标签</button>
+          <button class="btn ghost sm" id="addTab">+ 添加标签（加到当前编辑页）</button>
           <button class="btn ghost sm" type="button" id="syncOrderBtn">同步本机排序到服务器</button>
         </div>
-        <div class="hint" style="font-size:12px; margin-top:8px;">标签顺序以首页拖动结果为准；此处 ↑/↓ 仍可调整列表顺序。每个标签可指定所属分组。</div>
+        <div class="hint" style="font-size:12px; margin-top:8px;">标签在首页的顺序以拖动结果为准；↑/↓ 调整的是它在所属分页面里的列表顺序。</div>
 
         <!-- v0.9：Excel 一键导出 / 导入（图标清单） -->
         <div style="margin-top:14px; border-top:1px dashed #cdd9e8; padding-top:12px;">
@@ -998,14 +1031,6 @@
           <input type="file" id="xlsxFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" />
           <div class="status" id="xlsxStatus" style="font-size:12px; margin-top:6px;"></div>
         </div>
-      </div>
-
-      <!-- v0.5：分组管理 -->
-      <div class="card">
-        <h2><span class="dot"></span>分组</h2>
-        <div class="desc">首页编辑模式下把两个图标拖到重叠会自动新建分组（默认名「新建分组」），双击分组名可直接改名；分组右上角小按钮可一键打开组内全部页面。这里可以改名、改名后点保存生效，也可以解散分组。</div>
-        <div id="groupList" class="glist"></div>
-        <div class="hint" style="font-size:12px; margin-top:8px;">分组内的标签不再单独排在首页，而是收在分组卡片里。</div>
       </div>
     </section>
 
