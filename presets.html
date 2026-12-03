@@ -48,8 +48,8 @@
 </head>
 <body>
 <header>
-  <h1>☁ 云端预设库工作室</h1>
-  <p>可视化维护 GitHub 公开页上的 OnlyTab 预设库：分组 · 名称 · 公网链接 · 图标文件。保存后 OnlyTab 控制台「云端图标库 → 检查更新」即可拉到。</p>
+  <h1>☁ 云端预设库工作室（公开维护入口）</h1>
+  <p>这里是<strong>唯一</strong>维护云端预设的地方：分组 · 名称 · 公网链接 · 图标文件。容器内的 OnlyTab 只保留读取 / 下载 / 导入。保存后到控制台「云端图标库 → 检查更新」即可拉到；Token 只存在你自己的浏览器。</p>
 </header>
 <div class="wrap">
 
@@ -62,11 +62,21 @@
     </div>
     <div class="row">
       <div style="flex:2 1 320px;"><label>GitHub Token（需要该仓库 Contents: Read and write；只存本机 localStorage）</label><input type="password" id="token" placeholder="github_pat_… 或 ghp_…" /></div>
-      <div><label>版本号（可留空自动按日期）</label><input type="text" id="ver" placeholder="1.1.29" /></div>
+      <div><label>版本号（可留空自动按日期）</label><input type="text" id="ver" placeholder="1.1.30" /></div>
+    </div>
+    <div class="row">
+      <div style="flex:2 1 320px;"><label>读取源（写死；本页写入仍走 GitHub API）</label>
+        <select id="readSource">
+          <option value="jsdelivr">jsDelivr（默认 · 全球加速）</option>
+          <option value="fastly">jsDelivr 备用节点</option>
+          <option value="raw">GitHub 本体（raw）</option>
+        </select>
+      </div>
+      <div><label>源地址</label><div class="code" id="srcUrl"></div></div>
     </div>
     <div class="btns">
       <button class="primary" id="btnLoad">读取云端库</button>
-      <button id="btnLocal">读取本站预设</button>
+      <button id="btnLocal">打开示范站</button>
       <button id="btnSave" class="primary">保存到 GitHub</button>
       <button id="btnJson">下载 JSON</button>
       <button id="btnImport">导入 JSON 文件</button>
@@ -423,9 +433,18 @@
     this.value = '';
   };
 
+  // v1.1.30：写死的读取源清单（公开维护页只做展示，实际写入仍走 GitHub Contents API）
+  var READ_SOURCES = {
+    jsdelivr: 'https://cdn.jsdelivr.net/gh/Fromeverywhere/onlytab@main/preset-library.json',
+    fastly: 'https://fastly.jsdelivr.net/gh/Fromeverywhere/onlytab@main/preset-library.json',
+    raw: 'https://raw.githubusercontent.com/Fromeverywhere/onlytab/main/preset-library.json'
+  };
+  function refreshSrc() { $('srcUrl').textContent = READ_SOURCES[$('readSource').value] || READ_SOURCES.jsdelivr; }
+  $('readSource').onchange = refreshSrc; refreshSrc();
+
   // ---------- 事件 ----------
   $('btnLoad').onclick = loadCloud;
-  $('btnLocal').onclick = loadLocalPresets;
+  $('btnLocal').onclick = function () { window.open('https://otab.325hub.top', '_blank', 'noopener'); };
   $('btnSave').onclick = saveCloud;
   $('btnJson').onclick = download;
   $('btnImport').onclick = function () { $('jsonFile').click(); };

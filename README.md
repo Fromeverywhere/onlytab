@@ -60,9 +60,11 @@ docker compose up -d
 预设库（首页「添加 / 编辑图标」里那套常用站点）放在本仓库公开维护，任何 OnlyTab 都能拉取：
 
 - 数据：`preset-library.json`（jsDelivr 加速：`https://cdn.jsdelivr.net/gh/Fromeverywhere/onlytab@main/preset-library.json`）
-- 可视化维护：<https://fromeverywhere.github.io/onlytab/presets.html>（也可用自己站点的 `/preset-studio.html`）
+- 可视化维护（**唯一的上传入口**）：<https://fromeverywhere.github.io/onlytab/presets.html>
 
-工作室按 **分组 / 名称 / 公网链接 / 图标文件** 四列编辑：图标可以直接选本地文件，保存时会提交到 `presets/` 目录并自动写入直链；保存后约 1 分钟生效。然后在 OnlyTab 控制台 →「预设图标」→「☁ 云端图标库」→「检查更新」，同名条目会弹冲突表逐条选择跳过 / 覆盖 / 编辑。
+> v1.1.30 起，容器内的 `/preset-studio.html` 改为**只读浏览 / 下载 / 选择导入**，不再提供上传和 GitHub Token 输入。要新增或修改云端预设，请到上面这个公开工作室页面。
+
+工作室按 **分组 / 名称 / 公网链接 / 图标文件** 四列编辑：图标可以直接选本地文件，保存时会提交到 `presets/` 目录并自动写入直链；保存后约 1 分钟生效。然后在 OnlyTab 控制台 →「预设图标」→「☁ 云端图标库」→「检查更新」，同名条目会弹冲突表逐条选择跳过 / 覆盖 / 编辑。读取源支持 jsDelivr / 备用节点 / GitHub raw 下拉切换（地址写死在服务端）。
 
 > 保存需要填一个有本仓库 `Contents: Read and write` 权限的 GitHub Token，Token 只保存在你自己浏览器的 localStorage 里，不会上传到任何服务器。
 
