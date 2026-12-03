@@ -7,7 +7,7 @@
 **源码已转为私有仓库维护，不再开源。** 私有源码仓 `Fromeverywhere/onlytab-src`（不对外公开）。本仓库仅作对外说明与发布入口。
 
 ```bash
-docker pull fromeverywhere/onlytab:1.0
+docker pull fromeverywhere/onlytab:latest
 ```
 
 ## 快速开始
@@ -16,7 +16,7 @@ docker pull fromeverywhere/onlytab:1.0
 docker run -d --name onlytab --restart unless-stopped \
   -p 3000:3000 \
   -v /your/path/data:/app/data \
-  fromeverywhere/onlytab:1.0
+  fromeverywhere/onlytab:latest
 ```
 
 或使用 docker-compose：
@@ -24,7 +24,7 @@ docker run -d --name onlytab --restart unless-stopped \
 ```yaml
 services:
   onlytab:
-    image: fromeverywhere/onlytab:1.0
+    image: fromeverywhere/onlytab:latest
     container_name: onlytab
     restart: unless-stopped
     ports:
@@ -78,11 +78,15 @@ docker compose up -d
 
 | 标签 | 说明 |
 | --- | --- |
-| `fromeverywhere/onlytab:1.0` | 精确版本（推荐固定用这个） |
-| `fromeverywhere/onlytab:latest` | 最新版的移动别名 |
-| `ghcr.io/fromeverywhere/onlytab:1.0` | 同内容镜像（GHCR） |
+| `fromeverywhere/onlytab:latest` | 最新版（每次发版自动更新，日常部署用这个） |
+| `fromeverywhere/onlytab:1.1.28` | 精确版本（需要锁版本时用，按实际发版号替换） |
+| `ghcr.io/fromeverywhere/onlytab:latest` | 同内容镜像（GHCR，与 DockerHub 同源同内容） |
 
-双标签由 CI 构建推送，内容一致。需要自托管的场景直接拉取镜像即可，无需也不提供源码。
+DockerHub 与 GHCR 两个仓库的镜像由 CI 同一次构建同时推送，内容完全一致。
+
+> `:1.0` 是早期的固定标签，不会随版本更新，请勿使用；想要最新版就用 `:latest`，想锁定版本就用具体版本号。
+
+需要自托管的场景直接拉取镜像即可，无需也不提供源码。
 
 ## 姊妹项目
 
