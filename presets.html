@@ -191,7 +191,8 @@
       return {
         cat: String(p.cat || ''),
         name: String(p.name || ''),
-        urlWan: String(p.urlWan || p.url || ''),
+        // url 是预设里的图标地址，公网链接只认 urlWan / urlLan（没有就留空）
+        urlWan: String(p.urlWan || p.urlLan || ''),
         icon: String(p.iconCustom || p.icon || p.url || ''),
         file: null, uploaded: ''
       };
@@ -294,7 +295,7 @@
       var list = Array.isArray(j.presets) ? j.presets : [];
       if (!list.length) { say('本站还没有自定义预设', false); return; }
       rows = list.map(function (p) {
-        return { cat: p.cat || '', name: p.name || '', urlWan: p.urlWan || p.url || '', icon: p.iconCustom || p.icon || p.url || '', file: null, uploaded: '' };
+        return { cat: p.cat || '', name: p.name || '', urlWan: p.urlWan || p.urlLan || '', icon: p.iconCustom || p.icon || p.url || '', file: null, uploaded: '' };
       });
       lib = lib || {};
       lib.cats = (j.presetCats || []).slice();
