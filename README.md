@@ -55,6 +55,17 @@ docker compose up -d
 - **交互**：自定义右键菜单（图标 / 组件 / 空白处各有菜单）、左上角日夜切换、手机端左侧抽屉面板导航。
 - **零依赖**：后端单个 `server.js`（纯 Node `http`），镜像小、内存占用极低。
 
+## 云端预设库（GitHub 公开页）
+
+预设库（首页「添加 / 编辑图标」里那套常用站点）放在本仓库公开维护，任何 OnlyTab 都能拉取：
+
+- 数据：`preset-library.json`（jsDelivr 加速：`https://cdn.jsdelivr.net/gh/Fromeverywhere/onlytab@main/preset-library.json`）
+- 可视化维护：<https://fromeverywhere.github.io/onlytab/presets.html>（也可用自己站点的 `/preset-studio.html`）
+
+工作室按 **分组 / 名称 / 公网链接 / 图标文件** 四列编辑：图标可以直接选本地文件，保存时会提交到 `presets/` 目录并自动写入直链；保存后约 1 分钟生效。然后在 OnlyTab 控制台 →「预设图标」→「☁ 云端图标库」→「检查更新」，同名条目会弹冲突表逐条选择跳过 / 覆盖 / 编辑。
+
+> 保存需要填一个有本仓库 `Contents: Read and write` 权限的 GitHub Token，Token 只保存在你自己浏览器的 localStorage 里，不会上传到任何服务器。
+
 ## 环境变量
 
 | 变量 | 默认值 | 说明 |

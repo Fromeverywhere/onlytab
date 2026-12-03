@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OnlyTab · 云端预设库工作室</title>
+<style>
+  :root{ --bg:#f2f6fc; --card:#fff; --line:#dbe7f5; --txt:#1a2b45; --dim:#5b6b82; --blue:#2563eb; --blue2:#1f5fd6; --red:#dc2626; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--bg); color:var(--txt); font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  header{ background:linear-gradient(120deg,#12357a,#2563eb); color:#fff; padding:18px 22px; }
+  header h1{ margin:0; font-size:18px; letter-spacing:.3px; }
+  header p{ margin:4px 0 0; font-size:12.5px; opacity:.85; }
+  .wrap{ max-width:1180px; margin:0 auto; padding:16px 18px 60px; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:14px; box-shadow:0 1px 2px rgba(16,48,96,.04); }
+  .card h2{ margin:0 0 10px; font-size:15px; display:flex; align-items:center; gap:8px; }
+  .card h2::before{ content:''; width:4px; height:16px; border-radius:2px; background:var(--blue); }
+  label{ display:block; font-size:12px; color:var(--dim); margin:8px 0 4px; }
+  input[type=text],input[type=password],select{ width:100%; height:36px; padding:0 10px; border:1px solid #cfe0f5; border-radius:9px; background:#fff; color:var(--txt); font:inherit; }
+  input:focus,select:focus{ outline:none; border-color:var(--blue); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+  .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+  .row>div{ flex:1 1 180px; min-width:0; }
+  .btns{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  button{ cursor:pointer; font:inherit; border-radius:9px; border:1px solid #cfe0f5; background:#fff; color:#24476f; padding:7px 12px; }
+  button:hover{ border-color:var(--blue); background:#f0f6ff; }
+  button.primary{ background:var(--blue2); border-color:var(--blue2); color:#fff; }
+  button.primary:hover{ filter:brightness(1.06); background:var(--blue2); }
+  button.danger{ color:var(--red); border-color:#f3c9c9; }
+  button.sm{ padding:3px 8px; font-size:12px; border-radius:7px; }
+  button:disabled{ opacity:.55; cursor:not-allowed; }
+  .hint{ font-size:12px; color:var(--dim); margin-top:6px; }
+  .status{ font-size:12.5px; margin-left:4px; }
+  .status.ok{ color:#15803d; } .status.bad{ color:var(--red); }
+  table{ width:100%; border-collapse:collapse; }
+  th,td{ border-bottom:1px solid #e8f0fa; padding:7px 6px; vertical-align:middle; text-align:left; font-size:13px; }
+  th{ font-size:12px; color:var(--dim); font-weight:600; background:#f8fbff; position:sticky; top:0; }
+  td input[type=text]{ height:32px; }
+  .tblwrap{ max-height:58vh; overflow:auto; border:1px solid var(--line); border-radius:10px; }
+  .ico{ width:34px; height:34px; border-radius:9px; object-fit:cover; background:#eef4fc; border:1px solid #e2ecf9; }
+  .ico-cell{ display:flex; gap:6px; align-items:center; }
+  .ico-cell .u{ flex:1; min-width:0; }
+  .cats{ display:flex; gap:6px; flex-wrap:wrap; }
+  .chip{ font-size:11.5px; padding:2px 8px; border-radius:999px; background:#eaf2ff; color:#1f4d8f; border:1px solid #d3e4fb; cursor:pointer; }
+  .chip:hover{ background:#dbeafe; }
+  .code{ font-family:ui-monospace,Consolas,monospace; font-size:12px; background:#f4f8fe; border:1px solid #e2ecf9; border-radius:8px; padding:6px 9px; word-break:break-all; }
+  .tip{ background:#fffbe8; border:1px solid #f5e2a8; color:#7a5a12; border-radius:10px; padding:9px 12px; font-size:12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>☁ 云端预设库工作室</h1>
+  <p>可视化维护 GitHub 公开页上的 OnlyTab 预设库：分组 · 名称 · 公网链接 · 图标文件。保存后 OnlyTab 控制台「云端图标库 → 检查更新」即可拉到。</p>
+</header>
+<div class="wrap">
+
+  <div class="card">
+    <h2>仓库与访问</h2>
+    <div class="row">
+      <div style="flex:2 1 240px;"><label>GitHub 仓库（owner/repo）</label><input type="text" id="repo" placeholder="Fromeverywhere/onlytab" /></div>
+      <div><label>分支</label><input type="text" id="branch" placeholder="main" /></div>
+      <div><label>预设库文件</label><input type="text" id="file" placeholder="preset-library.json" /></div>
+    </div>
+    <div class="row">
+      <div style="flex:2 1 320px;"><label>GitHub Token（需要该仓库 Contents: Read and write；只存本机 localStorage）</label><input type="password" id="token" placeholder="github_pat_… 或 ghp_…" /></div>
+      <div><label>版本号（可留空自动按日期）</label><input type="text" id="ver" placeholder="1.1.29" /></div>
+    </div>
+    <div class="btns">
+      <button class="primary" id="btnLoad">读取云端库</button>
+      <button id="btnLocal">读取本站预设</button>
+      <button id="btnSave" class="primary">保存到 GitHub</button>
+      <button id="btnJson">下载 JSON</button>
+      <button id="btnImport">导入 JSON 文件</button>
+      <input type="file" id="jsonFile" accept=".json,application/json" hidden />
+      <span class="status" id="status"></span>
+    </div>
+    <div class="hint" id="meta">还没读取。点「读取云端库」用 GitHub API 拉取当前 JSON（公开库不填 Token 也能读）。</div>
+    <div class="hint">OnlyTab 默认从这里读取：<span class="code" id="jsd"></span></div>
+  </div>
+
+  <div class="card">
+    <h2>预设条目（<span id="count">0</span> 条）</h2>
+    <div class="cats" id="catBar"></div>
+    <div class="hint">分组可以直接填新名字；下面这些是现有分类，点一下即可填入当前聚焦的行。</div>
+    <div class="tblwrap" style="margin-top:10px;">
+      <table>
+        <thead><tr><th style="width:34px;">#</th><th style="width:110px;">分组</th><th style="width:150px;">名称</th><th style="width:220px;">公网链接</th><th>图标（文件或 URL）</th><th style="width:118px;">操作</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="btns">
+      <button id="btnAdd">＋ 添加一条</button>
+      <button id="btnAdd5">＋ 添加 5 条</button>
+      <button class="danger" id="btnClearEmpty">清理空行</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>怎么被 OnlyTab 用到</h2>
+    <div class="tip">保存成功后，GitHub 上的 <b>preset-library.json</b> 就是云端库；OnlyTab 控制台 →「预设图标」→「☁ 云端图标库」→「检查更新」，会在冲突表里逐条选择跳过 / 覆盖 / 编辑。默认地址已写进程序（jsDelivr 加速），也可在弹窗里换成自己的仓库。</div>
+    <div class="hint" style="margin-top:8px;">图标文件会提交到仓库的 <b>presets/</b> 目录，并自动写入 jsDelivr 直链（≈1 分钟后全球生效）。已有图标也可以直接填 https 链接，不强制上传。</div>
+    <div class="hint">安全提示：Token 只保存在本机浏览器；不要把带 Token 的截图或页面分享给别人。建议使用只对这一个仓库有 Contents 写权限的 fine-grained token。</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var LS = 'onlytab_preset_studio';
+  var rows = [];        // { cat, name, urlWan, icon, file:File|null, uploaded:'' }
+  var lib = null;       // 最近一次读取/保存的完整库
+  var sha = '';         // 远端文件 sha
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]; }); }
+  function say(msg, ok) { var el = $('status'); el.textContent = msg || ''; el.className = 'status ' + (ok === false ? 'bad' : (ok ? 'ok' : '')); }
+  function cfg() {
+    return {
+      repo: ($('repo').value || 'Fromeverywhere/onlytab').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, ''),
+      branch: ($('branch').value || 'main').trim(),
+      file: ($('file').value || 'preset-library.json').trim().replace(/^\//, ''),
+      token: $('token').value.trim(),
+      ver: $('ver').value.trim()
+    };
+  }
+  function jsdelivr(repo, branch, path) { return 'https://cdn.jsdelivr.net/gh/' + repo + '@' + branch + '/' + path; }
+  function refreshJsd() {
+    var c = cfg();
+    $('jsd').textContent = jsdelivr(c.repo, c.branch, c.file);
+  }
+
+  // ---------- 持久化设置 ----------
+  function saveLocal() {
+    try {
+      var c = cfg();
+      localStorage.setItem(LS, JSON.stringify({ repo: c.repo, branch: c.branch, file: c.file, token: c.token, ver: c.ver }));
+    } catch (e) {}
+  }
+  function loadLocal() {
+    var d = {};
+    try { d = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) {}
+    $('repo').value = d.repo || 'Fromeverywhere/onlytab';
+    $('branch').value = d.branch || 'main';
+    $('file').value = d.file || 'preset-library.json';
+    $('token').value = d.token || '';
+    $('ver').value = d.ver || '';
+    refreshJsd();
+  }
+  ['repo', 'branch', 'file', 'token', 'ver'].forEach(function (id) {
+    $(id).addEventListener('change', function () { saveLocal(); refreshJsd(); });
+  });
+
+  // ---------- GitHub API ----------
+  async function gh(method, apiPath, body) {
+    var c = cfg();
+    var headers = { Accept: 'application/vnd.github+json' };
+    if (c.token) headers.Authorization = 'Bearer ' + c.token;
+    var res = await fetch('https://api.github.com/repos/' + c.repo + apiPath, {
+      method: method, headers: headers, body: body ? JSON.stringify(body) : undefined
+    });
+    var text = await res.text();
+    var data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) {}
+    if (!res.ok) throw new Error((data && data.message) || ('HTTP ' + res.status));
+    return data;
+  }
+  function b64enc(str) {
+    var bytes = new TextEncoder().encode(str);
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  function b64dec(b64) {
+    var bin = atob(String(b64 || '').replace(/\s/g, ''));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+  function fileB64(file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result || '').split(',')[1] || ''); };
+      fr.onerror = function () { reject(new Error('读取文件失败')); };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // ---------- 渲染 ----------
+  function rowsFromLib(obj) {
+    var list = Array.isArray(obj) ? obj : ((obj && Array.isArray(obj.presets)) ? obj.presets : []);
+    return list.map(function (p) {
+      return {
+        cat: String(p.cat || ''),
+        name: String(p.name || ''),
+        urlWan: String(p.urlWan || p.url || ''),
+        icon: String(p.iconCustom || p.icon || p.url || ''),
+        file: null, uploaded: ''
+      };
+    });
+  }
+  function renderCats() {
+    var cats = [];
+    (rows || []).forEach(function (r) { if (r.cat && cats.indexOf(r.cat) < 0) cats.push(r.cat); });
+    if (lib && Array.isArray(lib.cats)) {
+      lib.cats.forEach(function (c) {
+        var n = typeof c === 'string' ? c : (c && (c.name || c.label));
+        if (n && cats.indexOf(n) < 0) cats.push(n);
+      });
+    }
+    $('catBar').innerHTML = cats.map(function (c) { return '<span class="chip" data-cat="' + esc(c) + '">' + esc(c) + '</span>'; }).join('') ||
+      '<span class="hint">还没有分组，直接在表格「分组」列里输入即可。</span>';
+    Array.prototype.forEach.call($('catBar').querySelectorAll('.chip'), function (el) {
+      el.onclick = function () {
+        var inp = document.activeElement;
+        if (inp && inp.dataset && inp.dataset.f === 'cat') { inp.value = el.dataset.cat; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+        else { say('先点表格里的「分组」输入框，再点分类', false); }
+      };
+    });
+  }
+  function renderTable() {
+    var tb = $('tbody');
+    tb.innerHTML = rows.map(function (r, i) {
+      var ico = r.file ? URL.createObjectURL(r.file) : (r.icon || '');
+      return '<tr data-i="' + i + '">' +
+        '<td>' + (i + 1) + '</td>' +
+        '<td><input type="text" data-f="cat" data-i="' + i + '" value="' + esc(r.cat) + '" placeholder="常用" /></td>' +
+        '<td><input type="text" data-f="name" data-i="' + i + '" value="' + esc(r.name) + '" placeholder="名称" /></td>' +
+        '<td><input type="text" data-f="urlWan" data-i="' + i + '" value="' + esc(r.urlWan) + '" placeholder="https://…" /></td>' +
+        '<td><div class="ico-cell">' +
+          (ico ? '<img class="ico" src="' + esc(ico) + '" alt="" onerror="this.style.visibility=\'hidden\'" />' : '<span class="ico"></span>') +
+          '<input class="u" type="text" data-f="icon" data-i="' + i + '" value="' + esc(r.icon) + '" placeholder="图标 URL 或选择文件" />' +
+          '<button class="sm" type="button" data-act="pick" data-i="' + i + '">文件</button>' +
+          '<input type="file" accept="image/*" hidden data-act="file" data-i="' + i + '" />' +
+        '</div></td>' +
+        '<td>' +
+          '<button class="sm" type="button" data-act="up" data-i="' + i + '">↑</button> ' +
+          '<button class="sm" type="button" data-act="down" data-i="' + i + '">↓</button> ' +
+          '<button class="sm danger" type="button" data-act="del" data-i="' + i + '">删</button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+    $('count').textContent = String(rows.length);
+    Array.prototype.forEach.call(tb.querySelectorAll('input[data-f]'), function (inp) {
+      inp.oninput = function () { var r = rows[+inp.dataset.i]; if (r) r[inp.dataset.f] = inp.value; };
+      inp.onchange = function () { if (inp.dataset.f === 'cat') renderCats(); };
+    });
+    Array.prototype.forEach.call(tb.querySelectorAll('button[data-act]'), function (b) {
+      b.onclick = function () {
+        var i = +b.dataset.i, act = b.dataset.act;
+        if (act === 'pick') { tb.querySelector('input[data-act="file"][data-i="' + i + '"]').click(); return; }
+        if (act === 'up' && i > 0) { var t = rows[i - 1]; rows[i - 1] = rows[i]; rows[i] = t; renderTable(); return; }
+        if (act === 'down' && i < rows.length - 1) { var t2 = rows[i + 1]; rows[i + 1] = rows[i]; rows[i] = t2; renderTable(); return; }
+        if (act === 'del') { rows.splice(i, 1); renderTable(); renderCats(); return; }
+      };
+    });
+    Array.prototype.forEach.call(tb.querySelectorAll('input[data-act="file"]'), function (inp) {
+      inp.onchange = function () {
+        var f = inp.files && inp.files[0];
+        if (!f) return;
+        var r = rows[+inp.dataset.i];
+        if (!r) return;
+        r.file = f;
+        r.uploaded = '';
+        renderTable();
+        say('已选择 ' + f.name + '，保存时会上传到仓库 presets/ 目录');
+      };
+    });
+  }
+
+  // ---------- 读取 ----------
+  async function loadCloud() {
+    var c = cfg();
+    say('正在读取 ' + c.repo + '/' + c.file + ' …');
+    $('btnLoad').disabled = true;
+    try {
+      var data = await gh('GET', '/contents/' + encodeURI(c.file) + '?ref=' + encodeURIComponent(c.branch));
+      var text = b64dec(data.content);
+      lib = JSON.parse(text);
+      sha = data.sha || '';
+      rows = rowsFromLib(lib);
+      if (lib && lib.version) $('ver').value = lib.version;
+      renderTable(); renderCats();
+      $('meta').innerHTML = '已读取：版本 <b>' + esc(lib.version || '未标注') + '</b> · 更新于 ' + esc(lib.updated || '未标注') +
+        ' · 共 <b>' + rows.length + '</b> 条 · sha ' + esc((sha || '').slice(0, 7));
+      say('读取成功', true);
+    } catch (e) {
+      say('读取失败：' + e.message + '（仓库里还没有该文件时可先点「添加一条」并保存，会自动创建）', false);
+    } finally { $('btnLoad').disabled = false; saveLocal(); }
+  }
+
+  async function loadLocalPresets() {
+    say('正在读取本站预设…');
+    try {
+      var j = await (await fetch('/api/config', { credentials: 'same-origin' })).json();
+      var list = Array.isArray(j.presets) ? j.presets : [];
+      if (!list.length) { say('本站还没有自定义预设', false); return; }
+      rows = list.map(function (p) {
+        return { cat: p.cat || '', name: p.name || '', urlWan: p.urlWan || p.url || '', icon: p.iconCustom || p.icon || p.url || '', file: null, uploaded: '' };
+      });
+      lib = lib || {};
+      lib.cats = (j.presetCats || []).slice();
+      renderTable(); renderCats();
+      say('已导入本站 ' + rows.length + ' 条预设（尚未保存到 GitHub）', true);
+    } catch (e) { say('读取本站预设失败：' + e.message, false); }
+  }
+
+  // ---------- 保存 ----------
+  async function uploadIcon(r) {
+    if (!r.file) return r.icon;
+    var c = cfg();
+    var ext = (r.file.name.match(/\.[a-z0-9]+$/i) || ['.png'])[0].toLowerCase();
+    var base = (r.name || r.file.name.replace(/\.[^.]+$/, '') || 'icon').toLowerCase()
+      .replace(/[^a-z0-9\u4e00-\u9fa5_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'icon';
+    var fileName = base + '-' + Date.now().toString(36) + ext;
+    var path = 'presets/' + fileName;
+    var content = await fileB64(r.file);
+    await gh('PUT', '/contents/' + encodeURI(path), {
+      message: 'preset icon: ' + fileName, content: content, branch: c.branch
+    });
+    var url = jsdelivr(c.repo, c.branch, path);
+    r.icon = url; r.uploaded = url; r.file = null;
+    return url;
+  }
+
+  async function saveCloud() {
+    var c = cfg();
+    if (!c.token) { say('保存需要填写 GitHub Token（Contents: Read and write）', false); return; }
+    var items = rows.filter(function (r) { return String(r.name || '').trim() || String(r.icon || '').trim(); });
+    if (!items.length) { say('还没有有效条目', false); return; }
+    $('btnSave').disabled = true;
+    try {
+      say('正在上传图标文件…');
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].file) {
+          say('上传图标 ' + (i + 1) + ' / ' + items.length + ' …');
+          await uploadIcon(items[i]);
+        }
+      }
+      // 分组顺序：按首次出现顺序
+      var cats = [];
+      items.forEach(function (r) {
+        var n = String(r.cat || '').trim();
+        if (n && cats.indexOf(n) < 0) cats.push(n);
+      });
+      var out = {
+        schema: 'onlytab-preset-library/v1',
+        version: c.ver || ($('ver').value.trim()) || new Date().toISOString().slice(0, 10).replace(/-/g, '.'),
+        updated: new Date().toISOString().slice(0, 10),
+        source: jsdelivr(c.repo, c.branch, c.file),
+        cats: cats.map(function (n, i) { return { name: n, label: n, order: i }; }),
+        presets: items.map(function (r) {
+          var icon = String(r.icon || '').trim();
+          var wan = String(r.urlWan || '').trim();
+          return {
+            name: String(r.name || '').trim(), cat: String(r.cat || '').trim(),
+            url: icon, iconCustom: icon, iconMode: 'custom',
+            urlWan: wan, urlLan: wan, keywords: []
+          };
+        })
+      };
+      var text = JSON.stringify(out, null, 2);
+      var body = { message: 'Update preset-library.json (' + out.presets.length + ' presets, v' + out.version + ')', content: b64enc(text), branch: c.branch };
+      if (sha) body.sha = sha;
+      say('正在提交 preset-library.json …');
+      var res = null;
+      try { res = await gh('PUT', '/contents/' + encodeURI(c.file), body); }
+      catch (e) {
+        // sha 过期（别人刚改过）时重新取一次再提交
+        var cur = await gh('GET', '/contents/' + encodeURI(c.file) + '?ref=' + encodeURIComponent(c.branch));
+        body.sha = cur.sha;
+        res = await gh('PUT', '/contents/' + encodeURI(c.file), body);
+      }
+      sha = (res && res.content && res.content.sha) || sha;
+      lib = out;
+      rows = rowsFromLib(out);
+      renderTable(); renderCats();
+      $('meta').innerHTML = '已保存：版本 <b>' + esc(out.version) + '</b> · ' + out.presets.length + ' 条 · ' +
+        'jsDelivr 约 1 分钟后生效：<span class="code">' + esc(jsdelivr(c.repo, c.branch, c.file)) + '</span>';
+      say('已保存到 GitHub ✓', true);
+      saveLocal();
+    } catch (e) {
+      say('保存失败：' + e.message, false);
+    } finally { $('btnSave').disabled = false; }
+  }
+
+  // ---------- 导入 / 下载 ----------
+  function download() {
+    var items = rows.filter(function (r) { return String(r.name || '').trim(); });
+    var cats = [];
+    items.forEach(function (r) { var n = String(r.cat || '').trim(); if (n && cats.indexOf(n) < 0) cats.push(n); });
+    var out = {
+      schema: 'onlytab-preset-library/v1',
+      version: cfg().ver || new Date().toISOString().slice(0, 10).replace(/-/g, '.'),
+      updated: new Date().toISOString().slice(0, 10),
+      cats: cats.map(function (n, i) { return { name: n, label: n, order: i }; }),
+      presets: items.map(function (r) {
+        var icon = String(r.icon || '').trim(), wan = String(r.urlWan || '').trim();
+        return { name: String(r.name || '').trim(), cat: String(r.cat || '').trim(), url: icon, iconCustom: icon, iconMode: 'custom', urlWan: wan, urlLan: wan, keywords: [] };
+      })
+    };
+    var blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'preset-library.json';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+    say('已下载 preset-library.json（图标文件需自行提交到 presets/）', true);
+  }
+  $('jsonFile').onchange = function () {
+    var f = this.files && this.files[0];
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () {
+      try {
+        lib = JSON.parse(String(fr.result || ''));
+        rows = rowsFromLib(lib);
+        renderTable(); renderCats();
+        if (lib.version) $('ver').value = lib.version;
+        say('已导入 ' + rows.length + ' 条，检查后点「保存到 GitHub」', true);
+      } catch (e) { say('JSON 解析失败：' + e.message, false); }
+    };
+    fr.readAsText(f);
+    this.value = '';
+  };
+
+  // ---------- 事件 ----------
+  $('btnLoad').onclick = loadCloud;
+  $('btnLocal').onclick = loadLocalPresets;
+  $('btnSave').onclick = saveCloud;
+  $('btnJson').onclick = download;
+  $('btnImport').onclick = function () { $('jsonFile').click(); };
+  $('btnAdd').onclick = function () { rows.push({ cat: '', name: '', urlWan: '', icon: '', file: null, uploaded: '' }); renderTable(); };
+  $('btnAdd5').onclick = function () { for (var i = 0; i < 5; i++) rows.push({ cat: '', name: '', urlWan: '', icon: '', file: null, uploaded: '' }); renderTable(); };
+  $('btnClearEmpty').onclick = function () {
+    rows = rows.filter(function (r) { return String(r.name || '').trim() || String(r.icon || '').trim() || String(r.urlWan || '').trim(); });
+    renderTable(); renderCats();
+  };
+
+  loadLocal();
+  renderTable(); renderCats();
+})();
+</script>
+</body>
+</html>

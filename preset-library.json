@@ -1,0 +1,929 @@
+{
+  "schema": "onlytab-preset-library/v1",
+  "version": "1.1.29",
+  "updated": "2026-12-03",
+  "source": "https://cdn.jsdelivr.net/gh/Fromeverywhere/onlytab@main/preset-library.json",
+  "cats": [
+    {
+      "name": "常用",
+      "label": "常用",
+      "order": 0
+    },
+    {
+      "name": "AI",
+      "label": "AI",
+      "order": 1
+    },
+    {
+      "name": "开发工具",
+      "label": "开发工具",
+      "order": 2
+    },
+    {
+      "name": "自托管",
+      "label": "自托管",
+      "order": 3
+    },
+    {
+      "name": "云服务",
+      "label": "云服务",
+      "order": 4
+    },
+    {
+      "name": "影音",
+      "label": "影音",
+      "order": 5
+    },
+    {
+      "name": "其他",
+      "label": "其他",
+      "order": 6
+    }
+  ],
+  "presets": [
+    {
+      "name": "baidu",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/baidu.png",
+      "iconCustom": "https://otab.325hub.top/icons/baidu.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "baidu"
+      ],
+      "key": "baidu"
+    },
+    {
+      "name": "google",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/google.png",
+      "iconCustom": "https://otab.325hub.top/icons/google.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "google"
+      ],
+      "key": "google"
+    },
+    {
+      "name": "github",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/github.png",
+      "iconCustom": "https://otab.325hub.top/icons/github.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "github"
+      ],
+      "key": "github"
+    },
+    {
+      "name": "youtube",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/youtube.png",
+      "iconCustom": "https://otab.325hub.top/icons/youtube.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "youtube"
+      ],
+      "key": "youtube"
+    },
+    {
+      "name": "bilibili",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/bilibili.png",
+      "iconCustom": "https://otab.325hub.top/icons/bilibili.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "bilibili"
+      ],
+      "key": "bilibili"
+    },
+    {
+      "name": "zhihu",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/zhihu.svg",
+      "iconCustom": "https://otab.325hub.top/icons/zhihu.svg",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "zhihu"
+      ],
+      "key": "zhihu"
+    },
+    {
+      "name": "weibo",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/weibo.svg",
+      "iconCustom": "https://otab.325hub.top/icons/weibo.svg",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "weibo"
+      ],
+      "key": "weibo"
+    },
+    {
+      "name": "taobao",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/taobao.svg",
+      "iconCustom": "https://otab.325hub.top/icons/taobao.svg",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "taobao"
+      ],
+      "key": "taobao"
+    },
+    {
+      "name": "jd",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/jd.svg",
+      "iconCustom": "https://otab.325hub.top/icons/jd.svg",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "jd"
+      ],
+      "key": "jd"
+    },
+    {
+      "name": "douban",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/douban.png",
+      "iconCustom": "https://otab.325hub.top/icons/douban.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "douban"
+      ],
+      "key": "douban"
+    },
+    {
+      "name": "doubao",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/doubao.png",
+      "iconCustom": "https://otab.325hub.top/icons/doubao.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "doubao"
+      ],
+      "key": "doubao"
+    },
+    {
+      "name": "kimi",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/kimi.png",
+      "iconCustom": "https://otab.325hub.top/icons/kimi.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "kimi"
+      ],
+      "key": "kimi"
+    },
+    {
+      "name": "deepseek",
+      "cat": "常用",
+      "url": "https://otab.325hub.top/icons/deepseek.png",
+      "iconCustom": "https://otab.325hub.top/icons/deepseek.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "deepseek"
+      ],
+      "key": "deepseek"
+    },
+    {
+      "name": "chatgpt",
+      "cat": "AI",
+      "url": "https://otab.325hub.top/icons/chatgpt.png",
+      "iconCustom": "https://otab.325hub.top/icons/chatgpt.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "chatgpt"
+      ],
+      "key": "chatgpt"
+    },
+    {
+      "name": "claude",
+      "cat": "AI",
+      "url": "https://otab.325hub.top/icons/claude.png",
+      "iconCustom": "https://otab.325hub.top/icons/claude.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "claude"
+      ],
+      "key": "claude"
+    },
+    {
+      "name": "cursor",
+      "cat": "AI",
+      "url": "https://otab.325hub.top/icons/cursor.png",
+      "iconCustom": "https://otab.325hub.top/icons/cursor.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "cursor"
+      ],
+      "key": "cursor"
+    },
+    {
+      "name": "gemini",
+      "cat": "AI",
+      "url": "https://otab.325hub.top/icons/gemini.png",
+      "iconCustom": "https://otab.325hub.top/icons/gemini.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "gemini"
+      ],
+      "key": "gemini"
+    },
+    {
+      "name": "grok",
+      "cat": "AI",
+      "url": "https://otab.325hub.top/icons/grok.png",
+      "iconCustom": "https://otab.325hub.top/icons/grok.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "grok"
+      ],
+      "key": "grok"
+    },
+    {
+      "name": "manus",
+      "cat": "AI",
+      "url": "https://otab.325hub.top/icons/manus.png",
+      "iconCustom": "https://otab.325hub.top/icons/manus.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "manus"
+      ],
+      "key": "manus"
+    },
+    {
+      "name": "modelscope",
+      "cat": "AI",
+      "url": "https://otab.325hub.top/icons/modelscope.png",
+      "iconCustom": "https://otab.325hub.top/icons/modelscope.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "modelscope"
+      ],
+      "key": "modelscope"
+    },
+    {
+      "name": "ollama",
+      "cat": "AI",
+      "url": "https://otab.325hub.top/icons/ollama.png",
+      "iconCustom": "https://otab.325hub.top/icons/ollama.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "ollama"
+      ],
+      "key": "ollama"
+    },
+    {
+      "name": "qwen",
+      "cat": "AI",
+      "url": "https://otab.325hub.top/icons/qwen.png",
+      "iconCustom": "https://otab.325hub.top/icons/qwen.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "qwen"
+      ],
+      "key": "qwen"
+    },
+    {
+      "name": "huggingface",
+      "cat": "AI",
+      "url": "https://otab.325hub.top/icons/huggingface.png",
+      "iconCustom": "https://otab.325hub.top/icons/huggingface.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "huggingface"
+      ],
+      "key": "huggingface"
+    },
+    {
+      "name": "perplexity",
+      "cat": "AI",
+      "url": "https://otab.325hub.top/icons/perplexity.png",
+      "iconCustom": "https://otab.325hub.top/icons/perplexity.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "perplexity"
+      ],
+      "key": "perplexity"
+    },
+    {
+      "name": "vscode",
+      "cat": "开发工具",
+      "url": "https://otab.325hub.top/icons/vscode.png",
+      "iconCustom": "https://otab.325hub.top/icons/vscode.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "vscode"
+      ],
+      "key": "vscode"
+    },
+    {
+      "name": "docker",
+      "cat": "开发工具",
+      "url": "https://otab.325hub.top/icons/docker.png",
+      "iconCustom": "https://otab.325hub.top/icons/docker.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "docker"
+      ],
+      "key": "docker"
+    },
+    {
+      "name": "nodejs",
+      "cat": "开发工具",
+      "url": "https://otab.325hub.top/icons/nodejs.png",
+      "iconCustom": "https://otab.325hub.top/icons/nodejs.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "nodejs"
+      ],
+      "key": "nodejs"
+    },
+    {
+      "name": "python",
+      "cat": "开发工具",
+      "url": "https://otab.325hub.top/icons/python.png",
+      "iconCustom": "https://otab.325hub.top/icons/python.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "python"
+      ],
+      "key": "python"
+    },
+    {
+      "name": "gitea",
+      "cat": "开发工具",
+      "url": "https://otab.325hub.top/icons/gitea.png",
+      "iconCustom": "https://otab.325hub.top/icons/gitea.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "gitea"
+      ],
+      "key": "gitea"
+    },
+    {
+      "name": "grafana",
+      "cat": "开发工具",
+      "url": "https://otab.325hub.top/icons/grafana.png",
+      "iconCustom": "https://otab.325hub.top/icons/grafana.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "grafana"
+      ],
+      "key": "grafana"
+    },
+    {
+      "name": "mysql",
+      "cat": "开发工具",
+      "url": "https://otab.325hub.top/icons/mysql.png",
+      "iconCustom": "https://otab.325hub.top/icons/mysql.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "mysql"
+      ],
+      "key": "mysql"
+    },
+    {
+      "name": "postgresql",
+      "cat": "开发工具",
+      "url": "https://otab.325hub.top/icons/postgresql.png",
+      "iconCustom": "https://otab.325hub.top/icons/postgresql.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "postgresql"
+      ],
+      "key": "postgresql"
+    },
+    {
+      "name": "cloudflare",
+      "cat": "开发工具",
+      "url": "https://otab.325hub.top/icons/cloudflare.png",
+      "iconCustom": "https://otab.325hub.top/icons/cloudflare.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "cloudflare"
+      ],
+      "key": "cloudflare"
+    },
+    {
+      "name": "1panel",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/1panel.png",
+      "iconCustom": "https://otab.325hub.top/icons/1panel.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "1panel"
+      ],
+      "key": "1panel"
+    },
+    {
+      "name": "alist",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/alist.png",
+      "iconCustom": "https://otab.325hub.top/icons/alist.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "alist"
+      ],
+      "key": "alist"
+    },
+    {
+      "name": "emby",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/emby.png",
+      "iconCustom": "https://otab.325hub.top/icons/emby.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "emby"
+      ],
+      "key": "emby"
+    },
+    {
+      "name": "jellyfin",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/jellyfin.png",
+      "iconCustom": "https://otab.325hub.top/icons/jellyfin.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "jellyfin"
+      ],
+      "key": "jellyfin"
+    },
+    {
+      "name": "fnos",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/fnos.png",
+      "iconCustom": "https://otab.325hub.top/icons/fnos.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "fnos"
+      ],
+      "key": "fnos"
+    },
+    {
+      "name": "synology",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/synology.png",
+      "iconCustom": "https://otab.325hub.top/icons/synology.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "synology"
+      ],
+      "key": "synology"
+    },
+    {
+      "name": "ugos",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/ugos.png",
+      "iconCustom": "https://otab.325hub.top/icons/ugos.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "ugos"
+      ],
+      "key": "ugos"
+    },
+    {
+      "name": "immich",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/immich.png",
+      "iconCustom": "https://otab.325hub.top/icons/immich.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "immich"
+      ],
+      "key": "immich"
+    },
+    {
+      "name": "nextcloud",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/nextcloud.png",
+      "iconCustom": "https://otab.325hub.top/icons/nextcloud.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "nextcloud"
+      ],
+      "key": "nextcloud"
+    },
+    {
+      "name": "homeassistant",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/homeassistant.png",
+      "iconCustom": "https://otab.325hub.top/icons/homeassistant.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "homeassistant"
+      ],
+      "key": "homeassistant"
+    },
+    {
+      "name": "openwrt",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/openwrt.png",
+      "iconCustom": "https://otab.325hub.top/icons/openwrt.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "openwrt"
+      ],
+      "key": "openwrt"
+    },
+    {
+      "name": "vaultwarden",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/vaultwarden.png",
+      "iconCustom": "https://otab.325hub.top/icons/vaultwarden.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "vaultwarden"
+      ],
+      "key": "vaultwarden"
+    },
+    {
+      "name": "uptimekuma",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/uptimekuma.png",
+      "iconCustom": "https://otab.325hub.top/icons/uptimekuma.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "uptimekuma"
+      ],
+      "key": "uptimekuma"
+    },
+    {
+      "name": "nezha",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/nezha.png",
+      "iconCustom": "https://otab.325hub.top/icons/nezha.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "nezha"
+      ],
+      "key": "nezha"
+    },
+    {
+      "name": "qinglong",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/qinglong.png",
+      "iconCustom": "https://otab.325hub.top/icons/qinglong.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "qinglong"
+      ],
+      "key": "qinglong"
+    },
+    {
+      "name": "adguard",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/adguard.png",
+      "iconCustom": "https://otab.325hub.top/icons/adguard.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "adguard"
+      ],
+      "key": "adguard"
+    },
+    {
+      "name": "qbittorrent",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/qbittorrent.png",
+      "iconCustom": "https://otab.325hub.top/icons/qbittorrent.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "qbittorrent"
+      ],
+      "key": "qbittorrent"
+    },
+    {
+      "name": "rustdesk",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/rustdesk.png",
+      "iconCustom": "https://otab.325hub.top/icons/rustdesk.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "rustdesk"
+      ],
+      "key": "rustdesk"
+    },
+    {
+      "name": "tailscale",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/tailscale.png",
+      "iconCustom": "https://otab.325hub.top/icons/tailscale.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "tailscale"
+      ],
+      "key": "tailscale"
+    },
+    {
+      "name": "webhook-to",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/webhook-to.svg",
+      "iconCustom": "https://otab.325hub.top/icons/webhook-to.svg",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "webhook-to"
+      ],
+      "key": "webhook-to"
+    },
+    {
+      "name": "iconsplus",
+      "cat": "自托管",
+      "url": "https://otab.325hub.top/icons/iconsplus.svg",
+      "iconCustom": "https://otab.325hub.top/icons/iconsplus.svg",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "iconsplus"
+      ],
+      "key": "iconsplus"
+    },
+    {
+      "name": "aws",
+      "cat": "云服务",
+      "url": "https://otab.325hub.top/icons/aws.png",
+      "iconCustom": "https://otab.325hub.top/icons/aws.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "aws"
+      ],
+      "key": "aws"
+    },
+    {
+      "name": "aliyun",
+      "cat": "云服务",
+      "url": "https://otab.325hub.top/icons/aliyun.png",
+      "iconCustom": "https://otab.325hub.top/icons/aliyun.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "aliyun"
+      ],
+      "key": "aliyun"
+    },
+    {
+      "name": "huawei",
+      "cat": "云服务",
+      "url": "https://otab.325hub.top/icons/huawei.png",
+      "iconCustom": "https://otab.325hub.top/icons/huawei.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "huawei"
+      ],
+      "key": "huawei"
+    },
+    {
+      "name": "tencentcloud",
+      "cat": "云服务",
+      "url": "https://otab.325hub.top/icons/tencentcloud.png",
+      "iconCustom": "https://otab.325hub.top/icons/tencentcloud.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "tencentcloud"
+      ],
+      "key": "tencentcloud"
+    },
+    {
+      "name": "netflix",
+      "cat": "影音",
+      "url": "https://otab.325hub.top/icons/netflix.png",
+      "iconCustom": "https://otab.325hub.top/icons/netflix.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "netflix"
+      ],
+      "key": "netflix"
+    },
+    {
+      "name": "115",
+      "cat": "其他",
+      "url": "https://otab.325hub.top/icons/115.png",
+      "iconCustom": "https://otab.325hub.top/icons/115.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "115"
+      ],
+      "key": "115"
+    },
+    {
+      "name": "onlytab",
+      "cat": "其他",
+      "url": "https://otab.325hub.top/icons/onlytab.svg",
+      "iconCustom": "https://otab.325hub.top/icons/onlytab.svg",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "onlytab"
+      ],
+      "key": "onlytab"
+    },
+    {
+      "name": "paypal",
+      "cat": "其他",
+      "url": "https://otab.325hub.top/icons/paypal.png",
+      "iconCustom": "https://otab.325hub.top/icons/paypal.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "paypal"
+      ],
+      "key": "paypal"
+    },
+    {
+      "name": "telegram",
+      "cat": "其他",
+      "url": "https://otab.325hub.top/icons/telegram.png",
+      "iconCustom": "https://otab.325hub.top/icons/telegram.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "telegram"
+      ],
+      "key": "telegram"
+    },
+    {
+      "name": "notion",
+      "cat": "其他",
+      "url": "https://otab.325hub.top/icons/notion.png",
+      "iconCustom": "https://otab.325hub.top/icons/notion.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "notion"
+      ],
+      "key": "notion"
+    },
+    {
+      "name": "flowus",
+      "cat": "其他",
+      "url": "https://otab.325hub.top/icons/flowus.png",
+      "iconCustom": "https://otab.325hub.top/icons/flowus.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "flowus"
+      ],
+      "key": "flowus"
+    },
+    {
+      "name": "wordpress",
+      "cat": "其他",
+      "url": "https://otab.325hub.top/icons/wordpress.png",
+      "iconCustom": "https://otab.325hub.top/icons/wordpress.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "wordpress"
+      ],
+      "key": "wordpress"
+    },
+    {
+      "name": "weather",
+      "cat": "其他",
+      "url": "https://otab.325hub.top/icons/weather.png",
+      "iconCustom": "https://otab.325hub.top/icons/weather.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "weather"
+      ],
+      "key": "weather"
+    },
+    {
+      "name": "ghs",
+      "cat": "其他",
+      "url": "https://otab.325hub.top/icons/ghs.png",
+      "iconCustom": "https://otab.325hub.top/icons/ghs.png",
+      "iconMode": "custom",
+      "urlWan": "",
+      "urlLan": "",
+      "keywords": [
+        "ghs"
+      ],
+      "key": "ghs"
+    }
+  ]
+}
