@@ -31,6 +31,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 
 function Say { param([string]$m) Write-Host $m }
 
@@ -206,11 +207,28 @@ function Start-AgentProcess {
   Start-Process -FilePath 'wscript.exe' -ArgumentList ('"' + $vbs + '"') -WindowStyle Hidden
 }
 
-function Ensure-ScheduledTask {
+function Ensure-Autostart {
   param([string]$vbs)
+  # A: Task Scheduler (ONLOGON, no admin)
   $tr = 'wscript.exe "' + $vbs + '"'
-  & schtasks /Create /TN 'OnlyTabSysmon' /TR $tr /SC ONLOGON /F 2>&1 | Out-Null
-  if ($LASTEXITCODE -ne 0) { Say '  提示：创建开机自启计划任务失败，可手动运行脚本时加 -Action install 重试。' }
+  $taskOk = $false
+  try {
+    & schtasks /Create /TN 'OnlyTabSysmon' /TR $tr /SC ONLOGON /F 2>&1 | Out-Null
+    $taskOk = ($LASTEXITCODE -eq 0)
+  } catch { $taskOk = $false }
+  if ($taskOk) { Say 'AUTO: task scheduler OnlyTabSysmon'; return 'task' }
+  # B: fallback to Startup folder vbs shortcut
+  try {
+    $startup = [Environment]::GetFolderPath('Startup')
+    if ($startup -and (Test-Path -LiteralPath $startup)) {
+      $lnk = Join-Path $startup 'OnlyTabSysmon.vbs'
+      @('Set ws = CreateObject("WScript.Shell")', 'ws.Run """' + $vbs + '""", 0, False') | Set-Content -LiteralPath $lnk -Encoding ASCII
+      Say ('AUTO: startup folder ' + $lnk)
+      return 'startup'
+    }
+  } catch {}
+  Say 'AUTO: failed (does not affect this run)'
+  return 'none'
 }
 
 function Wait-Health {
@@ -271,7 +289,7 @@ function Invoke-Install {
   if (-not (Test-TokenValue $token)) { throw 'Token 格式不合法（需 4~64 位字母/数字/._-）。' }
   Write-TokenToFile -envFile $envFile -t $token
   $vbs = Write-Launcher -dir $dir -node $node -agent $agent -port ([string]$port)
-  Ensure-ScheduledTask -vbs $vbs
+  [void](Ensure-Autostart -vbs $vbs)
   Stop-AgentProcesses -agent $agent
   Start-AgentProcess -vbs $vbs
   $h = 0; $m = 0
@@ -330,7 +348,12 @@ function Invoke-Uninstall {
   param([string]$dir)
   $agent = Join-Path $dir 'sysmon-agent.js'
   Stop-AgentProcesses -agent $agent
-  & schtasks /Delete /TN 'OnlyTabSysmon' /F 2>&1 | Out-Null
+  try { & schtasks /Delete /TN 'OnlyTabSysmon' /F 2>&1 | Out-Null } catch {}
+  try {
+    $startup = [Environment]::GetFolderPath('Startup')
+    $lnk = Join-Path $startup 'OnlyTabSysmon.vbs'
+    if (Test-Path -LiteralPath $lnk) { Remove-Item -LiteralPath $lnk -Force }
+  } catch {}
   if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
   Say '已卸载（计划任务、Agent 进程、安装目录均已删除）。'
 }
