@@ -1,4 +1,4 @@
-<#
+﻿<#
 OnlyTab Sysmon Agent - Windows 一键安装 / 管理脚本（无需管理员权限）
 
 == 一条命令安装 ==
